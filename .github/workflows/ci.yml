@@ -81,10 +81,12 @@ jobs:
           cache: true
       - run: go mod download
       - run: go vet ./...
-      - name: Tests (SQLite WAL + PostgreSQL 16)
+      - name: Tests (SQLite WAL)
+        run: go test -race -count=1 ./...
+      - name: PostgreSQL 16 parity tests (serial; packages share one database)
         env:
           OMERTA_TEST_POSTGRES_DSN: postgres://omerta:omerta_test_password@127.0.0.1:5432/omerta_test?sslmode=disable
-        run: go test -race -count=1 ./...
+        run: go test -race -count=1 -p 1 ./internal/store/... ./internal/demo/...
       - name: Static binary build (CGO_ENABLED=0, embedded Web UI)
         run: CGO_ENABLED=0 GOOS=linux go build -trimpath -o bin/omerta ./cmd/omerta
 
