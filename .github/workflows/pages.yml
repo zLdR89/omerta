@@ -1,0 +1,56 @@
+name: Landing Page
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Lowercase image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Build static site
+        working-directory: site
+        env:
+          # Configure as repository variables (Settings -> Secrets and variables -> Actions -> Variables).
+          VITE_DEMO_URL: ${{ vars.OMERTA_DEMO_URL }}
+          VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+          VITE_GHCR_IMAGE: ${{ env.IMAGE }}
+          VITE_SITE_URL: ${{ vars.OMERTA_SITE_URL }}
+        run: |
+          npm ci
+          npm run build
+          npm run check:privacy
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

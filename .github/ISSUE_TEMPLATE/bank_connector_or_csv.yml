@@ -1,0 +1,46 @@
+name: Bank connector / CSV dialect
+description: Report a bank-specific quirk or request support for a CSV/XLSX export format.
+labels: ["connector", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never upload real bank exports.** Share only the header row and 2–3 rows with every value replaced by synthetic data (fake names, `DE89370400440532013000`, invented amounts).
+  - type: dropdown
+    id: connector
+    attributes:
+      label: Connector
+      options:
+        - Enable Banking (PSD2 AIS)
+        - FinTS / HBCI
+        - Generic bank CSV
+        - Finanzguru .xlsx
+        - Portfolio / brokerage CSV
+        - New format / other
+    validations:
+      required: true
+  - type: input
+    id: bank
+    attributes:
+      label: Bank / provider
+      placeholder: e.g. DKB, ING DE, Sparkasse, Trade Republic
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Synthetic sample (header + 2–3 anonymized rows)
+      render: text
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Observed vs. expected behavior
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: All sample values are synthetic; no real account data is included.
+          required: true

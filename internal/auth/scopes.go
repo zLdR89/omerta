@@ -1,0 +1,86 @@
+package auth
+
+import (
+	"fmt"
+	"strings"
+)
+
+const (
+	ScopeReadAccounts     = "read:accounts"
+	ScopeReadTransactions = "read:transactions"
+	ScopeReadAnalytics    = "read:analytics"
+	ScopeReadContracts    = "read:contracts"
+	ScopeReadRules        = "read:rules"
+	ScopeReadConnections  = "read:connections"
+	ScopeReadAll          = "read:*"
+	ScopeSyncTrigger      = "sync:trigger"
+	ScopeAdmin            = "admin"
+)
+
+var validScopes = map[string]bool{
+	ScopeReadAccounts:     true,
+	ScopeReadTransactions: true,
+	ScopeReadAnalytics:    true,
+	ScopeReadContracts:    true,
+	ScopeReadRules:        true,
+	ScopeReadConnections:  true,
+	ScopeReadAll:          true,
+	ScopeSyncTrigger:      true,
+	ScopeAdmin:            true,
+}
+
+// ValidateScopes ensures every requested scope is recognized and non-empty.
+func ValidateScopes(scopes []string) ([]string, error) {
+	if len(scopes) == 0 {
+		return nil, fmt.Errorf("at least one scope is required")
+	}
+	seen := make(map[string]bool, len(scopes))
+	out := make([]string, 0, len(scopes))
+	for _, s := range scopes {
+		s = strings.TrimSpace(s)
+		if !validScopes[s] {
+			return nil, fmt.Errorf("unknown scope %q", s)
+		}
+		if !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// IsReadScope returns true if a scope is strictly read-only.
+func IsReadScope(scope string) bool {
+	return strings.HasPrefix(scope, "read:")
+}
+
+// HasScope checks whether granted scopes satisfy the required scope.
+// Admin tokens have full access; "read:*" satisfies any "read:*" scope.
+func HasScope(granted []string, required string) bool {
+	for _, g := range granted {
+		if g == required {
+			return true
+		}
+		if g == ScopeAdmin {
+			return true
+		}
+		if g == ScopeReadAll && IsReadScope(required) {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidatePIIMode checks that a token PII redaction mode is allowed.
+func ValidatePIIMode(mode string) (string, error) {
+	m := strings.ToLower(strings.TrimSpace(mode))
+	if m == "" {
+		return "strict", nil
+	}
+	switch m {
+	case "strict", "balanced", "full":
+		return m, nil
+	default:
+		return "", fmt.Errorf("invalid pii_mode %q: must be strict, balanced, or full", mode)
+	}
+}

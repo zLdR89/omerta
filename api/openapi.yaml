@@ -1,0 +1,1653 @@
+openapi: 3.1.0
+info:
+  title: Omerta API
+  version: 0.3.0
+  description: |
+    Self-hosted, privacy-first Open Banking hub, personal finance engine, and AI-native financial advisor.
+    All monetary values are represented strictly as integer minor units (`int64`, e.g., cents) paired with
+    ISO-4217 currency codes. Omerta operates strictly in Read-Only Open Banking (AIS) mode.
+  license:
+    name: AGPL-3.0-only
+    url: https://www.gnu.org/licenses/agpl-3.0.en.html
+
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local default bind address
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: omerta_session
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: Workspace-scoped API or read-only MCP bearer token (`omrt_...`).
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    User:
+      type: object
+      required: [id, email, role, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        role: { type: string, enum: [admin, user] }
+        created_at: { type: string, format: date-time }
+
+    Workspace:
+      type: object
+      required: [id, name, kind, default_currency, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        kind: { type: string, enum: [personal, business, household], default: personal }
+        default_currency: { type: string, minLength: 3, maxLength: 3, example: EUR }
+        created_at: { type: string, format: date-time }
+
+    Person:
+      type: object
+      required: [id, workspace_id, name, is_shared, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        color: { type: string }
+        is_shared: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    Account:
+      type: object
+      required: [id, workspace_id, connection_id, external_id, name, account_type, currency, balance_minor]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        connection_id: { type: string, format: uuid }
+        external_id: { type: string }
+        name: { type: string }
+        iban_masked: { type: string, example: "DE89 **** **** **** 3000" }
+        account_type: { type: string, enum: [checking, savings, card, cash, brokerage_cash] }
+        currency: { type: string, example: EUR }
+        balance_minor: { type: integer, format: int64, description: "Balance in minor units (e.g. cents)" }
+        balance_updated_at: { type: string, format: date-time }
+        person_id: { type: [string, "null"], format: uuid }
+
+    Transaction:
+      type: object
+      required: [id, workspace_id, account_id, dedup_hash, booking_date, amount_minor, currency, status]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        external_id: { type: string }
+        dedup_hash: { type: string }
+        booking_date: { type: string, format: date-time }
+        value_date: { type: string, format: date-time }
+        amount_minor: { type: integer, format: int64, description: "Signed minor units (negative = outflow)" }
+        currency: { type: string, example: EUR }
+        counterparty_name: { type: string }
+        counterparty_iban_masked: { type: string }
+        remittance_info: { type: string }
+        status: { type: string, enum: [booked, pending] }
+        category_id: { type: [string, "null"], format: uuid }
+        contract_id: { type: [string, "null"], format: uuid }
+        person_id: { type: [string, "null"], format: uuid }
+        is_internal_transfer: { type: boolean }
+
+    Category:
+      type: object
+      required: [id, workspace_id, name, is_system]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        parent_id: { type: [string, "null"], format: uuid }
+        name: { type: string }
+        icon: { type: string }
+        color: { type: string }
+        is_system: { type: boolean }
+
+    Rule:
+      type: object
+      required: [id, workspace_id, name, priority, enabled, match_conditions, actions]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        priority: { type: integer }
+        enabled: { type: boolean }
+        match_conditions: { type: object }
+        actions: { type: object }
+
+    Contract:
+      type: object
+      required: [id, workspace_id, name, provider_name, amount_minor, currency, interval, status]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        provider_name: { type: string }
+        category_id: { type: [string, "null"], format: uuid }
+        person_id: { type: [string, "null"], format: uuid }
+        amount_minor: { type: integer, format: int64 }
+        previous_amount_minor: { type: [integer, "null"], format: int64 }
+        currency: { type: string }
+        interval: { type: string, enum: [monthly, quarterly, yearly, custom] }
+        interval_days: { type: integer }
+        next_due_date: { type: string, format: date-time }
+        cancellation_notice_days: { type: integer }
+        renewal_date: { type: string, format: date-time }
+        confidence_score: { type: integer, minimum: 0, maximum: 100 }
+        detection_source: { type: string, enum: [heuristic, ai, manual] }
+        status: { type: string, enum: [active, paused, cancelled] }
+
+    Connection:
+      type: object
+      required: [id, workspace_id, provider, name, status, has_config]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        provider: { type: string, enum: [enable_banking, fints, manual_import] }
+        name: { type: string }
+        status: { type: string, enum: [pending, active, expired, error] }
+        consent_expires_at: { type: string, format: date-time }
+        has_config: { type: boolean, description: "Indicates encrypted config is stored; secret payload is never returned" }
+        last_sync_at: { type: string, format: date-time }
+
+    SyncRun:
+      type: object
+      required: [id, connection_id, started_at, status, transactions_added, transactions_updated]
+      properties:
+        id: { type: string, format: uuid }
+        connection_id: { type: string, format: uuid }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        status: { type: string, enum: [running, success, error] }
+        transactions_added: { type: integer }
+        transactions_updated: { type: integer }
+        error_message: { type: string }
+
+    APIToken:
+      type: object
+      required: [id, user_id, workspace_id, name, token_prefix, scopes, pii_mode]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        workspace_ids:
+          type: array
+          items: { type: string, format: uuid }
+        all_workspaces: { type: boolean }
+        name: { type: string }
+        token_prefix: { type: string }
+        scopes:
+          type: array
+          items: { type: string }
+        pii_mode: { type: string, enum: [strict, balanced, full] }
+        expires_at: { type: string, format: date-time }
+        last_used_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+
+    EnableBankingApp:
+      type: object
+      required: [id, workspace_id, name, has_private_key, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        name: { type: string }
+        app_id: { type: string }
+        certificate_pem: { type: string }
+        has_private_key: { type: boolean, description: "Private key is AES-256-GCM encrypted at rest and never returned" }
+        redirect_url: { type: string, format: uri }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    AccountMergeSuggestion:
+      type: object
+      required: [source_account, target_account, source_provider, target_provider, source_tx_count, target_tx_count, match_reason]
+      properties:
+        source_account: { $ref: "#/components/schemas/Account" }
+        target_account: { $ref: "#/components/schemas/Account" }
+        source_provider: { type: string }
+        target_provider: { type: string }
+        source_tx_count: { type: integer }
+        target_tx_count: { type: integer }
+        match_reason: { type: string }
+
+    AccountMergeResult:
+      type: object
+      required: [source_account_id, target_account_id, transactions_moved, transactions_deduplicated, source_deleted, dry_run]
+      properties:
+        source_account_id: { type: string, format: uuid }
+        target_account_id: { type: string, format: uuid }
+        transactions_moved: { type: integer }
+        transactions_deduplicated: { type: integer }
+        source_deleted: { type: boolean }
+        dry_run: { type: boolean }
+
+    NotificationChannel:
+      type: object
+      required: [id, user_id, name, preset, has_config, events, enabled]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        workspace_id: { type: [string, "null"], format: uuid }
+        name: { type: string }
+        preset: { type: string, enum: [home_assistant, ntfy, matrix, custom] }
+        has_config: { type: boolean }
+        events:
+          type: array
+          items: { type: string }
+        enabled: { type: boolean }
+
+    Budget:
+      type: object
+      required: [id, workspace_id, category_id, period, limit_minor, currency, alert_threshold_pct]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        person_id: { type: [string, "null"], format: uuid }
+        period: { type: string, enum: [monthly, yearly] }
+        limit_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        alert_threshold_pct: { type: integer }
+
+    Security:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        isin: { type: string }
+        ticker: { type: string }
+        name: { type: string }
+        asset_class: { type: string, enum: [etf, stock, bond, fund, crypto, other] }
+        currency: { type: string }
+        last_price_minor: { type: integer, format: int64 }
+        price_updated_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    HoldingDetail:
+      type: object
+      required: [id, workspace_id, security_id, isin, security_name, asset_class, quantity_micros, avg_cost_minor, market_value_minor, currency]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        security_id: { type: string, format: uuid }
+        isin: { type: string }
+        ticker: { type: string }
+        security_name: { type: string }
+        asset_class: { type: string, enum: [etf, stock, bond, fund, crypto, other] }
+        quantity_micros: { type: integer, format: int64, description: "Scaled integer micro-shares (1 share = 1,000,000)" }
+        avg_cost_minor: { type: integer, format: int64 }
+        market_value_minor: { type: integer, format: int64 }
+        cost_basis_minor: { type: integer, format: int64 }
+        unrealized_gain_minor: { type: integer, format: int64 }
+        unrealized_gain_bps: { type: integer, format: int64 }
+        currency: { type: string }
+
+security:
+  - sessionCookie: []
+  - bearerToken: []
+
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: Service is alive
+
+  /readyz:
+    get:
+      summary: Readiness probe (database connectivity)
+      security: []
+      responses:
+        "200":
+          description: Service and database are ready
+        "503":
+          description: Database unavailable
+
+  /api/v1/auth/status:
+    get:
+      summary: Unauthenticated initialization, registration lock, and demo mode status (no user metadata)
+      security: []
+      responses:
+        "200":
+          description: Registration and demo status flags
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [initialized, registration_enabled, demo_mode, demo_sandbox, demo_hide_badge]
+                properties:
+                  initialized: { type: boolean }
+                  registration_enabled: { type: boolean }
+                  demo_mode: { type: boolean }
+                  demo_sandbox: { type: boolean }
+                  demo_hide_badge: { type: boolean }
+
+  /api/v1/auth/register:
+    post:
+      summary: Register a local user (Argon2id) and default workspace
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                workspace_name: { type: string }
+                default_currency: { type: string }
+      responses:
+        "201":
+          description: User and default workspace created
+        "403":
+          description: Registration is locked (OMERTA_DISABLE_REGISTRATION=true)
+
+  /api/v1/auth/login:
+    post:
+      summary: Authenticate with email/password and receive an HttpOnly session cookie
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Authenticated
+        "401":
+          description: Invalid credentials
+
+  /api/v1/auth/demo-login:
+    post:
+      summary: One-click guest sign-in for isolated demo and public sandbox deployments (only active when OMERTA_DEMO_MODE=true)
+      security: []
+      responses:
+        "200":
+          description: Authenticated as the synthetic demo user with an HttpOnly session cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, demo_mode]
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  demo_mode: { type: boolean }
+        "403":
+          description: Demo mode is not enabled on this instance
+
+  /api/v1/auth/logout:
+    post:
+      summary: End the current session
+      responses:
+        "200":
+          description: Logged out
+
+  /api/v1/auth/me:
+    get:
+      summary: Return current authenticated principal metadata
+      responses:
+        "200":
+          description: Principal details
+
+  /api/v1/system/status:
+    get:
+      summary: Return non-sensitive runtime status (version, DB driver, AI PII redaction mode, demo flags)
+      responses:
+        "200":
+          description: Runtime status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string }
+                  db_driver: { type: string }
+                  ai_enabled: { type: boolean }
+                  ai_pii_mode: { type: string }
+                  ai_model: { type: string }
+                  registration_enabled: { type: boolean }
+                  demo_mode: { type: boolean }
+                  demo_sandbox: { type: boolean }
+                  demo_hide_badge: { type: boolean }
+
+  /api/v1/workspaces:
+    get:
+      summary: List accessible workspaces
+      responses:
+        "200":
+          description: Workspace list
+    post:
+      summary: Create a new workspace with kind (personal, business, household)
+      responses:
+        "201":
+          description: Workspace created
+
+  /api/v1/workspaces/{workspaceId}:
+    put:
+      summary: Rename or change kind/currency of a workspace (session owner)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Workspace updated
+    delete:
+      summary: Delete a non-last workspace (session owner)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Workspace deleted
+
+  /api/v1/workspaces/{workspaceId}/persons:
+    get:
+      summary: List workspace persons (scope read:accounts)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Person list
+    post:
+      summary: Create a person attribution label (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Person created
+
+  /api/v1/workspaces/{workspaceId}/persons/{personId}:
+    put:
+      summary: Update person metadata (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: personId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Person updated
+    delete:
+      summary: Delete person (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: personId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Person deleted
+
+  /api/v1/workspaces/{workspaceId}/accounts:
+    get:
+      summary: List accounts in workspace with optional person_id filter (scope read:accounts)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Account list
+
+  /api/v1/workspaces/{workspaceId}/accounts/{accountId}:
+    patch:
+      summary: Update account name, type, or person attribution (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Account updated
+
+  /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move:
+    post:
+      summary: Move account (and transactions) to another owned workspace with AAD re-encryption (session admin on both workspaces)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Account moved
+
+  /api/v1/workspaces/{workspaceId}/accounts/merge-suggestions:
+    get:
+      summary: Suggest duplicate historical/live account merge pairs matching by IBAN hash (scope read:accounts)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Suggested account merges
+
+  /api/v1/workspaces/{workspaceId}/accounts/merge:
+    post:
+      summary: Preview (dry_run) or atomically merge source account transactions into target account with deduplication (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Merge preview or result
+
+  /api/v1/workspaces/{workspaceId}/transactions:
+    get:
+      summary: Query transactions in workspace (scope read:transactions)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: account_id
+          in: query
+          schema: { type: string }
+        - name: category_id
+          in: query
+          schema: { type: string }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: exclude_transfers
+          in: query
+          schema: { type: boolean }
+        - name: limit
+          in: query
+          schema: { type: integer }
+        - name: offset
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Transaction list
+
+  /api/v1/workspaces/{workspaceId}/transactions/{transactionId}:
+    patch:
+      summary: Update transaction classification (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: transactionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Updated transaction
+
+  /api/v1/workspaces/{workspaceId}/categories:
+    get:
+      summary: List workspace categories
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Category list
+    post:
+      summary: Create category (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Category created
+
+  /api/v1/workspaces/{workspaceId}/rules:
+    get:
+      summary: List deterministic rules (scope read:rules)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Rules list
+    post:
+      summary: Create deterministic rule (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Rule created
+
+  /api/v1/workspaces/{workspaceId}/rules/{ruleId}:
+    put:
+      summary: Update rule (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: ruleId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Rule updated
+    delete:
+      summary: Delete rule (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: ruleId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Rule deleted
+
+  /api/v1/workspaces/{workspaceId}/rules/apply:
+    post:
+      summary: Apply all enabled workspace rules to transactions (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Rule application summary
+
+  /api/v1/workspaces/{workspaceId}/contracts:
+    get:
+      summary: List tracked/detected contracts (scope read:contracts)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Contract list
+    post:
+      summary: Create contract manually (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Contract created
+
+  /api/v1/workspaces/{workspaceId}/contracts/{contractId}:
+    put:
+      summary: Update contract (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: contractId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Contract updated
+    delete:
+      summary: Delete contract (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: contractId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Contract deleted
+
+  /api/v1/workspaces/{workspaceId}/contracts/detect:
+    post:
+      summary: Run heuristic recurring-contract & price-increase detector (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Detected contracts and price-hike alerts
+
+  /api/v1/workspaces/{workspaceId}/analytics/spending:
+    get:
+      summary: Spending summary grouped by currency and category (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Spending summary
+
+  /api/v1/workspaces/{workspaceId}/analytics/forecast:
+    get:
+      summary: Liquidity and free-to-spend cashflow forecast (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: horizon_days
+          in: query
+          schema: { type: integer, default: 30 }
+      responses:
+        "200":
+          description: Cashflow forecast
+
+  /api/v1/workspaces/{workspaceId}/analytics/price-increases:
+    get:
+      summary: List detected recurring price increases (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Price increase alerts
+
+  /api/v1/workspaces/{workspaceId}/analytics/cashflow:
+    get:
+      summary: Monthly inflows/outflows/net series and per-person breakdown in exact int64 minor units (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: months
+          in: query
+          schema: { type: integer, default: 12 }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Monthly cashflow and person breakdown
+
+  /api/v1/workspaces/{workspaceId}/connections:
+    get:
+      summary: List connections (metadata only; secrets never returned)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Connections metadata list
+    post:
+      summary: Create banking connection with AES-256-GCM encrypted config (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Connection created
+
+  /api/v1/workspaces/{workspaceId}/connections/{connectionId}:
+    delete:
+      summary: Delete connection (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Connection deleted
+
+  /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move:
+    post:
+      summary: Move connection and its accounts/transactions to another owned workspace with AES-256-GCM AAD re-encryption (session admin on both workspaces)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Connection moved and re-encrypted
+
+  /api/v1/workspaces/{workspaceId}/connections/enable-banking/generate-key:
+    post:
+      summary: Generate server-side 4096-bit RSA keypair and self-signed 365-day X.509 PEM certificate (scope admin)
+      description: |
+        Stores the private key encrypted at rest (AES-256-GCM) as a reusable Enable Banking app credential
+        and returns only the record ID, public X.509 PEM certificate, and recommended callback URL.
+        Never returns the private key.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Keypair generated and certificate returned
+
+  /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps:
+    get:
+      summary: List reusable encrypted Enable Banking app credentials (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: App credentials metadata list
+    post:
+      summary: Save an uploaded Enable Banking RSA .pem private key & app_id for reuse (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: App credential saved
+
+  /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps/{appRef}:
+    put:
+      summary: Update saved Enable Banking app name, app_id, or redirect_url (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: appRef
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: App credential updated
+    delete:
+      summary: Delete saved Enable Banking app credential (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: appRef
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: App credential deleted
+
+  /api/v1/workspaces/{workspaceId}/connections/enable-banking/aspsps:
+    get:
+      summary: Fetch searchable live European bank (ASPSP) list from Enable Banking (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: country
+          in: query
+          schema: { type: string, default: DE }
+        - name: app_ref
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Live ASPSP bank list
+
+  /api/v1/workspaces/{workspaceId}/connections/enable-banking/authorize:
+    post:
+      summary: Initiate Enable Banking read-only AIS OAuth2 browser authorization flow (scope admin)
+      description: |
+        Supports either a reusable saved `app_ref`, raw `app_id` + `private_key_pem`, or `renew_connection_id`
+        for 90/180-day consent renewal. Creates/updates the connection with AES-256-GCM encrypted credentials,
+        requests strictly read-only AIS consent (`balances: true`, `transactions: true`), and stores a 15-minute single-use OAuth state.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [aspsp_name, country]
+              properties:
+                name: { type: string }
+                app_ref: { type: string, format: uuid }
+                app_id: { type: string }
+                private_key_pem: { type: string }
+                renew_connection_id: { type: string, format: uuid }
+                aspsp_name: { type: string, example: "ING" }
+                country: { type: string, minLength: 2, maxLength: 2, example: "DE" }
+                psu_type: { type: string, enum: [personal, business], default: personal }
+                redirect_url: { type: string, format: uri }
+      responses:
+        "201":
+          description: Authorization flow initiated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connection_id, authorization_url, state]
+                properties:
+                  connection_id: { type: string, format: uuid }
+                  authorization_url: { type: string, format: uri }
+                  state: { type: string }
+        "400":
+          description: Invalid request parameters or RSA private key
+        "502":
+          description: Enable Banking upstream error
+
+  /api/v1/connections/enable-banking/callback:
+    get:
+      summary: Handle Enable Banking OAuth2 browser redirect callback (active session cookie required)
+      description: |
+        Validates and consumes the single-use 15-minute OAuth state (requiring an active HttpOnly Omerta session cookie
+        with admin access to the target workspace to prevent login-CSRF), exchanges the authorization code for an AIS
+        session, encrypts and persists the session at rest, triggers an initial read-only sync, and returns a clean
+        HTML confirmation page without exposing raw IBANs, keys, or tokens.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: error
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "303":
+          description: Redirects to /settings/connections?linked=1&connection=... with a clean secret-free HTML fallback body
+          content:
+            text/html:
+              schema: { type: string }
+        "400":
+          description: Missing, expired, or replayed OAuth state or missing authorization code
+        "401":
+          description: Active user session cookie missing or expired
+        "403":
+          description: Authenticated user lacks admin access to target workspace
+        "502":
+          description: Failed to exchange authorization code with Enable Banking
+
+  /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync:
+    post:
+      summary: Trigger on-demand read-only bank sync (scope sync:trigger)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Sync run completed
+
+  /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync-runs:
+    get:
+      summary: List sync audit runs for a connection (scope read:connections)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Sync runs list
+
+  /api/v1/workspaces/{workspaceId}/imports/csv:
+    post:
+      summary: Import bank CSV export (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: CSV import summary
+
+  /api/v1/workspaces/{workspaceId}/imports/finanzguru-xlsx:
+    post:
+      summary: Import Finanzguru .xlsx workbook (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Finanzguru XLSX import summary
+
+  /api/v1/workspaces/{workspaceId}/tokens:
+    get:
+      summary: List scoped API & MCP tokens (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Token metadata list
+    post:
+      summary: Mint a new scoped API or read-only MCP token (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Created token with raw secret returned once
+
+  /api/v1/workspaces/{workspaceId}/tokens/{tokenId}:
+    delete:
+      summary: Revoke an API or MCP token (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: tokenId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Token revoked
+
+  /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/suggest-category:
+    post:
+      summary: Suggest a category via configured privacy-gated AI provider (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: transactionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: AI category suggestion
+
+  /api/v1/accounts:
+    get:
+      summary: List all accounts across all workspaces owned by the authenticated session user
+      responses:
+        "200":
+          description: Global account list
+
+  /api/v1/tokens:
+    get:
+      summary: List all API & MCP tokens owned by the authenticated session user across workspaces
+      responses:
+        "200":
+          description: Global token list
+    post:
+      summary: Mint a single-workspace or multi-workspace API/MCP token
+      responses:
+        "201":
+          description: Created token with raw secret returned once
+
+  /api/v1/tokens/{tokenId}:
+    delete:
+      summary: Revoke an owned API/MCP token
+      parameters:
+        - name: tokenId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Token revoked
+
+  /api/v1/notifications/channels:
+    get:
+      summary: List proactive alert webhook channels (Home Assistant, ntfy, Matrix, Custom)
+      responses:
+        "200":
+          description: Channel metadata list (encrypted URLs/tokens never returned)
+    post:
+      summary: Create encrypted alert webhook channel
+      responses:
+        "201":
+          description: Channel created
+
+  /api/v1/notifications/channels/{channelId}:
+    put:
+      summary: Update alert webhook channel
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Channel updated
+    delete:
+      summary: Delete alert webhook channel
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Channel deleted
+
+  /api/v1/notifications/channels/{channelId}/test:
+    post:
+      summary: Send a live test alert to verify channel connectivity
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Test alert delivered
+
+  /api/v1/notifications/channels/{channelId}/deliveries:
+    get:
+      summary: List deduplicated alert delivery history for a channel
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Delivery log
+
+  /api/v1/connectors/fints/banks:
+    get:
+      summary: Search curated German FinTS 3.0 / HBCI read-only bank endpoint directory
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: FinTS bank directory
+
+  /api/v1/workspaces/{workspaceId}/budgets:
+    get:
+      summary: List category budgets (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Budgets list
+    post:
+      summary: Create category budget in exact int64 minor units (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Budget created
+
+  /api/v1/workspaces/{workspaceId}/budgets/status:
+    get:
+      summary: Evaluate actual spend vs. category budgets in exact int64 minor units (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Budget status list
+
+  /api/v1/workspaces/{workspaceId}/budgets/{budgetId}:
+    put:
+      summary: Update category budget (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: budgetId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Budget updated
+    delete:
+      summary: Delete category budget (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: budgetId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Budget deleted
+
+  /api/v1/workspaces/{workspaceId}/securities:
+    get:
+      summary: List securities (ISIN master data) of the workspace (scope read:accounts)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Securities list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  securities:
+                    type: array
+                    items: { $ref: "#/components/schemas/Security" }
+    post:
+      summary: Create or upsert a security by ISIN (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [isin, name]
+              properties:
+                isin: { type: string }
+                ticker: { type: string }
+                name: { type: string }
+                asset_class: { type: string, enum: [etf, stock, bond, fund, crypto, other] }
+                currency: { type: string, description: "ISO-4217, default EUR" }
+                last_price_minor: { type: integer, format: int64, description: "Last price in minor units" }
+      responses:
+        "201":
+          description: Security saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Security" }
+        "400":
+          description: Missing isin/name or invalid currency
+
+  /api/v1/workspaces/{workspaceId}/securities/{securityId}:
+    delete:
+      summary: Delete a security (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: securityId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Security deleted
+        "404":
+          description: Security not found
+
+  /api/v1/workspaces/{workspaceId}/holdings:
+    get:
+      summary: List investment/depot holdings with exact integer P&L (scope read:accounts)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Holdings list
+    post:
+      summary: Create or upsert an investment holding (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Holding saved
+
+  /api/v1/workspaces/{workspaceId}/holdings/{holdingId}:
+    put:
+      summary: Update investment holding (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: holdingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Holding updated
+    delete:
+      summary: Delete investment holding (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: holdingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: Holding deleted
+
+  /api/v1/workspaces/{workspaceId}/imports/portfolio-csv:
+    post:
+      summary: Import Trade Republic or generic brokerage CSV portfolio positions (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Portfolio import summary
+
+  /api/v1/workspaces/{workspaceId}/analytics/net-worth:
+    get:
+      summary: Compute total net worth (cash accounts + depot holdings) strictly in int64 minor units (scope read:analytics)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Net worth per currency
+
+  /api/v1/workspaces/{workspaceId}/connections/fints:
+    post:
+      summary: Create FinTS 3.0 / HBCI read-only connection (encrypted config without PIN, scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: FinTS connection created
+
+  /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/sync:
+    post:
+      summary: Run on-demand read-only FinTS sync with ephemeral PIN (returns sync result or SCA challenge)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Sync completed
+        "202":
+          description: Interactive SCA/TAN approval required
+
+  /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/tan-submit:
+    post:
+      summary: Complete interactive FinTS SCA/TAN challenge and ingest MT940 transactions
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: FinTS sync completed
+
+  /api/v1/workspaces/{workspaceId}/transactions/suggest-categories:
+    post:
+      summary: Batch-suggest categories for uncategorized transactions via PII-gated AI provider (human review)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Category suggestions list
+
+  /api/v1/workspaces/{workspaceId}/export/transactions.csv:
+    get:
+      summary: Export filtered workspace transactions as UTF-8 CSV (zero floats, formula-injection sanitized)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: delimiter
+          in: query
+          schema: { type: string, enum: [comma, semicolon], default: comma }
+        - name: exclude_transfers
+          in: query
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: UTF-8 CSV download
+          content:
+            text/csv:
+              schema: { type: string }
+
+  /api/v1/workspaces/{workspaceId}/export/backup.json:
+    get:
+      summary: Export a portable, strictly secret-free JSON snapshot of the workspace (session owner only)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Versioned workspace JSON backup (excludes all connector secrets, API tokens, and password hashes)
+          content:
+            application/json:
+              schema: { type: object }
+        "403":
+          description: Session admin access required
+
+  /api/v1/workspaces/{workspaceId}/import/backup.json:
+    post:
+      summary: Idempotently restore a secret-free workspace JSON backup into the target workspace (session owner only)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: dry_run
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Restore summary counts
+        "403":
+          description: Session admin access required
+
+  /api/v1/workspaces/{workspaceId}/notifications/digest:
+    post:
+      summary: Preview or dispatch a PII-free weekly or monthly financial digest via configured notification channels
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                period: { type: string, enum: [weekly, monthly], default: weekly }
+                send: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Digest payload and delivery count
+
+  /api/v1/fx/rates:
+    get:
+      summary: List cached ECB reference FX rates (exact int64 micro-scaled, zero floats)
+      responses:
+        "200":
+          description: Cached FX rates
+
+  /api/v1/fx/refresh:
+    post:
+      summary: Fetch and cache latest ECB daily reference FX rates (simulated in demo/sandbox mode)
+      responses:
+        "200":
+          description: Updated FX rates
+
+  /mcp:
+    post:
+      summary: Read-Only Model Context Protocol (MCP) JSON-RPC 2.0 endpoint
+      description: |
+        Exposes read-only financial tools (`list_workspaces`, `list_accounts`, `query_transactions`, `spending_summary`,
+        `list_contracts`, `detect_price_increases`, `cashflow_forecast`, `budget_status`, `portfolio_summary`)
+        enforcing single- or multi-workspace token scopes and PII redaction.
+      responses:
+        "200":
+          description: JSON-RPC 2.0 response
+        "401":
+          description: Missing or invalid bearer token

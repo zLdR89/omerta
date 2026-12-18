@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Omerta — Local-First, Read-Only Open Banking &amp; AI-Safe Personal Finance</title>
+    <meta
+      name="description"
+      content="Omerta is a self-hosted, privacy-first Open Banking hub: strictly read-only bank sync (AIS), AES-256-GCM encryption, exact int64 money math, and an AI-safe MCP server with PII redaction. One static Go binary. AGPL-3.0."
+    />
+    <meta name="theme-color" content="#0b0e19" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="index, follow" />
+    <!--%%CANONICAL_TAG%%-->
+
+    <!-- OpenGraph / social cards (self-hosted image, no external URLs) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Omerta" />
+    <meta property="og:title" content="Omerta — What happens in your homelab stays in your homelab." />
+    <meta
+      property="og:description"
+      content="Self-hosted, read-only Open Banking hub and AI-safe personal finance engine. Local-first, encrypted, zero lock-in."
+    />
+    <meta property="og:image" content="%%OG_IMAGE%%" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Omerta dashboard with multi-currency net worth, built from synthetic demo data" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Omerta — Local-First Open Banking" />
+    <meta name="twitter:description" content="Read-only bank sync, AES-256-GCM, int64 money math, AI-safe MCP with PII redaction." />
+    <meta name="twitter:image" content="%%OG_IMAGE%%" />
+
+    <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon-180.png" />
+    <script src="/theme-init.js"></script>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="bg-background text-foreground antialiased selection:bg-primary/25 selection:text-foreground">
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <!-- ============================== Sticky Header ============================== -->
+    <header class="safe-top sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-xl">
+      <div class="mx-auto flex h-16 max-w-[1280px] items-center gap-3 px-5 lg:px-10">
+        <a href="#top" class="flex shrink-0 items-center gap-2.5 rounded-md">
+          <svg viewBox="0 0 512 512" class="h-8 w-8" aria-hidden="true" focusable="false">
+            <path
+              d="M408.4 168.0A176 176 0 1 1 344.0 103.6L318.0 148.6A124 124 0 1 0 363.4 194.0Z"
+              class="fill-foreground"
+            />
+            <path d="M173.3 286.1A88 88 0 1 1 225.9 338.7L241.6 295.5A42 42 0 1 0 216.5 270.4Z" class="fill-primary" />
+          </svg>
+          <span class="text-xl font-bold tracking-tight">Omerta</span><span class="sr-only"> — back to top</span>
+          <span
+            class="font-data hidden rounded-full border border-primary/30 bg-primary/8 px-2 py-0.5 text-[11px] font-semibold text-primary sm:inline-block"
+            >v0.2.0</span
+          >
+        </a>
+
+        <nav aria-label="Primary" class="ml-6 hidden items-center gap-6 text-sm font-medium text-muted-foreground lg:flex">
+          <a class="nav-link hover:text-foreground" href="#features">Features</a>
+          <a class="nav-link hover:text-foreground" href="#security">Security</a>
+          <a class="nav-link hover:text-foreground" href="#quickstart">Quickstart</a>
+          <a class="nav-link hover:text-foreground" href="#roadmap">Roadmap</a>
+        </nav>
+
+        <div class="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            id="theme-toggle"
+            class="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            aria-label="Switch to light theme"
+            title="Toggle dark / light theme"
+          >
+            <i data-icon="sun" class="theme-dark-only h-5 w-5"></i>
+            <i data-icon="moon" class="theme-light-only h-5 w-5"></i>
+          </button>
+          <a
+            href="%%REPO_URL%%"
+            rel="noopener noreferrer"
+            target="_blank"
+            class="hidden h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+            aria-label="Omerta source code on GitHub (opens in a new tab)"
+            title="View on GitHub"
+          >
+            <i data-icon="github" class="h-5 w-5"></i>
+          </a>
+          <a
+            href="%%DEMO_URL%%"
+            target="%%DEMO_TARGET%%"
+            rel="noopener noreferrer"
+            class="btn-shine inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground transition hover:opacity-90 sm:px-4"
+          >
+            <i data-icon="play" class="h-4 w-4"></i>
+            <span class="hidden sm:inline">Launch Live Demo</span><span class="sm:hidden">Demo</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- ============================== Hero ============================== -->
+      <section id="top" class="relative isolate overflow-hidden">
+        <div class="canvas-glow pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+        <div class="grid-lines pointer-events-none absolute inset-0 -z-10" aria-hidden="true"></div>
+
+        <div class="mx-auto max-w-[1280px] px-5 pt-14 pb-10 text-center sm:pt-20 lg:px-10">
+          <p
+            class="mx-auto inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1 text-xs font-medium text-muted-foreground backdrop-blur"
+          >
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-status-positive" aria-hidden="true"></span>
+            <span class="truncate">v0.2.0 shipped — Backup restore, financial digests &amp; ECB FX net worth</span>
+          </p>
+
+          <h1 class="mx-auto mt-6 max-w-4xl text-4xl font-extrabold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            <span class="decrypt-line" data-decrypt>Your bank data.</span><br class="hidden sm:block" />
+            <span class="decrypt-line" data-decrypt>Your hardware.</span>
+            <span class="decrypt-line text-primary" data-decrypt>Your rules.</span>
+          </h1>
+          <p class="mx-auto mt-5 max-w-2xl text-base text-pretty text-muted-foreground sm:text-lg">
+            Omerta is a self-hosted, local-first Open Banking hub. It syncs your accounts
+            <strong class="font-semibold text-foreground">strictly read-only</strong>, keeps every secret encrypted at rest,
+            and lets AI assistants query your finances through a
+            <strong class="font-semibold text-foreground">PII-redacting MCP server</strong> — all from a single static Go
+            binary.
+          </p>
+
+          <div class="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+            <a
+              href="%%DEMO_URL%%"
+              target="%%DEMO_TARGET%%"
+              rel="noopener noreferrer"
+              class="btn-glow btn-shine inline-flex h-11 items-center justify-center gap-2 rounded-md bg-primary px-6 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+            >
+              <i data-icon="play" class="h-4 w-4"></i> Launch Live Demo
+            </a>
+            <a
+              href="#quickstart"
+              class="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-border bg-card/70 px-6 text-sm font-semibold backdrop-blur transition hover:border-primary/50 hover:bg-muted"
+            >
+              <i data-icon="terminal" class="h-4 w-4 text-primary"></i> Self-Host in 60s
+            </a>
+            <a
+              href="%%REPO_URL%%"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex h-11 items-center justify-center gap-2 rounded-md px-6 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
+            >
+              <i data-icon="github" class="h-4 w-4"></i> View on GitHub
+            </a>
+          </div>
+
+          <ul class="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+            <li class="inline-flex items-center gap-1.5"><i data-icon="check" class="h-3.5 w-3.5 text-positive-ink"></i> No tracking, no cookies</li>
+            <li class="inline-flex items-center gap-1.5"><i data-icon="check" class="h-3.5 w-3.5 text-positive-ink"></i> AGPL-3.0</li>
+            <li class="inline-flex items-center gap-1.5"><i data-icon="check" class="h-3.5 w-3.5 text-positive-ink"></i> SQLite or PostgreSQL</li>
+            <li class="inline-flex items-center gap-1.5"><i data-icon="check" class="h-3.5 w-3.5 text-positive-ink"></i> Docker &amp; Proxmox LXC</li>
+          </ul>
+        </div>
+
+        <!-- Hero visual: real screenshots from deterministic synthetic demo data -->
+        <div class="mx-auto max-w-[1280px] px-5 pb-20 lg:px-10">
+          <div class="relative mx-auto max-w-[1120px]">
+            <figure class="app-frame">
+              <div class="flex h-9 items-center gap-2 border-b border-border bg-muted/60 px-4" aria-hidden="true">
+                <span class="h-2.5 w-2.5 rounded-full bg-status-critical/70"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-status-warning/70"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-status-positive/70"></span>
+                <span class="font-data mx-auto truncate rounded-sm bg-background/70 px-3 py-0.5 text-[11px] text-muted-foreground"
+                  >127.0.0.1:8080</span
+                >
+              </div>
+              <picture>
+                <source
+                  data-theme-source="light"
+                  media="(prefers-color-scheme: light)"
+                  srcset="/media/dashboard-light-1440.webp 1440w, /media/dashboard-light.webp 2880w"
+                  sizes="(min-width: 1200px) 1120px, 100vw"
+                  width="1440"
+                  height="900"
+                />
+                <img
+                  class="block w-full"
+                  src="/media/dashboard-dark-1440.webp"
+                  srcset="/media/dashboard-dark-1440.webp 1440w, /media/dashboard-dark.webp 2880w"
+                  sizes="(min-width: 1200px) 1120px, 100vw"
+                  width="1440"
+                  height="900"
+                  alt="Omerta dashboard: net liquidity, free-to-spend forecast, upcoming contracts and budgets (synthetic demo data)"
+                  fetchpriority="high"
+                  decoding="async"
+                />
+              </picture>
+              <figcaption class="sr-only">Omerta v0.2.0 dashboard captured from the deterministic --clean-ui demo.</figcaption>
+            </figure>
+
+            <figure
+              class="absolute -right-2 -bottom-10 hidden w-[200px] overflow-hidden rounded-[28px] border-4 border-border bg-card shadow-2xl md:block lg:-right-10 lg:w-[230px]"
+            >
+              <img
+                src="/media/dashboard-mobile-dark.webp"
+                width="390"
+                height="780"
+                alt="Omerta installable PWA on a phone in dark mode (synthetic demo data)"
+                loading="lazy"
+                decoding="async"
+              />
+            </figure>
+
+            <!-- Live redaction: the exact output of Omerta's strict redactor for a synthetic record -->
+            <figure
+              data-redaction-demo
+              data-state="raw"
+              class="redact-card relative mt-6 overflow-hidden rounded-xl border border-border bg-card/95 text-left shadow-2xl backdrop-blur md:absolute md:top-20 md:-left-4 md:mt-0 md:w-[340px] lg:top-24 lg:-left-12"
+            >
+              <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-4 py-2.5">
+                <span class="font-data truncate text-[11px] text-muted-foreground">MCP payload · strict</span>
+                <span class="redact-badge font-data shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold" aria-hidden="true">
+                  <span class="badge-raw">Contains PII</span><span class="badge-working">Redacting</span><span class="badge-safe">LLM-safe</span>
+                </span>
+              </div>
+              <dl class="font-data grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3.5 text-[11px] leading-5" aria-hidden="true">
+                <dt class="text-muted-foreground">counterparty</dt>
+                <dd class="min-w-0"><span class="redact-value" data-redact="PERSON_5E959545" data-state="raw">Jonas Becker</span></dd>
+                <dt class="text-muted-foreground">iban</dt>
+                <dd class="min-w-0"><span class="redact-value" data-redact="[REDACTED_IBAN]" data-state="raw">DE89370400440532013000</span></dd>
+                <dt class="text-muted-foreground">remittance</dt>
+                <dd class="min-w-0"><span class="redact-value" data-redact="[REDACTED_EMAIL]" data-state="raw">jonas.becker@example.com</span></dd>
+                <dt class="text-muted-foreground">amount_minor</dt>
+                <dd class="text-foreground">-125000 <span class="text-muted-foreground">EUR · exact</span></dd>
+              </dl>
+              <span class="redact-scan" aria-hidden="true"></span>
+              <figcaption class="sr-only">
+                Omerta's strict redaction mode replaces the counterparty name with the deterministic pseudonym
+                PERSON_5E959545 and the IBAN and e-mail address with [REDACTED_IBAN] and [REDACTED_EMAIL] before any data
+                reaches an AI model. The amount stays exact.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== Journey: life of one transaction ============================== -->
+      <section id="journey" data-journey data-step="0" aria-labelledby="journey-title" class="journey border-y border-border/60 bg-muted/30">
+        <div class="journey-track">
+          <div class="journey-sticky">
+            <div class="journey-ghost" aria-hidden="true">
+              <div class="journey-ghost-row"><span>READ-ONLY</span><span>SEALED</span><span>INT64</span><span>REDACTED</span></div>
+            </div>
+
+            <div class="journey-grid mx-auto grid max-w-[1280px] gap-x-16 gap-y-6 px-5 lg:grid-cols-2 lg:px-10">
+              <div class="journey-intro">
+                <p class="text-xs font-semibold tracking-wider text-primary uppercase">Life of one transaction</p>
+                <h2 id="journey-title" class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Trust is the feature.</h2>
+                <p class="journey-lede mt-3 text-muted-foreground">
+                  Follow a single rent payment through Omerta. Every guarantee below is enforced in code, covered by
+                  regression tests and checked in CI.
+                </p>
+              </div>
+
+              <div class="journey-stage lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                <div class="journey-card" aria-hidden="true">
+                  <div class="flex items-center justify-between gap-3 border-b border-border bg-muted/60 px-5 py-3">
+                    <span class="font-data truncate text-xs text-muted-foreground" data-j="header">GET /accounts/{id}/transactions</span>
+                    <span class="journey-badge font-data shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold" data-j="badge">AIS · read-only</span>
+                  </div>
+                  <dl class="font-data grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-3 px-5 py-5 text-xs sm:text-sm">
+                    <dt class="text-muted-foreground" data-row="0" data-part="label">counterparty</dt>
+                    <dd class="min-w-0"><span class="journey-value" data-row="0" data-part="value" data-tone="raw">Jonas Becker</span></dd>
+                    <dt class="text-muted-foreground" data-row="1" data-part="label">iban</dt>
+                    <dd class="min-w-0"><span class="journey-value" data-row="1" data-part="value" data-tone="raw">DE89370400440532013000</span></dd>
+                    <dt class="text-muted-foreground" data-row="2" data-part="label">remittance</dt>
+                    <dd class="min-w-0"><span class="journey-value" data-row="2" data-part="value" data-tone="raw">jonas.becker@example.com</span></dd>
+                    <dt class="text-muted-foreground" data-row="3" data-part="label">amount</dt>
+                    <dd class="journey-amount min-w-0"><span class="journey-value" data-row="3" data-part="value" data-tone="neutral">"-1250.00"</span></dd>
+                  </dl>
+                  <p class="font-data border-t border-border px-5 py-3 text-[11px] text-muted-foreground" data-j="footer">scope: accounts · balances · transactions · no payments</p>
+                </div>
+              </div>
+
+              <ol class="journey-steps lg:col-start-1 lg:row-start-2" style="--steps: 4">
+                <li class="journey-step" data-active>
+                  <span class="journey-num font-data">01</span>
+                  <div>
+                    <h3 class="text-lg font-semibold">Read-only in</h3>
+                    <div class="journey-step-body"><p class="pt-1 text-sm text-muted-foreground">
+                      PSD2 AIS and FinTS fetch account information only. There is no payment-initiation code path, and
+                      FinTS PINs and TANs live in memory for a single session.
+                    </p></div>
+                  </div>
+                </li>
+                <li class="journey-step">
+                  <span class="journey-num font-data">02</span>
+                  <div>
+                    <h3 class="text-lg font-semibold">Sealed at rest</h3>
+                    <div class="journey-step-body"><p class="pt-1 text-sm text-muted-foreground">
+                      The raw bank payload is encrypted with AES-256-GCM and bound to its workspace and account via AAD.
+                      IBANs are stored masked; connector tokens and keys are sealed the same way.
+                    </p></div>
+                  </div>
+                </li>
+                <li class="journey-step">
+                  <span class="journey-num font-data">03</span>
+                  <div>
+                    <h3 class="text-lg font-semibold">Exact to the cent</h3>
+                    <div class="journey-step-body"><p class="pt-1 text-sm text-muted-foreground">
+                      Amounts become <code class="font-data text-[0.9em] text-foreground">int64</code> minor units with
+                      ISO-4217 codes. No float ever touches a balance, so sums and FX conversions are reproducible.
+                    </p></div>
+                  </div>
+                </li>
+                <li class="journey-step">
+                  <span class="journey-num font-data">04</span>
+                  <div>
+                    <h3 class="text-lg font-semibold">Redacted out</h3>
+                    <div class="journey-step-body"><p class="pt-1 text-sm text-muted-foreground">
+                      Before an AI assistant sees anything, names become stable pseudonyms and IBANs and e-mails are
+                      removed. Digests carry no counterparties, and MCP tokens can never reach secrets.
+                    </p></div>
+                  </div>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div class="mx-auto max-w-[1280px] px-5 pb-12 lg:px-10">
+          <p class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border/60 pt-6 text-sm text-muted-foreground">
+            <i data-icon="package-open" class="h-4 w-4 text-primary"></i>
+            <strong class="font-semibold text-foreground">Zero lock-in.</strong>
+            One-click CSV export, secret-free JSON workspace backups and idempotent restore. Your data leaves whenever you do.
+          </p>
+        </div>
+      </section>
+
+      <!-- ============================== Feature Showcase ============================== -->
+      <section id="features" aria-labelledby="features-title">
+        <div class="mx-auto max-w-[1280px] px-5 py-20 lg:px-10">
+          <div class="max-w-2xl">
+            <p class="text-xs font-semibold tracking-wider text-primary uppercase">Feature tour</p>
+            <h2 id="features-title" class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">
+              Everything your bank app won't do for you.
+            </h2>
+            <p class="mt-3 text-muted-foreground">
+              Real screenshots from the deterministic <code class="font-data text-[0.9em]">--clean-ui</code> demo.
+              Synthetic data only — no real accounts were harmed.
+            </p>
+          </div>
+
+          <div class="mt-10 grid gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <div
+              role="tablist"
+              aria-label="Feature showcase"
+              aria-orientation="vertical"
+              class="-mx-5 flex snap-x gap-2 overflow-x-auto px-5 pb-2 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0"
+              data-tabs="features"
+            >
+              <button
+                type="button"
+                role="tab"
+                id="tab-sync"
+                aria-controls="panel-sync"
+                aria-selected="true"
+                class="tab-trigger flex min-w-[220px] shrink-0 snap-start items-start gap-3 rounded-lg border border-transparent p-3 text-left text-muted-foreground transition hover:bg-muted lg:min-w-0"
+              >
+                <i data-icon="landmark" class="tab-icon mt-0.5 h-5 w-5 shrink-0"></i>
+                <span>
+                  <span class="block text-sm font-semibold text-foreground">Bank Sync &amp; CSV Merge</span>
+                  <span class="mt-0.5 block text-xs">PSD2, FinTS &amp; historical imports</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-fx"
+                aria-controls="panel-fx"
+                aria-selected="false"
+                tabindex="-1"
+                class="tab-trigger flex min-w-[220px] shrink-0 snap-start items-start gap-3 rounded-lg border border-transparent p-3 text-left text-muted-foreground transition hover:bg-muted lg:min-w-0"
+              >
+                <i data-icon="layers" class="tab-icon mt-0.5 h-5 w-5 shrink-0"></i>
+                <span>
+                  <span class="block text-sm font-semibold text-foreground">Multi-Workspace &amp; FX</span>
+                  <span class="mt-0.5 block text-xs">ECB-consolidated net worth</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-contracts"
+                aria-controls="panel-contracts"
+                aria-selected="false"
+                tabindex="-1"
+                class="tab-trigger flex min-w-[220px] shrink-0 snap-start items-start gap-3 rounded-lg border border-transparent p-3 text-left text-muted-foreground transition hover:bg-muted lg:min-w-0"
+              >
+                <i data-icon="calendar-clock" class="tab-icon mt-0.5 h-5 w-5 shrink-0"></i>
+                <span>
+                  <span class="block text-sm font-semibold text-foreground">Contracts, Forecast &amp; Budgets</span>
+                  <span class="mt-0.5 block text-xs">Price-hike radar, 90-day cashflow</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-alerts"
+                aria-controls="panel-alerts"
+                aria-selected="false"
+                tabindex="-1"
+                class="tab-trigger flex min-w-[220px] shrink-0 snap-start items-start gap-3 rounded-lg border border-transparent p-3 text-left text-muted-foreground transition hover:bg-muted lg:min-w-0"
+              >
+                <i data-icon="bell-ring" class="tab-icon mt-0.5 h-5 w-5 shrink-0"></i>
+                <span>
+                  <span class="block text-sm font-semibold text-foreground">Alerts &amp; Digests</span>
+                  <span class="mt-0.5 block text-xs">Webhooks + weekly/monthly summaries</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-ai"
+                aria-controls="panel-ai"
+                aria-selected="false"
+                tabindex="-1"
+                class="tab-trigger flex min-w-[220px] shrink-0 snap-start items-start gap-3 rounded-lg border border-transparent p-3 text-left text-muted-foreground transition hover:bg-muted lg:min-w-0"
+              >
+                <i data-icon="shield-check" class="tab-icon mt-0.5 h-5 w-5 shrink-0"></i>
+                <span>
+                  <span class="block text-sm font-semibold text-foreground">AI / MCP Privacy Layer</span>
+                  <span class="mt-0.5 block text-xs">Raw record vs. redacted payload</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="min-w-0">
+              <!-- Panel: Bank Sync -->
+              <div role="tabpanel" id="panel-sync" aria-labelledby="tab-sync" tabindex="0" class="feature-panel">
+                <div class="flex flex-col-reverse gap-6">
+                  <figure class="app-frame">
+                    <img class="theme-dark-only w-full" src="/media/transactions-dark-1440.webp" srcset="/media/transactions-dark-1440.webp 1440w, /media/transactions-dark.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Transactions view with smart search, categories and per-person attribution (dark, synthetic data)" />
+                    <img class="theme-light-only w-full" src="/media/transactions-light-1440.webp" srcset="/media/transactions-light-1440.webp 1440w, /media/transactions-light.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Transactions view with smart search, categories and per-person attribution (light, synthetic data)" />
+                  </figure>
+                  <div>
+                    <h3 class="text-xl font-semibold">Every account. One read-only hub.</h3>
+                    <ul class="mt-4 grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">Enable Banking (EU PSD2 AIS)</strong> with an in-app key &amp; certificate wizard and consent-expiry warnings.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">FinTS 3.0 / HBCI</strong> with pushTAN — PINs are never stored.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">Finanzguru, bank &amp; brokerage CSV</strong> imports with automatic IBAN-hash account merge and overlap dedup.</span></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel: Multi-Workspace & FX -->
+              <div role="tabpanel" id="panel-fx" aria-labelledby="tab-fx" tabindex="0" class="feature-panel" hidden>
+                <div class="flex flex-col-reverse gap-6">
+                  <figure class="app-frame">
+                    <img class="theme-dark-only w-full" src="/media/fx-networth-dark-1440.webp" srcset="/media/fx-networth-dark-1440.webp 1440w, /media/fx-networth-dark.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Nordic Studio UG business workspace with EUR and USD accounts consolidated via ECB FX rates (dark, synthetic data)" />
+                    <img class="theme-light-only w-full" src="/media/fx-networth-light-1440.webp" srcset="/media/fx-networth-light-1440.webp 1440w, /media/fx-networth-light.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Nordic Studio UG business workspace with EUR and USD accounts consolidated via ECB FX rates (light, synthetic data)" />
+                  </figure>
+                  <div>
+                    <h3 class="text-xl font-semibold">Personal, household &amp; business — separated.</h3>
+                    <ul class="mt-4 grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>Isolated <strong class="text-foreground">personal, household and business</strong> workspaces with per-person attribution.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">ECB daily reference rates</strong> consolidate EUR + USD balances into one net worth — integer math end to end.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>Cash + depot holdings (integer micro-shares) in a single view.</span></li>
+                    </ul>
+                    <div class="mt-5 max-w-xl rounded-md border border-border bg-muted/60 p-4">
+                      <dl class="font-data grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-xs">
+                        <dt class="text-muted-foreground">amount_minor · USD</dt>
+                        <dd class="text-right text-foreground">1285000</dd>
+                        <dt class="text-muted-foreground">ecb_rate_micros · EUR/USD</dt>
+                        <dd class="text-right text-foreground">1085000</dd>
+                        <dt class="border-t border-border pt-1.5 text-muted-foreground">&times; 1000000 &divide; rate <span class="text-primary">&rarr;</span> amount_minor · EUR</dt>
+                        <dd class="border-t border-border pt-1.5 text-right font-semibold text-foreground" data-count-to="1184332">1184332</dd>
+                      </dl>
+                      <p class="font-data mt-3 text-[11px] text-muted-foreground">
+                        12,850.00 USD = <span class="font-semibold text-foreground" data-count-to="1184332" data-count-format="money">11,843.32</span> EUR · int64 minor units, half-up rounding, no float ever touches the value
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel: Contracts -->
+              <div role="tabpanel" id="panel-contracts" aria-labelledby="tab-contracts" tabindex="0" class="feature-panel" hidden>
+                <div class="flex flex-col-reverse gap-6">
+                  <figure class="app-frame">
+                    <img class="theme-dark-only w-full" src="/media/contracts-dark-1440.webp" srcset="/media/contracts-dark-1440.webp 1440w, /media/contracts-dark.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Contracts view with recurring obligations, price-increase alerts and cancellation deadlines (dark, synthetic data)" />
+                    <img class="theme-light-only w-full" src="/media/contracts-light-1440.webp" srcset="/media/contracts-light-1440.webp 1440w, /media/contracts-light.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Contracts view with recurring obligations, price-increase alerts and cancellation deadlines (light, synthetic data)" />
+                  </figure>
+                  <div>
+                    <h3 class="text-xl font-semibold">Know what's coming before it lands.</h3>
+                    <ul class="mt-4 grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">Recurring-bill detection</strong> with price-increase radar and cancellation-deadline reminders.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">Category budgets</strong> with exact <code class="font-data text-[0.9em]">ok / warning / exceeded</code> states.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">Free-to-spend forecast</strong> across 30 / 60 / 90 days.</span></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel: Alerts & Digests -->
+              <div role="tabpanel" id="panel-alerts" aria-labelledby="tab-alerts" tabindex="0" class="feature-panel" hidden>
+                <div class="flex flex-col-reverse gap-6">
+                  <figure class="app-frame">
+                    <img class="theme-dark-only w-full" src="/media/notifications-dark-1440.webp" srcset="/media/notifications-dark-1440.webp 1440w, /media/notifications-dark.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Notification channels and a PII-free weekly digest preview (dark, synthetic data)" />
+                    <img class="theme-light-only w-full" src="/media/notifications-light-1440.webp" srcset="/media/notifications-light-1440.webp 1440w, /media/notifications-light.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="Notification channels and a PII-free weekly digest preview (light, synthetic data)" />
+                  </figure>
+                  <div>
+                    <h3 class="text-xl font-semibold">Proactive, not noisy.</h3>
+                    <ul class="mt-4 grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>Encrypted webhook presets for <strong class="text-foreground">Home Assistant, ntfy, Matrix</strong> and custom JSON.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>Deduplicated alerts for consent expiry, price hikes, deadlines and budget breaches.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span><strong class="text-foreground">PII-free weekly &amp; monthly digests</strong> — cashflow, budgets and fixed costs, no counterparties.</span></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Panel: AI / MCP -->
+              <div role="tabpanel" id="panel-ai" aria-labelledby="tab-ai" tabindex="0" class="feature-panel" hidden>
+                <div class="flex flex-col-reverse gap-6">
+                  <figure class="app-frame">
+                    <img class="theme-dark-only w-full" src="/media/ai-mcp-dark-1440.webp" srcset="/media/ai-mcp-dark-1440.webp 1440w, /media/ai-mcp-dark.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="AI and MCP settings with scoped read-only tokens and redaction mode selector (dark, synthetic data)" />
+                    <img class="theme-light-only w-full" src="/media/ai-mcp-light-1440.webp" srcset="/media/ai-mcp-light-1440.webp 1440w, /media/ai-mcp-light.webp 2880w" sizes="(min-width: 1024px) 880px, 100vw" width="1440" height="900" loading="lazy" decoding="async" alt="AI and MCP settings with scoped read-only tokens and redaction mode selector (light, synthetic data)" />
+                  </figure>
+                  <div>
+                    <h3 class="text-xl font-semibold">Ask AI. Leak nothing.</h3>
+                    <ul class="mt-4 grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>9 read-only MCP tools via <code class="font-data text-[0.9em]">/mcp</code> or <code class="font-data text-[0.9em]">omerta mcp stdio</code>.</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>Redaction modes: <strong class="text-foreground">strict</strong> (default for cloud), balanced, full (local only).</span></li>
+                      <li class="flex gap-2"><i data-icon="check" class="mt-0.5 h-4 w-4 shrink-0 text-primary"></i><span>Tokens can never reach connector secrets or admin routes.</span></li>
+                    </ul>
+                  </div>
+                </div>
+
+                <div class="mt-6 grid gap-4 md:grid-cols-2">
+                  <div class="overflow-hidden rounded-lg border border-border bg-card">
+                    <div class="flex items-center justify-between border-b border-border bg-muted/60 px-4 py-2">
+                      <span class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">Raw bank record</span>
+                      <span class="rounded-full border border-status-critical/30 bg-status-critical/15 px-2.5 py-0.5 text-xs font-semibold text-critical-ink">Contains PII</span>
+                    </div>
+<pre class="code-block overflow-x-auto p-4 text-xs leading-relaxed"><code>{
+  "counterparty_name": "<mark class="rounded-sm bg-status-critical/20 text-critical-ink">Jonas Becker</mark>",
+  "amount_minor": -125000,
+  "currency": "EUR",
+  "remittance_info": "Rent December IBAN
+    <mark class="rounded-sm bg-status-critical/20 text-critical-ink">DE89370400440532013000</mark>
+    <mark class="rounded-sm bg-status-critical/20 text-critical-ink">jonas.becker@example.com</mark>"
+}</code></pre>
+                  </div>
+                  <div class="overflow-hidden rounded-lg border border-border bg-card">
+                    <div class="flex items-center justify-between border-b border-border bg-muted/60 px-4 py-2">
+                      <span class="text-xs font-semibold tracking-wider text-muted-foreground uppercase">MCP payload · strict</span>
+                      <span class="rounded-full border border-status-positive/30 bg-status-positive/15 px-2.5 py-0.5 text-xs font-semibold text-positive-ink">LLM-safe</span>
+                    </div>
+<pre class="code-block overflow-x-auto p-4 text-xs leading-relaxed"><code>{
+  "counterparty_label": "<mark class="rounded-sm bg-status-positive/20 text-positive-ink">PERSON_5E959545</mark>",
+  "amount_minor": -125000,
+  "currency": "EUR",
+  "category_name": "Housing",
+  "remittance_sanitized": "Rent December IBAN
+    <mark class="rounded-sm bg-status-positive/20 text-positive-ink">[REDACTED_IBAN]</mark> <mark class="rounded-sm bg-status-positive/20 text-positive-ink">[REDACTED_EMAIL]</mark>"
+}</code></pre>
+                  </div>
+                </div>
+                <p class="mt-3 text-xs text-muted-foreground">
+                  Actual output of Omerta's redactor for a synthetic record. Pseudonyms are deterministic, so recurring
+                  payments still cluster — without the model ever learning a name.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== Security & Architecture ============================== -->
+      <section id="security" aria-labelledby="security-title" class="border-y border-border/60 bg-muted/30">
+        <div class="mx-auto max-w-[1280px] px-5 py-20 lg:px-10">
+          <div class="max-w-2xl">
+            <p class="text-xs font-semibold tracking-wider text-primary uppercase">Security &amp; architecture</p>
+            <h2 id="security-title" class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">One binary. Data flows one way.</h2>
+            <p class="mt-3 text-muted-foreground">
+              Banks and files flow into a single local process. Everything that leaves it is read-only, redacted or
+              encrypted — and nothing phones home.
+            </p>
+          </div>
+
+          <div class="mt-10 rounded-xl border border-border bg-card p-4 elevation-1 sm:p-8">
+            <!-- Compact vertical diagram for narrow screens -->
+            <svg viewBox="0 0 340 560" class="mx-auto h-auto w-full max-w-[400px] md:hidden" data-flow-diagram role="img" aria-labelledby="flow-title-sm">
+              <title id="flow-title-sm">Omerta data flow: banks, FinTS and CSV imports flow read-only into the local binary, which serves the Web PWA, a redacted MCP server and encrypted webhooks.</title>
+              <defs>
+                <marker id="arrow-sm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" class="fill-primary" />
+                </marker>
+              </defs>
+              <g>
+                <rect x="4" y="4" width="104" height="64" rx="12" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="56" y="32" text-anchor="middle" class="fill-foreground text-[12px] font-semibold">PSD2 AIS</text>
+                <text x="56" y="50" text-anchor="middle" class="fill-muted-foreground font-data text-[9px]">Enable Banking</text>
+                <rect x="118" y="4" width="104" height="64" rx="12" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="170" y="32" text-anchor="middle" class="fill-foreground text-[12px] font-semibold">FinTS 3.0</text>
+                <text x="170" y="50" text-anchor="middle" class="fill-muted-foreground font-data text-[9px]">pushTAN</text>
+                <rect x="232" y="4" width="104" height="64" rx="12" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="284" y="32" text-anchor="middle" class="fill-foreground text-[12px] font-semibold">CSV / XLSX</text>
+                <text x="284" y="50" text-anchor="middle" class="fill-muted-foreground font-data text-[9px]">IBAN merge</text>
+              </g>
+              <path id="flow-sm-in-1" data-flow="in" d="M56 68 C 56 100, 150 100, 160 140" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow-sm)" />
+              <path id="flow-sm-in-2" data-flow="in" d="M170 68 L 170 140" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow-sm)" />
+              <path id="flow-sm-in-3" data-flow="in" d="M284 68 C 284 100, 190 100, 180 140" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow-sm)" />
+              <text x="236" y="112" class="fill-primary font-data text-[10px] font-semibold">read-only</text>
+              <g>
+                <rect x="40" y="146" width="260" height="236" rx="18" class="flow-core fill-primary/10 stroke-primary" stroke-width="2" />
+                <text x="170" y="180" text-anchor="middle" class="fill-foreground text-[16px] font-bold">Omerta binary</text>
+                <text x="170" y="198" text-anchor="middle" class="fill-muted-foreground font-data text-[10px]">single static Go · non-root</text>
+                <rect x="62" y="214" width="216" height="40" rx="10" class="fill-card stroke-border" stroke-width="1" />
+                <text x="170" y="239" text-anchor="middle" class="fill-foreground font-data text-[11px]">AES-256-GCM secrets</text>
+                <rect x="62" y="262" width="216" height="40" rx="10" class="fill-card stroke-border" stroke-width="1" />
+                <text x="170" y="287" text-anchor="middle" class="fill-foreground font-data text-[11px]">int64 minor units</text>
+                <rect x="62" y="310" width="216" height="40" rx="10" class="fill-card stroke-border" stroke-width="1" />
+                <text x="170" y="335" text-anchor="middle" class="fill-foreground font-data text-[11px]">SQLite WAL · PostgreSQL</text>
+              </g>
+              <path id="flow-sm-out-1" data-flow="out" d="M160 382 C 150 420, 56 420, 56 480" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow-sm)" />
+              <path id="flow-sm-out-2" data-flow="out" d="M170 382 L 170 480" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow-sm)" />
+              <path id="flow-sm-out-3" data-flow="out" d="M180 382 C 190 420, 284 420, 284 480" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow-sm)" />
+              <g>
+                <rect x="4" y="486" width="104" height="64" rx="12" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="56" y="514" text-anchor="middle" class="fill-foreground text-[12px] font-semibold">Web PWA</text>
+                <text x="56" y="532" text-anchor="middle" class="fill-muted-foreground font-data text-[9px]">strict CSP</text>
+                <rect x="118" y="486" width="104" height="64" rx="12" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="170" y="514" text-anchor="middle" class="fill-foreground text-[12px] font-semibold">Read-only MCP</text>
+                <text x="170" y="532" text-anchor="middle" class="fill-muted-foreground font-data text-[9px]">PII: strict</text>
+                <rect x="232" y="486" width="104" height="64" rx="12" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="284" y="514" text-anchor="middle" class="fill-foreground text-[12px] font-semibold">Webhooks</text>
+                <text x="284" y="532" text-anchor="middle" class="fill-muted-foreground font-data text-[9px]">encrypted</text>
+              </g>
+            </svg>
+
+            <svg
+              viewBox="0 0 960 360"
+              class="mx-auto hidden h-auto w-full max-w-[960px] md:block"
+              data-flow-diagram
+              role="img"
+              aria-labelledby="flow-title flow-desc"
+            >
+              <title id="flow-title">Omerta data-flow diagram</title>
+              <desc id="flow-desc">
+                Banks via PSD2 and FinTS plus CSV imports flow read-only into the local Omerta binary, which stores
+                AES-256-GCM encrypted secrets in SQLite or PostgreSQL and serves the Web PWA, a PII-redacted read-only MCP
+                server, and encrypted webhooks.
+              </desc>
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 0 L 10 5 L 0 10 z" class="fill-primary" />
+                </marker>
+              </defs>
+
+              <!-- Sources -->
+              <g class="text-foreground">
+                <rect x="10" y="40" width="200" height="72" rx="14" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="110" y="72" text-anchor="middle" class="fill-current text-[15px] font-semibold">Banks (PSD2 AIS)</text>
+                <text x="110" y="94" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">Enable Banking</text>
+
+                <rect x="10" y="144" width="200" height="72" rx="14" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="110" y="176" text-anchor="middle" class="fill-current text-[15px] font-semibold">FinTS 3.0 / HBCI</text>
+                <text x="110" y="198" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">MT940 · pushTAN</text>
+
+                <rect x="10" y="248" width="200" height="72" rx="14" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="110" y="280" text-anchor="middle" class="fill-current text-[15px] font-semibold">CSV / XLSX import</text>
+                <text x="110" y="302" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">IBAN-hash merge</text>
+              </g>
+
+              <!-- Inbound lines -->
+              <path id="flow-in-1" data-flow="in" d="M210 76 C 270 76, 290 150, 345 170" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow)" />
+              <path id="flow-in-2" data-flow="in" d="M210 180 L 345 180" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow)" />
+              <path id="flow-in-3" data-flow="in" d="M210 284 C 270 284, 290 210, 345 190" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow)" />
+              <text x="278" y="128" text-anchor="middle" class="fill-primary font-data text-[11px] font-semibold">read-only</text>
+
+              <!-- Core -->
+              <g>
+                <rect x="350" y="60" width="260" height="240" rx="20" class="flow-core fill-primary/10 stroke-primary" stroke-width="2" />
+                <text x="480" y="98" text-anchor="middle" class="fill-foreground text-[18px] font-bold">Omerta binary</text>
+                <text x="480" y="118" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">single static Go · non-root</text>
+                <rect x="374" y="136" width="212" height="40" rx="10" class="fill-card stroke-border" stroke-width="1" />
+                <text x="480" y="161" text-anchor="middle" class="fill-foreground font-data text-[12px]">AES-256-GCM secrets</text>
+                <rect x="374" y="184" width="212" height="40" rx="10" class="fill-card stroke-border" stroke-width="1" />
+                <text x="480" y="209" text-anchor="middle" class="fill-foreground font-data text-[12px]">int64 minor units</text>
+                <rect x="374" y="232" width="212" height="40" rx="10" class="fill-card stroke-border" stroke-width="1" />
+                <text x="480" y="257" text-anchor="middle" class="fill-foreground font-data text-[12px]">SQLite WAL · PostgreSQL</text>
+              </g>
+
+              <!-- Outbound lines -->
+              <path id="flow-out-1" data-flow="out" d="M610 170 C 665 150, 690 76, 745 76" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow)" />
+              <path id="flow-out-2" data-flow="out" d="M610 180 L 745 180" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow)" />
+              <path id="flow-out-3" data-flow="out" d="M610 190 C 665 210, 690 284, 745 284" class="flow-line" fill="none" stroke-width="2" marker-end="url(#arrow)" />
+
+              <!-- Sinks -->
+              <g class="text-foreground">
+                <rect x="750" y="40" width="200" height="72" rx="14" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="850" y="72" text-anchor="middle" class="fill-current text-[15px] font-semibold">Web UI / PWA</text>
+                <text x="850" y="94" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">strict CSP · CSRF guard</text>
+
+                <rect x="750" y="144" width="200" height="72" rx="14" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="850" y="176" text-anchor="middle" class="fill-current text-[15px] font-semibold">Read-only MCP</text>
+                <text x="850" y="198" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">PII redaction: strict</text>
+
+                <rect x="750" y="248" width="200" height="72" rx="14" class="fill-muted stroke-border" stroke-width="1.5" />
+                <text x="850" y="280" text-anchor="middle" class="fill-current text-[15px] font-semibold">Webhooks &amp; digests</text>
+                <text x="850" y="302" text-anchor="middle" class="fill-muted-foreground font-data text-[11px]">encrypted · PII-free</text>
+              </g>
+            </svg>
+            <div class="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
+              <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-primary" aria-hidden="true"></span>Raw bank data, read-only in</span>
+              <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-[2px] bg-status-positive" aria-hidden="true"></span>Redacted or encrypted out</span>
+            </div>
+          </div>
+
+          <div class="mt-8 flex flex-wrap items-center gap-2">
+            <span class="mr-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase">CI security gates</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="circle-check" class="h-3.5 w-3.5 text-positive-ink"></i>go test -race</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="circle-check" class="h-3.5 w-3.5 text-positive-ink"></i>gosec</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="circle-check" class="h-3.5 w-3.5 text-positive-ink"></i>govulncheck</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="circle-check" class="h-3.5 w-3.5 text-positive-ink"></i>gitleaks</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="circle-check" class="h-3.5 w-3.5 text-positive-ink"></i>npm audit</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="circle-check" class="h-3.5 w-3.5 text-positive-ink"></i>non-root distroless</span>
+            <span class="font-data inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs"><i data-icon="scale" class="h-3.5 w-3.5 text-primary"></i>AGPL-3.0</span>
+          </div>
+          <div class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium">
+            <a class="text-link inline-flex items-center gap-1.5 text-primary" href="%%SECURITY_URL%%" target="_blank" rel="noopener noreferrer">
+              <i data-icon="shield" class="h-4 w-4"></i> Security policy &amp; guardrails
+            </a>
+            <a class="text-link inline-flex items-center gap-1.5 text-primary" href="%%OPENAPI_URL%%" target="_blank" rel="noopener noreferrer">
+              <i data-icon="file-code" class="h-4 w-4"></i> OpenAPI 3.1 specification
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================== Quickstart ============================== -->
+      <section id="quickstart" aria-labelledby="quickstart-title">
+        <div class="mx-auto max-w-[1280px] px-5 py-20 lg:px-10">
+          <div class="max-w-2xl">
+            <p class="text-xs font-semibold tracking-wider text-primary uppercase">60-second quickstart</p>
+            <h2 id="quickstart-title" class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Pick your runtime. Paste. Done.</h2>
+            <p class="mt-3 text-muted-foreground">
+              Binds to <code class="font-data text-[0.9em]">127.0.0.1</code> by default. Put it behind your own reverse
+              proxy when you are ready.
+            </p>
+          </div>
+
+          <div class="mt-10 overflow-hidden rounded-xl border border-border bg-card elevation-1">
+            <div role="tablist" aria-label="Quickstart method" class="flex overflow-x-auto border-b border-border bg-muted/50 p-1.5" data-tabs="quickstart">
+              <button type="button" role="tab" id="qs-tab-demo" aria-controls="qs-demo" aria-selected="true" class="tab-trigger inline-flex shrink-0 items-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground">
+                <i data-icon="flask-conical" class="tab-icon h-4 w-4"></i> Instant local demo
+              </button>
+              <button type="button" role="tab" id="qs-tab-docker" aria-controls="qs-docker" aria-selected="false" tabindex="-1" class="tab-trigger inline-flex shrink-0 items-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground">
+                <i data-icon="container" class="tab-icon h-4 w-4"></i> Docker / GHCR
+              </button>
+              <button type="button" role="tab" id="qs-tab-binary" aria-controls="qs-binary" aria-selected="false" tabindex="-1" class="tab-trigger inline-flex shrink-0 items-center gap-2 rounded-md border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition hover:text-foreground">
+                <i data-icon="server" class="tab-icon h-4 w-4"></i> Static binary / Proxmox LXC
+              </button>
+            </div>
+
+            <div role="tabpanel" id="qs-demo" aria-labelledby="qs-tab-demo" tabindex="0">
+              <div class="relative">
+                <button type="button" class="copy-btn absolute top-3 right-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background/80 px-2.5 text-xs font-medium text-muted-foreground backdrop-blur transition hover:text-foreground" data-copy-target="code-demo" aria-label="Copy local demo commands">
+                  <i data-icon="copy" class="h-3.5 w-3.5"></i><span class="copy-label">Copy</span>
+                </button>
+<pre class="code-block overflow-x-auto p-5 pt-14 text-[13px] leading-relaxed sm:pt-5 sm:pr-24"><code id="code-demo"><span class="text-muted-foreground"># Isolated, sandboxed demo with synthetic data (no outbound calls)</span>
+git clone %%REPO_URL%%.git &amp;&amp; cd omerta
+docker compose -f docker-compose.demo.yml up
+<span class="text-muted-foreground"># Open http://127.0.0.1:8081 and click "Launch Live Demo"</span></code></pre>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="qs-docker" aria-labelledby="qs-tab-docker" tabindex="0" hidden>
+              <div class="relative">
+                <button type="button" class="copy-btn absolute top-3 right-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background/80 px-2.5 text-xs font-medium text-muted-foreground backdrop-blur transition hover:text-foreground" data-copy-target="code-docker" aria-label="Copy Docker commands">
+                  <i data-icon="copy" class="h-3.5 w-3.5"></i><span class="copy-label">Copy</span>
+                </button>
+<pre class="code-block overflow-x-auto p-5 pt-14 text-[13px] leading-relaxed sm:pt-5 sm:pr-24"><code id="code-docker"><span class="text-muted-foreground"># Generate once and keep it safe — it encrypts every secret at rest</span>
+export OMERTA_MASTER_KEY="$(openssl rand -base64 32)"
+
+docker run -d --name omerta \
+  -p 127.0.0.1:8080:8080 \
+  -e OMERTA_MASTER_KEY \
+  -v omerta-data:/data \
+  %%GHCR_IMAGE%%:latest
+<span class="text-muted-foreground"># Open http://127.0.0.1:8080</span></code></pre>
+              </div>
+            </div>
+
+            <div role="tabpanel" id="qs-binary" aria-labelledby="qs-tab-binary" tabindex="0" hidden>
+              <div class="relative">
+                <button type="button" class="copy-btn absolute top-3 right-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background/80 px-2.5 text-xs font-medium text-muted-foreground backdrop-blur transition hover:text-foreground" data-copy-target="code-binary" aria-label="Copy static binary commands">
+                  <i data-icon="copy" class="h-3.5 w-3.5"></i><span class="copy-label">Copy</span>
+                </button>
+<pre class="code-block overflow-x-auto p-5 pt-14 text-[13px] leading-relaxed sm:pt-5 sm:pr-24"><code id="code-binary"><span class="text-muted-foreground"># Linux amd64 (use omerta-linux-arm64 on ARM)</span>
+curl -fsSLO %%RELEASES_URL%%/omerta-linux-amd64
+curl -fsSLO %%RELEASES_URL%%/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS
+chmod +x omerta-linux-amd64
+
+export OMERTA_MASTER_KEY="$(openssl rand -base64 32)"
+./omerta-linux-amd64 serve
+<span class="text-muted-foreground"># Proxmox VE: see the LXC helper script in the quickstart docs</span></code></pre>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              <span>Zero-config SQLite by default · PostgreSQL via <code class="font-data">OMERTA_DB_DRIVER=postgres</code></span>
+              <a class="text-link inline-flex items-center gap-1 font-medium text-primary" href="%%DOCS_URL%%" target="_blank" rel="noopener noreferrer">
+                Full quickstart guide <i data-icon="arrow-right" class="h-3.5 w-3.5"></i>
+              </a>
+            </div>
+          </div>
+          <p class="sr-only" role="status" aria-live="polite" id="copy-status"></p>
+        </div>
+      </section>
+
+      <!-- ============================== Roadmap ============================== -->
+      <section id="roadmap" aria-labelledby="roadmap-title" class="border-t border-border/60 bg-muted/30">
+        <div class="mx-auto max-w-[1280px] px-5 py-20 lg:px-10">
+          <div class="max-w-2xl">
+            <p class="text-xs font-semibold tracking-wider text-primary uppercase">Transparent roadmap</p>
+            <h2 id="roadmap-title" class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Where Omerta is heading.</h2>
+          </div>
+
+          <ol class="mt-10 grid gap-5 md:grid-cols-3">
+            <li class="glass-panel-featured relative rounded-lg bg-card p-6 elevation-1">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-status-positive/30 bg-status-positive/15 px-2.5 py-0.5 text-xs font-semibold text-positive-ink">
+                <i data-icon="circle-check" class="h-3.5 w-3.5"></i> Shipped
+              </span>
+              <h3 class="mt-3 text-lg font-semibold">Now · <span class="font-data">v0.2.0</span></h3>
+              <p class="mt-2 text-sm text-muted-foreground">
+                Multi-bank hub, Web PWA, read-only MCP with PII redaction, weekly/monthly digests, ECB FX net worth,
+                backup &amp; restore.
+              </p>
+            </li>
+            <li class="relative rounded-lg border border-border bg-card p-6 elevation-1">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/8 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                <i data-icon="rocket" class="h-3.5 w-3.5"></i> Next
+              </span>
+              <h3 class="mt-3 text-lg font-semibold">Public OSS launch</h3>
+              <p class="mt-2 text-sm text-muted-foreground">
+                Public GitHub mirror, multi-arch GHCR images, signed release binaries, a public sandboxed demo and
+                community CSV / connector templates.
+              </p>
+            </li>
+            <li class="relative rounded-lg border border-border bg-card p-6 elevation-1">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">
+                <i data-icon="smartphone" class="h-3.5 w-3.5"></i> Planned
+              </span>
+              <h3 class="mt-3 text-lg font-semibold">Phase 4 · Native mobile</h3>
+              <p class="mt-2 text-sm text-muted-foreground">
+                Native iOS &amp; Android app built against the stabilized v1 API — same privacy model, in your pocket.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <!-- ============================== Footer ============================== -->
+    <footer class="safe-bottom border-t border-border/60">
+      <div class="mx-auto flex max-w-[1280px] flex-col gap-6 px-5 py-10 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between lg:px-10">
+        <div>
+          <p class="font-semibold text-foreground">Omerta</p>
+          <p class="mt-1">
+            Free software under the
+            <a class="text-link text-foreground" href="%%LICENSE_URL%%" target="_blank" rel="noopener noreferrer">GNU AGPL-3.0</a>.
+            This site sets no cookies and loads nothing from third parties.
+          </p>
+        </div>
+        <nav aria-label="Footer">
+          <ul class="flex flex-wrap gap-x-5 gap-y-2">
+            <li><a class="text-link hover:text-foreground" href="%%REPO_URL%%" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a class="text-link hover:text-foreground" href="%%DOCS_URL%%" target="_blank" rel="noopener noreferrer">Quickstart</a></li>
+            <li><a class="text-link hover:text-foreground" href="%%OPENAPI_URL%%" target="_blank" rel="noopener noreferrer">OpenAPI</a></li>
+            <li><a class="text-link hover:text-foreground" href="%%SECURITY_URL%%" target="_blank" rel="noopener noreferrer">Security Policy</a></li>
+            <li><a class="text-link hover:text-foreground" href="%%CHANGELOG_URL%%" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+          </ul>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+{
+	email {$ACME_EMAIL}
+	# No admin API exposure; config is static.
+	admin off
+}
+
+{$OMERTA_DEMO_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Reject oversized uploads to import endpoints (demo CSV/XLSX samples are tiny).
+	@imports path /api/v1/import/* /api/v1/workspaces/*/import/*
+	request_body @imports {
+		max_size 2MB
+	}
+	request_body {
+		max_size 4MB
+	}
+
+	# Omerta enforces per-IP auth rate limiting itself (OMERTA_TRUSTED_PROXIES).
+	# Caddy replaces any client-supplied X-Forwarded-For with the real peer IP.
+	reverse_proxy omerta:8080
+
+	log {
+		output stdout
+		# Do not log client IPs or query strings beyond what is needed for abuse handling.
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip ip_mask 16 32
+				request>client_ip ip_mask 16 32
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+			}
+		}
+	}
+}

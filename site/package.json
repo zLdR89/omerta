@@ -1,0 +1,28 @@
+{
+  "name": "omerta-site",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Static, zero-tracker landing page for Omerta.",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "check:privacy": "node scripts/check-privacy.mjs",
+    "verify:dom": "node scripts/verify-dom.mjs",
+    "capture": "node scripts/capture-screenshots.mjs",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.20.8",
+    "lucide": "^1.94.0",
+    "playwright-core": "^1.66.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

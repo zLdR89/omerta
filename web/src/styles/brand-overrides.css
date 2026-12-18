@@ -1,0 +1,17 @@
+/* Omerta Vault Brass Brand Accent Override.
+ * Loaded AFTER brandkit/tokens.css so all shared surfaces, neutrals, status tokens,
+ * radii, glassmorphism, and typography remain untouched.
+ * Contrast verified: #D4AE61 on #0B0E19 = 9.2:1; #8A651C on #FFFFFF = 5.3:1 (WCAG AA).
+ */
+
+:root {
+  --primary: 40 66% 33%; /* #8A651C Vault Brass Light */
+  --primary-foreground: 0 0% 100%; /* #FFFFFF */
+  --ring: 40 66% 33%;
+}
+
+.dark {
+  --primary: 40 57% 61%; /* #D4AE61 Vault Brass Dark */
+  --primary-foreground: 225 39% 7%; /* #0B0E19 */
+  --ring: 40 57% 61%;
+}

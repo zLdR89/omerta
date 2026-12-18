@@ -1,0 +1,21 @@
+# Keep the build context small and free of local secrets/data.
+.git
+.github
+**/node_modules
+web/dist
+site
+bin
+dist
+demo-data
+media
+coverage.out
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.xlsx
+docs/plans

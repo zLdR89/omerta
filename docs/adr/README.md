@@ -1,0 +1,17 @@
+# Architecture Decision Records (ADRs)
+
+Concise records of binding architectural decisions in the Omerta repository.
+Every contributor and AI coding agent must respect active ADRs alongside [AGENTS.md](../../AGENTS.md).
+
+| ID | Title | Status | Date |
+|----|-------|--------|------|
+| [ADR-0001](./0001-deterministic-demo-parity.md) | Deterministic Demo Mode Parity & Isolation | Accepted | 2026-12-17 |
+| [ADR-0002](./0002-read-only-banking-ais-only.md) | Read-Only Banking (AIS Only) | Accepted | 2026-12-18 |
+| [ADR-0003](./0003-integer-money-and-quantities.md) | Integer Minor Units for Money, Micros for Quantities and Rates | Accepted | 2026-12-18 |
+| [ADR-0004](./0004-encryption-at-rest-with-context-aad.md) | AES-256-GCM Encryption at Rest with Context-Bound AAD | Accepted | 2026-12-18 |
+| [ADR-0005](./0005-single-static-binary-embedded-web-ui.md) | Single Static Go Binary with Embedded Web UI | Accepted | 2026-12-18 |
+| [ADR-0006](./0006-sqlite-postgresql-parity.md) | SQLite (WAL) Default with PostgreSQL Parity | Accepted | 2026-12-18 |
+| [ADR-0007](./0007-ai-and-mcp-least-privilege-pii-redaction.md) | AI & MCP Access — Read-Only Scoped Tokens and Mandatory PII Redaction | Accepted | 2026-12-18 |
+| [ADR-0008](./0008-connector-abstraction-and-dedup.md) | Provider-Agnostic Connector Interface with Deterministic Deduplication | Accepted | 2026-12-18 |
+
+ADRs 0002–0008 record decisions that were already in effect since `v0.1.0`; they were written down retroactively before the public launch.

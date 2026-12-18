@@ -1,0 +1,31 @@
+services:
+  omerta-demo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: omerta:demo
+    container_name: omerta-demo
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # Isolated localhost demo port; place behind a reverse proxy for public Web Demo hosting.
+      - "127.0.0.1:8081:8080"
+    environment:
+      OMERTA_LISTEN_ADDR: "0.0.0.0:8080"
+      OMERTA_DB_DRIVER: "sqlite"
+      OMERTA_DB_DSN: "/data/omerta-demo.db"
+      OMERTA_DEMO_MODE: "true"
+      OMERTA_DEMO_SANDBOX: "true"
+      OMERTA_DEMO_HIDE_BADGE: "${OMERTA_DEMO_HIDE_BADGE:-false}"
+      OMERTA_DEMO_RESET_INTERVAL: "${OMERTA_DEMO_RESET_INTERVAL:-60m}"
+      OMERTA_COOKIE_SECURE: "${OMERTA_COOKIE_SECURE:-false}"
+      OMERTA_LOG_LEVEL: "${OMERTA_LOG_LEVEL:-info}"
+    tmpfs:
+      # Ephemeral in-memory SQLite storage — resets cleanly on container restart and hourly auto-reset.
+      - /data:uid=65532,gid=65532,size=64m
+      - /tmp:noexec,nosuid,size=64m

@@ -1,0 +1,142 @@
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
+import { icons } from 'lucide';
+
+/**
+ * Build-time configuration with clean defaults so forks and mirrors work out of the box.
+ * Override via environment variables, e.g. `VITE_DEMO_URL=https://demo.example.org npm run build`.
+ */
+const DEFAULT_REPO_URL = 'https://github.com/zLdR89/omerta';
+const DEFAULT_GHCR_IMAGE = 'ghcr.io/zldr89/omerta';
+const DEFAULT_DEMO_URL = '#quickstart';
+
+type IconNode = [string, Record<string, string | number>][];
+
+function stripTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, '');
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function toPascalCase(name: string): string {
+  return name
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+}
+
+/** Renders a Lucide icon node to an inline, accessible-hidden SVG string at build time (zero runtime JS). */
+/** Brand marks are not part of Lucide; the GitHub mark below is the CC0 Simple Icons path. */
+const BRAND_ICONS: Record<string, string> = {
+  github:
+    'M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12',
+};
+
+function renderIcon(name: string, className: string): string {
+  const brandPath = BRAND_ICONS[name];
+  if (brandPath) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" class="${escapeAttr(className)}"><path d="${brandPath}"/></svg>`;
+  }
+  const node = (icons as unknown as Record<string, IconNode | undefined>)[toPascalCase(name)];
+  if (!node) {
+    throw new Error(`Unknown Lucide icon "${name}" referenced in index.html`);
+  }
+  const children = node
+    .map(([tag, attrs]) => {
+      const attrString = Object.entries(attrs)
+        .map(([key, value]) => `${key}="${escapeAttr(String(value))}"`)
+        .join(' ');
+      return `<${tag} ${attrString}/>`;
+    })
+    .join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" class="${escapeAttr(className)}">${children}</svg>`;
+}
+
+function siteHtmlPlugin(replacements: Record<string, string>, canonicalTag: string): Plugin {
+  return {
+    name: 'omerta-site-html',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        let out = html.replace(
+          /<i data-icon="([a-z0-9-]+)"(?: class="([^"]*)")?><\/i>/g,
+          (_match, name: string, className?: string) => renderIcon(name, className ?? 'h-5 w-5'),
+        );
+        out = out.replace('<!--%%CANONICAL_TAG%%-->', canonicalTag);
+        for (const [key, value] of Object.entries(replacements)) {
+          out = out.split(`%%${key}%%`).join(escapeAttr(value));
+        }
+        const leftover = out.match(/%%[A-Z_]+%%/);
+        if (leftover) {
+          throw new Error(`Unresolved site placeholder ${leftover[0]} in index.html`);
+        }
+        return out;
+      },
+    },
+  };
+}
+
+/** Preloads the above-the-fold font files (hashed by Vite) to avoid late font swaps and layout shift. */
+function fontPreloadPlugin(patterns: RegExp[]): Plugin {
+  return {
+    name: 'omerta-site-font-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        const files = Object.keys(ctx.bundle ?? {}).filter((file) => file.endsWith('.woff2') && patterns.some((re) => re.test(file)));
+        return files.map((file) => ({
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `./${file}`, crossorigin: '' },
+          injectTo: 'head' as const,
+        }));
+      },
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const repoUrl = stripTrailingSlash(env.VITE_REPO_URL || DEFAULT_REPO_URL);
+  const docsUrl = stripTrailingSlash(env.VITE_DOCS_URL || `${repoUrl}/blob/main/docs/quickstart.md`);
+  const demoUrl = env.VITE_DEMO_URL || DEFAULT_DEMO_URL;
+  const ghcrImage = env.VITE_GHCR_IMAGE || DEFAULT_GHCR_IMAGE;
+  const siteUrl = stripTrailingSlash(env.VITE_SITE_URL || '');
+  const demoIsExternal = /^https?:\/\//.test(demoUrl);
+
+  return {
+    // Relative base so `dist/` works on GitHub Pages sub-paths, Cloudflare Pages, or any static server.
+    base: './',
+    plugins: [
+      tailwindcss(),
+      fontPreloadPlugin([/plus-jakarta-sans-latin-400-normal/, /plus-jakarta-sans-latin-800-normal/]),
+      siteHtmlPlugin({
+        REPO_URL: repoUrl,
+        DOCS_URL: docsUrl,
+        DEMO_URL: demoUrl,
+        DEMO_TARGET: demoIsExternal ? '_blank' : '_self',
+        GHCR_IMAGE: ghcrImage,
+        SECURITY_URL: `${repoUrl}/blob/main/SECURITY.md`,
+        OPENAPI_URL: `${repoUrl}/blob/main/api/openapi.yaml`,
+        LICENSE_URL: `${repoUrl}/blob/main/LICENSE`,
+        CHANGELOG_URL: `${repoUrl}/releases`,
+        RELEASES_URL: `${repoUrl}/releases/latest/download`,
+        OG_IMAGE: `${siteUrl ? `${siteUrl}/` : ''}media/og-image.jpg`,
+      }, siteUrl ? `<link rel="canonical" href="${escapeAttr(`${siteUrl}/`)}" />` : ''),
+    ],
+    server: {
+      port: 5180,
+      // Design tokens are reused directly from the Web UI (`../web/src/styles`).
+      fs: { allow: ['..'] },
+    },
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+      sourcemap: false,
+      target: 'es2022',
+      assetsInlineLimit: 0,
+    },
+  };
+});

@@ -1,0 +1,34 @@
+@import 'tailwindcss';
+@import './brandkit/tokens.css';
+@import './brand-overrides.css';
+@import './brandkit/tailwind-v4.css';
+@import './brandkit/utilities.css';
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    min-height: 100%;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}

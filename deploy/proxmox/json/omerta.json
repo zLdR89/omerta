@@ -1,0 +1,48 @@
+{
+  "name": "Omerta",
+  "slug": "omerta",
+  "categories": [
+    17
+  ],
+  "date_created": "2026-12-16",
+  "type": "ct",
+  "updateable": true,
+  "privileged": false,
+  "interface_port": 8080,
+  "documentation": "https://github.com/zLdR89/omerta/blob/main/docs/quickstart.md",
+  "website": "https://github.com/zLdR89/omerta",
+  "logo": "https://raw.githubusercontent.com/zLdR89/omerta/main/docs/logo.svg",
+  "config_path": "/etc/omerta/omerta.env",
+  "description": "Self-hosted, privacy-first Open Banking hub (strictly read-only EU PSD2 AIS), personal finance engine, and AI-native MCP financial advisor built as a single static Go binary with zero-config SQLite (WAL) or PostgreSQL.",
+  "install_methods": [
+    {
+      "type": "default",
+      "script": "ct/omerta.sh",
+      "resources": {
+        "cpu": 1,
+        "ram": 512,
+        "hdd": 4,
+        "os": "debian",
+        "version": "12"
+      }
+    }
+  ],
+  "default_credentials": {
+    "username": null,
+    "password": null
+  },
+  "notes": [
+    {
+      "text": "Back up /etc/omerta/omerta.env securely. It contains the AES-256-GCM OMERTA_MASTER_KEY required to decrypt stored banking connector credentials and sessions.",
+      "type": "warning"
+    },
+    {
+      "text": "Omerta binds to 127.0.0.1:8080 by default. Place it behind a LAN or WireGuard/Tailscale HTTPS reverse proxy; when proxying from another host, set OMERTA_LISTEN_ADDR=0.0.0.0:8080 and OMERTA_COOKIE_SECURE=true in /etc/omerta/omerta.env.",
+      "type": "info"
+    },
+    {
+      "text": "Omerta is strictly read-only Open Banking (AIS only). It never initiates payments and never stores bank passwords or PINs.",
+      "type": "info"
+    }
+  ]
+}

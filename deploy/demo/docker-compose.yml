@@ -1,0 +1,93 @@
+# Public sandboxed Live Demo (Caddy TLS reverse proxy + hardened Omerta demo container).
+#
+# Run on an isolated host that has NO access to private networks or production data.
+# Usage:
+#   cd deploy/demo
+#   cp .env.example .env   # set OMERTA_DEMO_DOMAIN and ACME email
+#   docker compose up -d --build
+#
+# The Omerta container has no published ports; only Caddy is reachable (80/443).
+
+name: omerta-demo
+
+services:
+  omerta:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: ${OMERTA_IMAGE:-omerta:demo}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    environment:
+      OMERTA_LISTEN_ADDR: "0.0.0.0:8080"
+      OMERTA_DB_DRIVER: "sqlite"
+      OMERTA_DB_DSN: "/data/omerta-demo.db"
+      OMERTA_DEMO_MODE: "true"
+      # Blocks every outbound call (banks, AI, webhooks, ECB) with simulated responses.
+      OMERTA_DEMO_SANDBOX: "true"
+      OMERTA_DEMO_RESET_INTERVAL: "60m"
+      OMERTA_COOKIE_SECURE: "true"
+      OMERTA_SYNC_ENABLED: "false"
+      OMERTA_AI_PII_MODE: "disabled"
+      # Only Caddy (fixed IP below) may set X-Forwarded-For for rate limiting.
+      OMERTA_TRUSTED_PROXIES: "172.31.250.10"
+      OMERTA_LOG_LEVEL: "info"
+    tmpfs:
+      - /data:uid=65532,gid=65532,size=64m
+      - /tmp:noexec,nosuid,size=16m
+    networks:
+      demo:
+        ipv4_address: 172.31.250.20
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/omerta", "version"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - omerta
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: 128m
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      OMERTA_DEMO_DOMAIN: ${OMERTA_DEMO_DOMAIN:?set OMERTA_DEMO_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs:
+      - /tmp:size=16m
+    networks:
+      demo:
+        ipv4_address: 172.31.250.10
+
+networks:
+  demo:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
+
+volumes:
+  caddy-data:
+  caddy-config:

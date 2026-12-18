@@ -1,0 +1,56 @@
+services:
+  omerta:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: omerta:local
+    container_name: omerta
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      # Bind to localhost by default; place behind LAN reverse proxy or VPN (WireGuard/Tailscale).
+      - "127.0.0.1:8080:8080"
+    environment:
+      OMERTA_LISTEN_ADDR: "0.0.0.0:8080"
+      OMERTA_DB_DRIVER: "${OMERTA_DB_DRIVER:-sqlite}"
+      OMERTA_DB_DSN: "${OMERTA_DB_DSN:-/data/omerta.db}"
+      OMERTA_MASTER_KEY: "${OMERTA_MASTER_KEY:?Set OMERTA_MASTER_KEY (openssl rand -base64 32)}"
+      OMERTA_COOKIE_SECURE: "${OMERTA_COOKIE_SECURE:-false}"
+      OMERTA_SYNC_ENABLED: "${OMERTA_SYNC_ENABLED:-true}"
+      OMERTA_SYNC_INTERVAL: "${OMERTA_SYNC_INTERVAL:-6h}"
+      OMERTA_AI_PII_MODE: "${OMERTA_AI_PII_MODE:-disabled}"
+      OMERTA_LOG_LEVEL: "${OMERTA_LOG_LEVEL:-info}"
+    volumes:
+      - omerta_data:/data
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+
+  # Optional PostgreSQL profile:
+  #   OMERTA_DB_DRIVER=postgres \
+  #   OMERTA_DB_DSN=postgres://omerta:changeme@postgres:5432/omerta?sslmode=disable \
+  #   docker compose --profile postgres up -d
+  postgres:
+    image: postgres:16-alpine
+    container_name: omerta-postgres
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER:-omerta}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-changeme}"
+      POSTGRES_DB: "${POSTGRES_DB:-omerta}"
+    volumes:
+      - omerta_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omerta} -d ${POSTGRES_DB:-omerta}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  omerta_data:
+  omerta_pgdata:

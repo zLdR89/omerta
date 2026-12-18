@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web UI & landing page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            site/package-lock.json
+      - name: Web UI / PWA (audit, typecheck, vitest, build)
+        working-directory: web
+        run: |
+          npm ci
+          npm audit --audit-level=moderate
+          npx tsc --noEmit
+          npm test
+          npm run build
+      - name: Landing page (audit, typecheck, build, privacy gate)
+        working-directory: site
+        run: |
+          set -o pipefail
+          npm ci
+          npm audit --audit-level=moderate
+          npx tsc --noEmit
+          npm run build 2>&1 | tee "$RUNNER_TEMP/site-build.log"
+          if grep -qiE "\(!\)|warning" "$RUNNER_TEMP/site-build.log"; then echo "Vite build emitted warnings"; exit 1; fi
+          npm run check:privacy
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 1
+
+  go:
+    name: Go (SQLite + PostgreSQL parity)
+    needs: web
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: omerta
+          POSTGRES_PASSWORD: omerta_test_password
+          POSTGRES_DB: omerta_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - run: go mod download
+      - run: go vet ./...
+      - name: Tests (SQLite WAL + PostgreSQL 16)
+        env:
+          OMERTA_TEST_POSTGRES_DSN: postgres://omerta:omerta_test_password@127.0.0.1:5432/omerta_test?sslmode=disable
+        run: go test -race -count=1 ./...
+      - name: Static binary build (CGO_ENABLED=0, embedded Web UI)
+        run: CGO_ENABLED=0 GOOS=linux go build -trimpath -o bin/omerta ./cmd/omerta
+
+  security:
+    name: Security gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - run: go mod download
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: gosec
+        run: go run github.com/securego/gosec/v2/cmd/gosec@latest -exclude-generated ./...
+      - name: gitleaks (full history)
+        run: |
+          GITLEAKS_VERSION=8.24.3
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar -xz -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" detect --source . --config .gitleaks.toml --redact --verbose
+
+  docker:
+    name: Docker smoke build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: omerta:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test (version)
+        run: docker run --rm omerta:ci version

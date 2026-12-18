@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64" fill="none" role="img" aria-label="Omerta">
+  <g transform="translate(4 8) scale(0.09375)">
+    <path d="M408.4 168.0A176 176 0 1 1 344.0 103.6L318.0 148.6A124 124 0 1 0 363.4 194.0Z" fill="#1A1D1F"/>
+    <path d="M173.3 286.1A88 88 0 1 1 225.9 338.7L241.6 295.5A42 42 0 1 0 216.5 270.4Z" fill="#8A651C"/>
+  </g>
+  <text x="64" y="43.5" fill="#1A1D1F" font-family="'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="34" font-weight="700" letter-spacing="-0.03em">Omerta</text>
+</svg>

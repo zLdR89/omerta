@@ -1,0 +1,25 @@
+title = "Omerta Secret & Financial PII Guardrails"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "omerta-iban-leak"
+description = "Potential real IBAN detected in repository"
+regex = '''\b[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}\b'''
+keywords = ["DE", "AT", "CH", "NL", "LT", "IE", "FR", "ES", "IT", "BE", "FI"]
+[rules.allowlist]
+regexes = [
+  '''DE89370400440532013000''',
+  '''DE00000000000000000000''',
+  '''XX00000000000000000000'''
+]
+
+[[rules]]
+id = "omerta-master-key"
+description = "Hardcoded OMERTA_MASTER_KEY value"
+regex = '''OMERTA_MASTER_KEY\s*[:=]\s*["']?[A-Za-z0-9+/=_-]{16,}["']?'''
+[rules.allowlist]
+regexes = [
+  '''OMERTA_MASTER_KEY\s*[:=]\s*["']?(changeme|example|placeholder|your[-_].*)["']?'''
+]

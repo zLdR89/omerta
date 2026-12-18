@@ -1,0 +1,48 @@
+# Binaries & build artifacts
+/bin/
+/dist/
+/omerta
+*.exe
+*.out
+*.test
+coverage.out
+
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.crt
+
+# Databases & local runtime data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+/data/
+/demo-data/
+
+# Real financial exports (NEVER commit)
+*.xlsx
+*.xls
+*.csv
+*.ofx
+*.qif
+*.mt940
+*.sta
+!testdata/fixtures/**/*.csv
+!docs/demo/*.csv
+
+# Frontend (Phase 2)
+node_modules/
+web/dist/*
+!web/dist/.gitkeep
+
+# OS & editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
