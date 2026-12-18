@@ -97,8 +97,8 @@ for (const file of walk(DIST)) {
     for (const match of text.matchAll(pattern)) {
       const url = match[1].trim();
       if (/^(?:https?:)?\/\//i.test(url) && !NAMESPACE_ALLOW.test(url)) {
-        // <link rel="canonical"> is metadata, not a request.
-        if (/rel\s*=\s*["']canonical["']/i.test(match[0])) continue;
+        // <link rel="canonical"> and <link rel="alternate" hreflang> are metadata, not requests.
+        if (/rel\s*=\s*["'](?:canonical|alternate)["']/i.test(match[0])) continue;
         problems.push(`${rel}: external sub-resource "${url}"`);
       }
     }
@@ -106,7 +106,8 @@ for (const file of walk(DIST)) {
   // og:image / twitter:image must be self-hosted.
   for (const match of text.matchAll(/<meta\b[^>]*(?:og:image|twitter:image)["'][^>]*content\s*=\s*["']([^"']+)["']/gi)) {
     const url = match[1];
-    if (/^https?:\/\//i.test(url) && !process.env.VITE_SITE_URL) {
+    const siteUrl = (process.env.VITE_SITE_URL || '').replace(/\/+$/, '');
+    if (/^https?:\/\//i.test(url) && !(siteUrl && url.startsWith(`${siteUrl}/`))) {
       problems.push(`${rel}: social image points to an external URL "${url}"`);
     }
   }
