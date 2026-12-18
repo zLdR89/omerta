@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 const RESET_DELAY_MS = 2000;
 
 async function writeClipboard(text: string): Promise<boolean> {
@@ -46,11 +48,11 @@ export function initCopyButtons(): void {
       const code = document.getElementById(button.dataset.copyTarget ?? '');
       if (!code) return;
       const ok = await writeClipboard(commandText(code));
-      if (label) label.textContent = ok ? 'Copied' : 'Press Ctrl+C';
-      if (status) status.textContent = ok ? 'Commands copied to clipboard.' : 'Copy failed. Select the text manually.';
+      if (label) label.textContent = ok ? t('copied') : t('copyFallback');
+      if (status) status.textContent = ok ? t('copyStatusOk') : t('copyStatusFail');
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (label) label.textContent = 'Copy';
+        if (label) label.textContent = t('copy');
       }, RESET_DELAY_MS);
     });
   });

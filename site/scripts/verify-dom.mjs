@@ -95,6 +95,11 @@ async function checkImages(page) {
   });
 }
 
+const LOCALES = [
+  { lang: 'en', path: '/', switchTo: 'de' },
+  { lang: 'de', path: '/de/', switchTo: 'en' },
+];
+
 async function main() {
   if (!existsSync(join(DIST, 'index.html'))) {
     console.error('verify-dom: dist/index.html missing — run "npm run build" first.');
@@ -110,9 +115,10 @@ async function main() {
   let checks = 0;
 
   try {
+    for (const locale of LOCALES) {
     for (const theme of THEMES) {
       for (const viewport of VIEWPORTS) {
-        const label = `${theme}@${viewport.width}`;
+        const label = `${locale.lang}/${theme}@${viewport.width}`;
         const context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: theme });
         const page = await context.newPage();
         const errors = [];
@@ -125,8 +131,11 @@ async function main() {
           if (!url.startsWith(origin) && !url.startsWith('data:')) errors.push(`third-party request: ${url}`);
         });
 
-        await page.goto(`${origin}/`, { waitUntil: 'networkidle' });
+        await page.goto(`${origin}${locale.path}`, { waitUntil: 'networkidle' });
         await page.evaluate(() => document.fonts.ready);
+
+        const lang = await page.evaluate(() => document.documentElement.lang);
+        if (lang !== locale.lang) errors.push(`html lang is "${lang}", expected "${locale.lang}"`);
 
         const isDark = await page.evaluate(() => document.documentElement.classList.contains('dark'));
         if (isDark !== (theme === 'dark')) errors.push(`initial theme mismatch (prefers-color-scheme: ${theme})`);
@@ -177,7 +186,7 @@ async function main() {
 
         if (shotDir) {
           for (const tab of tabs.slice(0, 1)) await tab.click();
-          await page.screenshot({ path: join(shotDir, `site-${label}.png`), fullPage: true });
+          await page.screenshot({ path: join(shotDir, `site-${label.replace('/', '-')}.png`), fullPage: true });
         }
 
         // Theme toggle round-trip.
@@ -193,11 +202,21 @@ async function main() {
         const cookies = await context.cookies();
         if (cookies.length > 0) errors.push(`cookies set: ${cookies.map((c) => c.name).join(', ')}`);
 
+        // Language switch must lead to the other locale's page.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        // Leaving the page aborts in-flight image loads; those are not page errors.
+        page.removeAllListeners('requestfailed');
+        await Promise.all([page.waitForLoadState('load'), page.locator('[data-lang-switch]').click()]);
+        await page.waitForFunction((expected) => document.documentElement.lang === expected, locale.switchTo, { timeout: 5000 }).catch(() => {
+          errors.push(`language switch did not open the "${locale.switchTo}" page`);
+        });
+
         checks += 1;
         if (errors.length > 0) failures.push(...errors.map((e) => `[${label}] ${e}`));
         console.log(`${errors.length === 0 ? 'ok  ' : 'FAIL'} ${label}`);
         await context.close();
       }
+    }
     }
   } finally {
     await browser.close();
@@ -209,7 +228,7 @@ async function main() {
     for (const f of failures) console.error(`  - ${f}`);
     process.exit(1);
   }
-  console.log(`verify-dom: OK — ${checks} viewport/theme combinations: 0 console errors, 0 broken images, 0 overflow, 0 third-party requests, 0 cookies.`);
+  console.log(`verify-dom: OK — ${checks} locale/viewport/theme combinations: 0 console errors, 0 broken images, 0 overflow, 0 third-party requests, 0 cookies.`);
 }
 
 main().catch((err) => {

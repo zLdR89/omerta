@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export type Theme = 'dark' | 'light';
 
 const STORAGE_KEY = 'omerta.site.theme';
@@ -28,7 +30,7 @@ export function applyTheme(theme: Theme, persist: boolean): void {
   });
 
   const toggle = document.getElementById('theme-toggle');
-  toggle?.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  toggle?.setAttribute('aria-label', theme === 'dark' ? t('toLight') : t('toDark'));
 
   if (persist) {
     try {

@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- German landing page (`/de/`) with EN/DE language switch and `hreflang` alternates, generated at build time from the English page; build fails on stale translations.
+
+### Changed
+- Landing page quickstart stores the master key in `omerta.env` instead of an ephemeral shell variable; version references updated to v0.3.0.
+
 ## [0.3.0] - 2026-12-18
 
 ### Fixed

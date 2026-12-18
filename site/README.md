@@ -36,6 +36,15 @@ VITE_DEMO_URL=https://demo.example.org VITE_SITE_URL=https://omerta.example.org 
 
 The bundle uses a relative base (`./`), so `dist/` can be served from GitHub Pages sub-paths, Cloudflare Pages, or any static Nginx/Caddy host.
 
+## Languages (English + German)
+
+`index.html` is the single English source. At build time the `omerta-site-de` plugin (`vite.config.ts`) renders `dist/de/index.html` from it by applying the fragment pairs in [`i18n/de.ts`](i18n/de.ts), rewriting relative URLs one level deeper and flipping the header language switch (`data-lang-switch`). Both pages carry `hreflang` alternates; with `VITE_SITE_URL` set they also get per-language canonical URLs.
+
+- Every English fragment in `i18n/de.ts` must still occur in the rendered page, otherwise the build fails. After changing English copy, update the matching pair.
+- New English text is not detected automatically: add a pair for it, then check the German page (`npm run verify:dom` also checks `/de/`).
+- The few strings set from JavaScript (copy button, theme toggle label) live in `src/i18n.ts`.
+- The app UI in the screenshots and the journey card's technical labels stay English on purpose; the repository and docs are English only.
+
 ## Verification
 
 - `npm run check:privacy` fails the build if `dist/` references Google Fonts, CDNs (`unpkg`, `jsdelivr`, …), analytics/trackers, cookies, private hostnames or LAN addresses, or loads any absolute-URL sub-resource.
