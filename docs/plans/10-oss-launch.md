@@ -1,6 +1,6 @@
 # Omerta Phase 3.4 — Public Open-Source Launch (Pre-Mobile App Milestone)
 
-> Status: In Progress — local preparation done (2026-12-18); external steps pending maintainer approval  
+> Status: In Progress — repository, CI, release v0.3.0, GHCR image and landing page are public (2026-12-18); public demo hosting open  
 > Prerequisites: `v0.2.0` (done), Static Landing Page ([09-landing-page.md](09-landing-page.md))  
 > Sequencing: **Must be completed before Phase 4 (Native Mobile App)** so the public repository, container distribution, live demo, and v1 API contract are battle-tested first.  
 > References: `AGENTS.md`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/adr/0001-deterministic-demo-parity.md`
@@ -18,6 +18,12 @@ Transition Omerta from a private pre-release project into a polished, secure, co
 ---
 
 ## Progress (2026-12-18)
+
+**Live:** repository `github.com/zLdR89/omerta` (CI green), release [`v0.3.0`](https://github.com/zLdR89/omerta/releases/tag/v0.3.0) (static binaries amd64/arm64, `SHA256SUMS`, CycloneDX SBOM; checksum + `version` verified), public multi-arch image `ghcr.io/zldr89/omerta:0.3.0` / `:latest` with provenance, landing page `https://zldr89.github.io/omerta/`, Private Vulnerability Reporting and Discussions enabled.
+
+**CI fixes found on first GitHub run:** `setup-go` needs `check-latest: true` (cached go1.26.11 failed govulncheck); PostgreSQL parity tests must run with `-p 1` (store and demo packages share one database).
+
+**Still open:** public demo host + `OMERTA_DEMO_URL` repo variable, README/quickstart end-to-end check on a clean machine, Proxmox helper-scripts & `awesome-selfhosted` submissions, announcement posts, community triage, then exit gate (section 6).
 
 | Workstream | Local (done) | Pending (external, needs maintainer) |
 |---|---|---|
