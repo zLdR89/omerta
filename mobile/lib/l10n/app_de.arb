@@ -1,0 +1,861 @@
+{
+  "@@locale": "de",
+  "ok": "OK",
+  "cancel": "Abbrechen",
+  "delete": "Löschen",
+  "retry": "Erneut versuchen",
+  "save": "Speichern",
+  "edit": "Bearbeiten",
+  "add": "Hinzufügen",
+  "close": "Schließen",
+  "rename": "Umbenennen",
+  "all": "Alle",
+  "search": "Suche",
+  "loading": "Wird geladen",
+  "sync": "Synchronisieren",
+  "none": "Keine",
+  "create": "Anlegen",
+  "apply": "Anwenden",
+  "syncDone": "{count, plural, =0{Daten aktualisiert} =1{1 Verbindung synchronisiert} other{{count} Verbindungen synchronisiert}}",
+  "errorTitle": "Laden fehlgeschlagen",
+  "errorNetwork": "Server nicht erreichbar. Prüfe die Verbindung.",
+  "errorServer": "Der Server meldet einen Fehler.",
+  "errorForbidden": "Dieses Gerät darf das nicht.",
+  "errorElevationRequired": "Zum Fortfahren biometrisch bestätigen.",
+  "errorGeneric": "Etwas ist schiefgelaufen.",
+  "daysCount": "{count, plural, =1{1 Tag} other{{count} Tage}}",
+  "inDays": "{count, plural, =0{heute} =1{morgen} other{in {count} Tagen}}",
+  "navDashboard": "Übersicht",
+  "navTransactions": "Umsätze",
+  "navContracts": "Verträge",
+  "navAnalytics": "Analyse",
+  "navMore": "Mehr",
+  "navMain": "Hauptnavigation",
+  "navMenu": "Menü",
+  "navShowSidebar": "Seitenleiste einblenden",
+  "navHideSidebar": "Tableiste einblenden",
+  "setupTitle": "Mit deinem Server verbinden",
+  "setupIntro": "Deine Finanzdaten bleiben auf deinem Server. Die App speichert nur einen Geräte-Schlüssel, geschützt durch Biometrie.",
+  "setupScan": "QR-Code scannen",
+  "setupScanHint": "Im Web unter Einstellungen › Geräte › „Neues Gerät koppeln“. Der Code gilt 5 Minuten.",
+  "setupScanNotOmerta": "Das ist kein Omerta-Kopplungscode.",
+  "setupCameraError": "Kamera nicht verfügbar. Erlaube den Kamerazugriff oder gib den Code manuell ein.",
+  "setupOrManual": "oder manuell",
+  "setupServerLabel": "Server-Adresse",
+  "setupServerInvalid": "Gib eine gültige HTTPS-Adresse ein.",
+  "setupContinueCode": "Weiter mit Kopplungscode",
+  "setupDemo": "Demo ausprobieren",
+  "setupDemoTitle": "Demo-Server",
+  "setupDemoUrlHint": "Gib die Adresse eines Omerta-Demo-Servers ein (Sandbox-Modus, synthetische Daten).",
+  "setupDemoStart": "Demo starten",
+  "setupDemoUnavailable": "Auf diesem Server ist keine Demo verfügbar.",
+  "setupUnreachable": "Server nicht erreichbar. Prüfe Adresse und Verbindung.",
+  "setupCodeTitle": "Kopplungscode",
+  "setupCodeIntro": "Gib den 8-stelligen Code ein, den die Web-App unter Einstellungen › Geräte anzeigt.",
+  "setupConfirmTitle": "Gerät koppeln",
+  "setupConfirmIntro": "Prüfe die Server-Adresse und kopple dann dieses Gerät.",
+  "setupCodeLabel": "Code",
+  "setupCodeInvalid": "Format: XXXX-XXXX",
+  "setupCodeRejected": "Code ungültig, abgelaufen oder schon verwendet.",
+  "setupDeviceName": "Gerätename",
+  "setupKeyExplain": "Im Sicherheitschip dieses Geräts wird ein Signaturschlüssel erzeugt. Er verlässt das Gerät nie und bestätigt Admin-Aktionen per Biometrie.",
+  "setupKeyPrompt": "Omerta-Geräteschlüssel erstellen",
+  "setupPair": "Gerät koppeln",
+  "secureTitle": "App absichern",
+  "secureIntro": "Wähle eine 6-stellige App-PIN. Sie entsperrt Omerta, wenn Biometrie nicht verfügbar ist.",
+  "securePin": "App-PIN",
+  "securePinConfirm": "PIN wiederholen",
+  "securePinLength": "Die PIN braucht genau 6 Ziffern.",
+  "securePinMismatch": "Die PINs stimmen nicht überein.",
+  "secureBiometric": "Mit Biometrie entsperren",
+  "secureBiometricHint": "Face ID, Touch ID oder Fingerabdruck",
+  "secureBiometricReason": "Biometrisches Entsperren für Omerta aktivieren",
+  "secureSave": "Einrichtung abschließen",
+  "lockTitle": "Omerta ist gesperrt",
+  "lockSubtitle": "Gib deine App-PIN ein",
+  "lockReason": "Omerta entsperren",
+  "lockUseBiometrics": "Mit Biometrie entsperren",
+  "lockWrongPin": "Falsche PIN",
+  "lockBlocked": "Zu viele Versuche. Erneut in {seconds} s.",
+  "lockPinProgress": "{count} von 6 Ziffern eingegeben",
+  "adminExplain": "Das ist eine Admin-Aktion. Bestätige mit Biometrie; die Freigabe gilt 5 Minuten auf diesem Gerät und wird im Audit-Log protokolliert.",
+  "adminSubject": "Betrifft",
+  "adminValidFor": "Freigabe gilt",
+  "adminMinutes": "{count} Min.",
+  "adminLog": "Protokoll",
+  "adminLogValue": "Audit-Log, dieses Gerät",
+  "adminConfirm": "Mit Biometrie bestätigen",
+  "adminBiometricPrompt": "Bestätigen: {action}",
+  "adminNoKeyTitle": "Admin-Aktionen nicht verfügbar",
+  "adminNoKeyBody": "Für dieses Gerät ist kein biometrischer Schlüssel hinterlegt. Kopple es mit aktivierter Biometrie neu oder nutze die Web-App.",
+  "adminRejected": "Bestätigung fehlgeschlagen. Bitte erneut versuchen.",
+  "workspace": "Workspace",
+  "workspaceChoose": "Workspace wechseln",
+  "workspaceSwitch": "Workspace {name}, wechseln",
+  "workspaceNone": "Kein Workspace verfügbar",
+  "workspaceKind": "{kind, select, personal{Persönlich} household{Haushalt} business{Geschäftlich} other{Workspace}}",
+  "alerts": "Hinweise",
+  "alertsWithCount": "Hinweise, {count} neu",
+  "dashFreeUntil": "Frei verfügbar · bis {date}",
+  "dashSpent": "Ausgegeben",
+  "dashFixedOpen": "Fix offen",
+  "horizon": "Horizont",
+  "horizon7": "7 T",
+  "horizonMonthEnd": "Monatsende",
+  "horizon30": "30 T",
+  "priceIncreaseDetected": "Preiserhöhung erkannt",
+  "dashBalanceMonth": "Saldo {month}",
+  "dashSavingsRate": "Sparquote {rate}",
+  "dashNetWorth": "Vermögen",
+  "dashPortfolioGain": "Depot {gain}",
+  "dashAccounts": "Konten · {workspace}",
+  "dashConnectAccount": "Konto verbinden",
+  "dashNoAccounts": "Noch keine Konten",
+  "dashNoAccountsHint": "Verbinde eine Bank oder importiere einen CSV-Export.",
+  "dashUpcoming": "Anstehende Fixkosten",
+  "dashNoUpcoming": "In diesem Zeitraum nichts fällig",
+  "accountType": "{type, select, checking{Girokonto} savings{Tagesgeld} card{Kreditkarte} credit_card{Kreditkarte} credit{Kreditkarte} depot{Depot} brokerage{Depot} brokerage_cash{Verrechnungskonto} cash{Bargeld} loan{Kredit} other{Konto}}",
+  "account": "Konto",
+  "accounts": "Konten",
+  "active": "Aktiv",
+  "inactive": "Inaktiv",
+  "amount": "Betrag",
+  "category": "Kategorie",
+  "change": "Ändern",
+  "confirm": "Bestätigen",
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "country": "Land",
+  "dismiss": "Ignorieren",
+  "done": "Fertig",
+  "filter": "Filter",
+  "name": "Name",
+  "person": "Person",
+  "reset": "Zurücksetzen",
+  "review": "Prüfen",
+  "revoke": "Widerrufen",
+  "revoked": "Widerrufen",
+  "saved": "Gespeichert",
+  "today": "Heute",
+  "yesterday": "Gestern",
+  "month": "Monat",
+  "net": "Saldo",
+  "income": "Einnahmen",
+  "expenses": "Ausgaben",
+  "noData": "Noch keine Daten",
+  "perMonth": "pro Monat",
+  "perMonthShort": " /Mon.",
+  "connected": "Verbunden",
+  "demoMode": "Demo",
+  "justNow": "gerade eben",
+  "minutesAgo": "vor {count} Min.",
+  "hoursAgo": "vor {count} Std.",
+  "lastSync": "Letzter Sync {when}",
+  "role": "{role, select, owner{Eigentümer} admin{Admin} member{Mitglied} viewer{Leser} other{Nutzer}}",
+  "txCount": "{count, plural, =1{1 Umsatz} other{{count} Umsätze}}",
+  "prevMonth": "Vorheriger Monat",
+  "nextMonth": "Nächster Monat",
+  "txUnknownCounterparty": "Unbekannt",
+  "txTransfer": "Umbuchung",
+  "txUncategorized": "Ohne Kategorie",
+  "txPending": "Vorgemerkt",
+  "txAiSuggestion": "{name} · KI {percent} %",
+  "txAllCategories": "Alle Kategorien",
+  "txNewCategory": "Neue Kategorie",
+  "txChooseCategory": "Kategorie wählen",
+  "txMarkTransfer": "Als Umbuchung markieren",
+  "txUnmarkTransfer": "Keine Umbuchung",
+  "aiApplied": "{count, plural, =1{1 Kategorie übernommen} other{{count} Kategorien übernommen}}",
+  "aiReviewTitle": "KI-Vorschläge",
+  "aiReviewIntro": "Prüfe die Vorschläge und übernimm die passenden.",
+  "aiNothing": "Nichts mehr zu kategorisieren",
+  "aiAcceptAll": "Alle übernehmen ({count})",
+  "aiAccept": "Übernehmen",
+  "txDetailTitle": "Umsatz",
+  "txNotFound": "Umsatz nicht gefunden",
+  "txRuleName": "Kategorie für {name}",
+  "txToContract": "Als Vertrag übernehmen",
+  "txContractCreated": "Vertrag angelegt",
+  "txDebit": "Lastschrift",
+  "txCredit": "Gutschrift",
+  "txCreateRule": "Regel für diesen Empfänger anlegen",
+  "txPersonHint": "Für wen ist dieser Umsatz?",
+  "txRecurring": "Wiederkehrend?",
+  "txRecurringSeen": "{count}× bei diesem Empfänger gesehen",
+  "txRecurringHint": "Als Vertrag erfassen, um Preiswarnungen zu erhalten.",
+  "txSaveNext": "Speichern & weiter",
+  "txSelect": "Umsatz auswählen",
+  "txSearchHint": "Empfänger, Verwendungszweck suchen",
+  "txExpenses": "Ausgaben",
+  "txIncome": "Einnahmen",
+  "txNone": "Keine Umsätze",
+  "txCategorize": "Kategorisieren",
+  "aiBannerTitle": "{count} ohne Kategorie",
+  "aiBannerSubtitle": "KI hat Vorschläge bereit",
+  "contractStatus": "{status, select, active{Aktiv} paused{Pausiert} cancelled{Beendet} error{Fehler} pending{Ausstehend} other{{status}}}",
+  "contractInterval": "{interval, select, monthly{Monatlich} quarterly{Quartalsweise} yearly{Jährlich} weekly{Wöchentlich} other{Individuell}}",
+  "contractSourceName": "{source, select, heuristic{Erkannt} ai{KI} manual{Manuell} other{{source}}}",
+  "contractMonthly": "Monatlich umgerechnet",
+  "contractNextDue": "Nächste Fälligkeit",
+  "contractNotice": "Kündigungsfrist",
+  "contractNoticeDays": "Kündigungsfrist (Tage)",
+  "contractCancelBy": "Kündigen bis",
+  "contractPrevious": "Vorheriger Betrag",
+  "contractSource": "Quelle",
+  "contractConfirm": "Vertrag bestätigen",
+  "contractEdit": "Vertrag bearbeiten",
+  "contractNew": "Neuer Vertrag",
+  "contractPause": "Pausieren",
+  "contractResume": "Fortsetzen",
+  "contractDelete": "Vertrag löschen",
+  "contractDeleteTitle": "{name} löschen?",
+  "contractProvider": "Anbieter",
+  "contractFormInvalid": "Name und Betrag angeben.",
+  "contractDetect": "Verträge erkennen",
+  "contractDetected": "{saved} neu, {increases} Preiserhöhungen",
+  "contractPerMonth": "Pro Monat",
+  "contractPerYear": "Pro Jahr",
+  "contractActiveCount": "{count, plural, =1{1 aktiver Vertrag} other{{count} aktive Verträge}}",
+  "contractIncreaseYear": "+{amount} durch Erhöhungen",
+  "contractNoIncrease": "Keine Preiserhöhungen",
+  "contractTabActive": "Aktiv",
+  "contractTabSuggestions": "Vorschläge",
+  "contractTabEnded": "Beendet",
+  "contractNone": "Keine Verträge",
+  "contractNoneHint": "Erkennung starten oder manuell anlegen.",
+  "contractIncreaseSince": "Preiserhöhung seit {date}",
+  "contractViewNotice": "Kündigungsfrist ansehen",
+  "contractDue": "fällig {date}",
+  "contractConfidence": "{value} % sicher",
+  "contractCancelUntil": "Kündbar bis {date}",
+  "priceIncreaseAlert": "{percent}, jetzt {amount}",
+  "savingsRate": "Sparquote",
+  "balanceMonth": "Monatssaldo",
+  "budgetsByCategory": "Budgets nach Kategorie",
+  "spendingByCategory": "Ausgaben nach Kategorie",
+  "cashflowByPerson": "Nach Person",
+  "chartShowTable": "Tabelle",
+  "chartShowChart": "Diagramm",
+  "chartTapHint": "Monat antippen für Details",
+  "chartCashflowLabel": "Einnahmen und Ausgaben pro Monat",
+  "budgetsTitle": "Budgets",
+  "budgetAdd": "Budget anlegen",
+  "budgetEdit": "Budget bearbeiten",
+  "budgetNone": "Noch keine Budgets",
+  "budgetNoneHint": "Lege ein Monatslimit pro Kategorie fest.",
+  "budgetLimit": "Limit",
+  "budgetPeriod": "{period, select, monthly{Monatlich} yearly{Jährlich} other{{period}}}",
+  "budgetAlertAt": "Warnung bei {percent} %",
+  "budgetDeleteTitle": "Budget für {name} löschen?",
+  "budgetExceeded": "Überschritten ({percent})",
+  "budgetWarning": "{percent} verbraucht",
+  "moreFinance": "Finanzen",
+  "moreAdmin": "Verwaltung",
+  "moreApp": "App",
+  "portfolioTitle": "Portfolio & Vermögen",
+  "positions": "{count, plural, =1{1 Position} other{{count} Positionen}}",
+  "importTitle": "Import & Zusammenführen",
+  "importSubtitle": "CSV, Finanzguru, Backup",
+  "connectionsTitle": "Bankverbindungen",
+  "connectionsCount": "{count, plural, =0{Noch keine} =1{1 Verbindung} other{{count} Verbindungen}}",
+  "consentExpiresIn": "{count, plural, =0{Freigabe läuft heute ab} =1{Freigabe läuft morgen ab} other{Freigabe läuft in {count} Tagen ab}}",
+  "workspacesTitle": "Workspaces & Personen",
+  "workspacesCount": "{count, plural, =1{1 Workspace} other{{count} Workspaces}}",
+  "rulesTitle": "Regeln & Kategorien",
+  "rulesSubtitle": "Automatische Kategorisierung",
+  "notificationsTitle": "Benachrichtigungen",
+  "notificationsSubtitle": "Home Assistant, ntfy, Matrix",
+  "aiTitle": "KI & MCP",
+  "aiSubtitle": "Kategorisierung, Assistenten-Zugang",
+  "securityTitle": "Sicherheit & App-Sperre",
+  "securitySubtitle": "Sperrt nach {minutes} Min.",
+  "securityLockOff": "App-Sperre aus",
+  "appearanceTitle": "Darstellung & Sprache",
+  "themeName": "{mode, select, dark{Dunkel} light{Hell} system{System} other{{mode}}}",
+  "languageName": "{code, select, de{Deutsch} en{English} other{System}}",
+  "adminRequiresBiometric": "Biometrie erforderlich",
+  "netWorthCash": "Konten",
+  "netWorthPortfolio": "Depot",
+  "netWorthGain": "Gewinn",
+  "netWorthMissingFx": "Kein Wechselkurs für {currencies}",
+  "holdingsTitle": "Positionen",
+  "holdingsNone": "Keine Positionen",
+  "holdingsNoneHint": "Depot-CSV importieren oder Position anlegen.",
+  "holdingAdd": "Position anlegen",
+  "holdingEdit": "Position bearbeiten",
+  "holdingDelete": "Position löschen",
+  "holdingDeleteTitle": "{name} löschen?",
+  "holdingInvalid": "Name, ISIN und Stückzahl angeben.",
+  "assetClass": "Anlageklasse",
+  "assetClassName": "{c, select, etf{ETF} stock{Aktie} bond{Anleihe} fund{Fonds} crypto{Krypto} other{Sonstiges}}",
+  "quantity": "Stückzahl",
+  "avgCost": "Einstandswert",
+  "marketValue": "Marktwert",
+  "fxTitle": "Wechselkurse",
+  "fxRefresh": "Kurse aktualisieren",
+  "importGroup": "Import",
+  "exportGroup": "Export",
+  "mergeGroup": "Konten zusammenführen",
+  "importBankCsv": "Bank-CSV",
+  "importBankCsvHint": "Export aus dem Online-Banking",
+  "importFinanzguru": "Finanzguru",
+  "importFinanzguruHint": ".xlsx-Export",
+  "importPortfolio": "Depot-CSV",
+  "importPortfolioHint": "Positionen vom Broker",
+  "importBackup": "Backup einspielen",
+  "importBackupHint": "Omerta-JSON-Backup",
+  "importAccountName": "Kontoname",
+  "importAccountNameHint": "Name des importierten Kontos",
+  "importStart": "Importieren",
+  "importBackupInvalid": "Das ist kein Omerta-Backup.",
+  "importBackupCheck": "Backup prüfen",
+  "importBackupConfirm": "Dieses Backup einspielen?",
+  "importBackupResult": "{tx} Umsätze, {accounts} Konten, {contracts} Verträge",
+  "importCsvResult": "{added} neu, {updated} aktualisiert",
+  "importPortfolioResult": "{count} Positionen importiert",
+  "exportCsv": "Umsätze als CSV",
+  "exportCsvHint": "Semikolon-getrennt",
+  "exportBackup": "Backup",
+  "exportBackupHint": "Kompletter Workspace als JSON",
+  "exportSaved": "Gespeichert",
+  "mergeNone": "Keine doppelten Konten gefunden.",
+  "mergeAction": "Zusammenführen",
+  "mergeConfirm": "Konten zusammenführen?",
+  "mergeConfirmBody": "{moved} Umsätze werden verschoben, {dupes} Duplikate entfernt. Das lässt sich nicht rückgängig machen.",
+  "connectionsReadOnly": "Nur Lesezugriff. Omerta löst nie Zahlungen aus.",
+  "connectionsNone": "Keine Bank verbunden",
+  "connectionsNoneHint": "Verbinde eine Bank für automatischen Abruf.",
+  "connectionAdd": "Bank verbinden",
+  "connectionEnableBanking": "Enable Banking (PSD2)",
+  "connectionEnableBankingHint": "Freigabe in der Bank-App, 180 Tage",
+  "connectionFints": "FinTS / HBCI",
+  "connectionFintsHint": "Deutsche Banken, PIN pro Abruf",
+  "connectionOpenbankPay": "Amazon Visa (Openbank Pay)",
+  "connectionOpenbankPayHint": "Experimentell · Portal-Sync, ohne Passwort-Speicherung",
+  "obpSyncTitle": "Amazon Visa (Openbank Pay)",
+  "obpPortalNote": "Schreibgeschützter Portal-Abruf über kunden.openbankpay.com. Omerta speichert niemals Passwort oder SMS-Code.",
+  "obpOpenWebView": "Portal-Login öffnen",
+  "obpCopyPortalUrl": "Portal-URL kopieren",
+  "obpCopySnippet": "Browser-Capture-Skript kopieren",
+  "obpPasteJson": "Kopiertes JSON einfügen",
+  "obpPickJsonFile": ".json-Datei wählen",
+  "obpCardLast4": "Letzte 4 Ziffern (optional)",
+  "obpSyncButton": "Amazon Visa synchronisieren",
+  "obpWaitingForLogin": "Bei Openbank Pay anmelden und kurz Übersicht / Umsätze öffnen…",
+  "obpCapturedCount": "{count, plural, =1{1 Portal-Antwort erfasst} other{{count} Portal-Antworten erfasst}}",
+  "obpSchemaChanged": "Kein Kartensaldo oder Umsatz erkannt (portal_schema_changed). Bitte nach dem Login kurz Übersicht & Umsätze öffnen.",
+  "obpSyncResult": "{name}: +{added} neu, {updated} aktualisiert",
+  "obpAutoTitle": "Automatischer Portal-Sync",
+  "obpAutoSubtitle": "On-Demand-Browser auf dem Server (max. 2×/24 h, 0-Retry-Sperrschutz).",
+  "obpEmail": "Openbank Pay E-Mail",
+  "obpPasscode": "4-stelliger Code",
+  "obpSaveCredentials": "Zugangsdaten verschlüsselt (AES-256-GCM) für Auto-Sync speichern",
+  "obpAutoSyncNow": "Jetzt automatisch synchronisieren",
+  "obpDisableAuto": "Auto-Sync deaktivieren & Daten löschen",
+  "obpSmsTitle": "SMS-Bestätigungscode (2FA)",
+  "obpSmsCode": "6-stelliger SMS-Code",
+  "obpManualFallback": "Manueller Browser-JSON-Fallback",
+  "connectionConsent": "Bank-Freigabe",
+  "connectionCancelled": "Abgebrochen",
+  "connectionConsentFailed": "Freigabe fehlgeschlagen: {reason}",
+  "connectionConnected": "{count, plural, =1{1 Konto verbunden} other{{count} Konten verbunden}}",
+  "connectionChooseBank": "Bank wählen",
+  "connectionApp": "Enable-Banking-App",
+  "connectionSearchBank": "Bank suchen",
+  "connectionSimulated": "Sandbox: simulierte Banken",
+  "connectionFintsPinNote": "Die PIN wird bei jedem Abruf abgefragt und nie gespeichert.",
+  "connectionBankSearch": "Bankname oder BLZ",
+  "connectionCreate": "Verbindung anlegen",
+  "fintsUserId": "Anmeldename / Benutzerkennung",
+  "fintsCustomerId": "Kunden-ID (optional)",
+  "fintsIbanOptional": "IBAN (optional)",
+  "fintsPin": "PIN",
+  "fintsPinTitle": "PIN für {name}",
+  "fintsTanTitle": "Mit TAN bestätigen",
+  "fintsTanHint": "In der TAN-App bestätigen oder TAN eingeben.",
+  "syncNow": "Jetzt abrufen",
+  "syncFailed": "Abruf fehlgeschlagen",
+  "syncAdded": "{count, plural, =0{Keine neuen Umsätze} =1{1 neuer Umsatz} other{{count} neue Umsätze}}",
+  "syncHistory": "Verlauf",
+  "syncNone": "Noch keine Abrufe",
+  "syncRunSummary": "{added} neu, {updated} aktualisiert",
+  "connectionActive": "Aktiv",
+  "consentExpired": "Freigabe abgelaufen",
+  "consentRenew": "Freigabe erneuern",
+  "consentUntil": "Freigabe bis {date}",
+  "neverSynced": "Noch nie abgerufen",
+  "lastSyncAt": "Letzter Abruf {date}",
+  "providerName": "{p, select, enable_banking{Enable Banking} fints{FinTS} openbankpay{Amazon Visa (Openbank Pay)} csv{CSV-Import} finanzguru{Finanzguru} manual{Manuell} other{{p}}}",
+  "connectionDelete": "Verbindung löschen",
+  "connectionDeleteTitle": "{name} löschen?",
+  "connectionDeleteBody": "Importierte Umsätze bleiben erhalten.",
+  "theme": "Design",
+  "language": "Sprache",
+  "feedback": "Rückmeldung",
+  "haptics": "Haptik",
+  "hapticsHint": "Vibration bei Aktionen",
+  "appLock": "App-Sperre",
+  "appLockHint": "PIN oder Biometrie nach Verlassen der App",
+  "appLockNoPin": "Zuerst eine PIN festlegen",
+  "biometricUnlock": "Mit Biometrie entsperren",
+  "lockAfter": "Sperren nach",
+  "lockAfterValue": "{count, plural, =0{Sofort} =1{1 Minute} other{{count} Minuten}}",
+  "pinChange": "PIN ändern",
+  "pinSet": "PIN festlegen",
+  "pinConfirm": "Aktuelle PIN eingeben",
+  "pin": "PIN",
+  "pinWrong": "Falsche PIN",
+  "adminElevation": "Admin-Freigabe",
+  "elevatedUntil": "Freigegeben bis {time}",
+  "elevationReady": "Admin-Aktionen brauchen Biometrie-Bestätigung (5 Min.).",
+  "elevationNoKey": "Kein Geräteschlüssel: Admin-Aktionen auf diesem Gerät nicht möglich.",
+  "elevationEnd": "Jetzt beenden",
+  "devicesTitle": "Gekoppelte Geräte",
+  "thisDevice": "Dieses Gerät",
+  "neverSeen": "nie aktiv",
+  "lastSeen": "aktiv {date}",
+  "deviceRename": "Gerät umbenennen",
+  "deviceRevokeTitle": "{name} widerrufen?",
+  "deviceRevokeSelf": "Dieses Gerät wird abgemeldet.",
+  "auditTitle": "Audit-Log",
+  "auditNone": "Keine Einträge",
+  "unpair": "Gerät entkoppeln",
+  "unpairTitle": "Dieses Gerät entkoppeln?",
+  "unpairBody": "Token und Schlüssel werden gelöscht. Zum Verbinden brauchst du einen neuen Kopplungscode.",
+  "workspaceNew": "Neuer Workspace",
+  "workspaceRename": "Workspace umbenennen",
+  "personsTitle": "Personen",
+  "personsNone": "Noch keine Personen",
+  "personNew": "Neue Person",
+  "personRename": "Umbenennen",
+  "personShared": "Gemeinsam",
+  "personDeleteTitle": "{name} löschen?",
+  "rulesApply": "Regeln auf Bestand anwenden",
+  "rulesApplied": "{count, plural, =1{1 Umsatz aktualisiert} other{{count} Umsätze aktualisiert}}",
+  "rulesNone": "Noch keine Regeln",
+  "rulesNoneHint": "Aus einem Umsatz heraus oder hier anlegen.",
+  "ruleNew": "Neue Regel",
+  "ruleEdit": "Regel bearbeiten",
+  "ruleDeleteTitle": "{name} löschen?",
+  "ruleWhen": "Wenn",
+  "ruleThen": "Dann",
+  "ruleCounterpartyContains": "Empfänger enthält",
+  "ruleRemittanceContains": "Verwendungszweck enthält",
+  "ruleWhenCounterparty": "Empfänger ~ „{text}“",
+  "ruleWhenRemittance": "Zweck ~ „{text}“",
+  "ruleWhenDirection": "{d, select, debit{Ausgaben} credit{Einnahmen} other{alle}}",
+  "ruleRename": "umbenennen in {name}",
+  "categoriesTitle": "Kategorien",
+  "channelNew": "Neuer Kanal",
+  "channelEdit": "Kanal bearbeiten",
+  "channelsNone": "Keine Kanäle",
+  "channelsNoneHint": "Pushes bei Preiserhöhungen, Budgets und ablaufenden Freigaben.",
+  "channelTest": "Testen",
+  "channelTestSent": "Testnachricht gesendet",
+  "channelTestSimulated": "Simuliert (Demo)",
+  "channelDeleteTitle": "{name} löschen?",
+  "deliveries": "Zustellungen",
+  "deliveriesNone": "Noch nichts gesendet",
+  "channelType": "Typ",
+  "channelToken": "Token / Secret",
+  "channelTopic": "Topic",
+  "channelRoom": "Raum-ID",
+  "channelService": "Notify-Dienst",
+  "channelHeader": "Header-Name",
+  "channelEvents": "Ereignisse",
+  "channelSecretsKept": "Leer lassen, um die gespeicherten Einstellungen zu behalten.",
+  "presetName": "{p, select, home_assistant{Home Assistant} ntfy{ntfy} matrix{Matrix} custom{Webhook} other{{p}}}",
+  "eventName": "{e, select, consent_expiring{Freigabe läuft ab} price_increase{Preiserhöhung} cancellation_deadline{Kündigungsfrist} budget_exceeded{Budget überschritten} weekly_digest{Wochenbericht} monthly_digest{Monatsbericht} other{{e}}}",
+  "aiCategorization": "KI-Kategorisierung",
+  "aiModel": "Modell",
+  "piiMode": "Datenschutzmodus",
+  "piiModeName": "{m, select, strict{Streng} balanced{Ausgewogen} full{Vollständig} other{{m}}}",
+  "aiDisabledHint": "KI wird auf dem Server konfiguriert.",
+  "mcpTitle": "MCP",
+  "mcpHint": "Verbinde einen KI-Assistenten per Token mit diesem Endpunkt:",
+  "tokensTitle": "Tokens",
+  "tokensNone": "Keine Tokens",
+  "tokenNew": "Neues Token",
+  "tokenCreate": "Token erstellen",
+  "tokenCreated": "Token erstellt",
+  "tokenShownOnce": "Jetzt kopieren. Es wird nur einmal angezeigt.",
+  "tokenRevokeTitle": "{name} widerrufen?",
+  "lastUsed": "genutzt {date}",
+  "scopes": "Berechtigungen",
+  "searchHint": "Umsätze, Verträge, Konten suchen",
+  "searchTitle": "Suche",
+  "searchIntro": "Mindestens zwei Zeichen eingeben.",
+  "alertsTitle": "Hinweise",
+  "alertsNone": "Alles im grünen Bereich",
+  "alertsNoneHint": "Nichts braucht deine Aufmerksamkeit.",
+  "dashLiquidity": "Liquidität",
+  "dashAccountsCount": "{count, plural, =1{1 Konto} other{{count} Konten}}",
+  "dashContracts": "Aktive Verträge",
+  "dashContractsMonthly": "{amount} pro Monat",
+  "dashShowDormant": "{count, plural, =1{1 inaktives Konto anzeigen} other{{count} inaktive Konten anzeigen}}",
+  "dashHideDormant": "Inaktive Konten ausblenden",
+  "dashBudgets": "Budgets diesen Monat",
+  "dashRecent": "Letzte Umsätze",
+  "personAll": "Alle",
+  "personUnassigned": "Nicht zugeordnet",
+  "connectionNeedsAttention": "Synchronisierung fehlgeschlagen, bitte Verbindung prüfen",
+  "accountAssignPerson": "Konto zuordnen",
+  "accountPerson": "Gehört zu",
+  "accountNoBookings": "Noch keine Umsätze",
+  "accountLastBooking": "Letzter Umsatz {date}",
+  "accountShowBookings": "Umsätze anzeigen",
+  "accountsGroupBy": "Konten gruppieren",
+  "accountsGroupBank": "Nach Bank",
+  "accountsGroupPerson": "Nach Person",
+  "accountsGroupType": "Nach Kontotyp",
+  "accountsGroupNone": "Keine Gruppen",
+  "accountsUnknownBank": "Sonstige",
+  "accountsMore": "{count, plural, =1{1 weiteres Konto} other{{count} weitere Konten}}",
+  "@accountsMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountsMoreHint": "Ausgeblendete und inaktive Konten",
+  "accountsMergeBanner": "{count, plural, =1{1 Kontopaar kann zusammengeführt werden} other{{count} Kontopaare können zusammengeführt werden}}",
+  "@accountsMergeBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountsMergeHint": "Importe und Live-Konten mit derselben IBAN",
+  "accountsReview": "Prüfen",
+  "accountRename": "Umbenennen",
+  "accountRenameHint": "Leer lassen, um den Namen der Bank zu verwenden",
+  "accountNickname": "Name",
+  "accountHide": "Ausblenden",
+  "accountUnhide": "Wieder einblenden",
+  "accountMoveUp": "Nach oben",
+  "accountMoveDown": "Nach unten",
+  "accountMerge": "Konten zusammenführen",
+  "accountActions": "Kontoaktionen",
+  "accountFilterClear": "Kontofilter entfernen",
+  "contractGroup": "{group, select, suggestions{Vorschläge} income{Einnahmen} lapsed{Vermutlich beendet} monthly{Monatlich} quarterly{Vierteljährlich} yearly{Jährlich} custom{Andere Intervalle} inactive{Pausiert} other{Weitere}}",
+  "@contractGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "contractPer": "{interval, select, monthly{/ Monat} quarterly{/ Quartal} yearly{/ Jahr} weekly{/ Woche} other{/ Intervall}}",
+  "@contractPer": {
+    "placeholders": {
+      "interval": {
+        "type": "String"
+      }
+    }
+  },
+  "contractCount": "{count, plural, =1{1 Vertrag} other{{count} Verträge}}",
+  "@contractCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contractEquivalent": "≈ {amount} / Monat",
+  "@contractEquivalent": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dashCustomize": "Übersicht anpassen",
+  "dashCustomizeHint": "Reihenfolge per Ziehen ändern, Bereiche ein- oder ausschalten. Wird auf diesem Gerät gespeichert.",
+  "dashSection": "{id, select, notices{Hinweise} free{Frei verfügbar} kpis{Kennzahlen} budgets{Budgets} accounts{Konten} upcoming{Anstehende Zahlungen} recent{Letzte Umsätze} other{Bereich}}",
+  "@dashSection": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "dashWealthSplit": "Konten {cash} · Depot {depot} ({gain})",
+  "dashEmergencyFund": "Notgroschen",
+  "dashEmergencyMonths": "{n} Monate",
+  "dashEmergencyCaption": "Ø Ausgaben {avg}/Monat",
+  "dashEmergencyNoData": "Noch zu wenige Umsätze",
+  "@dashWealthSplit": {
+    "placeholders": {
+      "cash": {
+        "type": "String"
+      },
+      "depot": {
+        "type": "String"
+      },
+      "gain": {
+        "type": "String"
+      }
+    }
+  },
+  "@dashEmergencyMonths": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "@dashEmergencyCaption": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "accountsGroupPurpose": "Zweck",
+  "accountPurpose": "{p, select, everyday{Alltag} savings{Sparen} invest{Anlegen} other{Sonstige}}",
+  "accountGroup": "Gruppe",
+  "accountNewGroup": "Neue Gruppe",
+  "accountNewGroupHint": "z. B. Urlaub",
+  "accountMoveTo": "Nach „{group}“ verschieben",
+  "@accountPurpose": {
+    "placeholders": {
+      "p": {
+        "type": "String"
+      }
+    }
+  },
+  "@accountMoveTo": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "txForecast": "Prognose bis Monatsende",
+  "txForecastDue": "fällig {date}",
+  "txBalanceAfter": "Kontostand danach",
+  "@txForecastDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "contractAvgPerMonth": "Ø Fixkosten / Monat",
+  "contractYearValue": "{amount} im Jahr · {count} Verträge",
+  "contractIncomePerMonth": "Einnahmen / Monat",
+  "contractLeftOver": "bleibt {amount}",
+  "contractAccept": "Bestätigen",
+  "contractDismiss": "Kein Vertrag",
+  "contractDetails": "Details",
+  "contractActions": "Aktionen",
+  "contractLapsedHint": "Keine Zahlung mehr seit dem erwarteten Termin",
+  "contractKind": "{kind, select, income{Einnahme} other{Ausgabe}}",
+  "@contractYearValue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@contractLeftOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@contractKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "txToContractHint": "Wähle die Buchungen, die dazugehören. Aus ihren Abständen ergibt sich das Intervall.",
+  "txToContractCount": "{count, plural, =1{Mit 1 Buchung anlegen} other{Mit {count} Buchungen anlegen}}",
+  "@txToContractCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "analyticsAvgIncome": "Ø Einnahmen",
+  "analyticsAvgSpending": "Ø Ausgaben",
+  "analyticsAvgBasis": "{count, plural, =0{noch kein voller Monat} =1{aus 1 vollen Monat} other{aus {count} vollen Monaten}}",
+  "analyticsLeftPerMonth": "Ø übrig / Monat",
+  "analyticsWealthOverTime": "Vermögen im Verlauf",
+  "analyticsSince": "{amount} seit {month}",
+  "analyticsWealthSplit": "Wo das Geld liegt",
+  "analyticsCategoryTrend": "Kategorie im Verlauf",
+  "analyticsAvgPerMonth": "Ø pro Monat",
+  "analyticsThisMonth": "Dieser Monat",
+  "analyticsHighestMonth": "Höchster Monat",
+  "@analyticsAvgBasis": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@analyticsSince": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "personChoose": "Person",
+  "personActive": "Gefiltert auf {name}",
+  "@personActive": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "personClear": "Personenfilter entfernen",
+  "txJumpToday": "Zu heute springen",
+  "txForecastMonth": "Prognose {month}",
+  "@txForecastMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "alertIgnore": "Ignorieren",
+  "alertActions": "Weitere Aktionen",
+  "alertOpenContract": "Vertrag öffnen",
+  "alertShowBookings": "Buchungen ansehen",
+  "portfolioDepot": "Depot",
+  "portfolioPositions": "{count, plural, =1{1 Position} other{{count} Positionen}}",
+  "@portfolioPositions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "analysisPeriodShort": "{n} M",
+  "@analysisPeriodShort": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "analysisPrevPeriod": "Vorheriger Zeitraum",
+  "analysisNextPeriod": "Nächster Zeitraum",
+  "analysisNet": "Netto",
+  "analysisBudgetsCurrent": "Budgets diesen Monat",
+  "holdingDeleteManual": "{shares} Stück · {value}. Von Hand angelegt, sie ist danach weg.",
+  "@holdingDeleteManual": {
+    "placeholders": {
+      "shares": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "holdingDeleteImport": "{shares} Stück · {value}. Kam per CSV-Import und kommt beim nächsten Import wieder, wenn sie noch in der Datei steht.",
+  "@holdingDeleteImport": {
+    "placeholders": {
+      "shares": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "holdingActions": "Aktionen für Position",
+  "alertNotice": "Kündigungsfrist",
+  "txSuspect": "Mögliches Duplikat",
+  "txSuspectHint": "Gleicher Betrag und Tag wie eine Buchung aus einer anderen Quelle, aber anderer Text. Bis du entscheidest, zählt sie mit.",
+  "txConfirmDuplicate": "Ist doppelt",
+  "txKeepBooking": "Behalten",
+  "txHiddenDuplicate": "Ausgeblendet",
+  "txRestoreBooking": "Wiederherstellen",
+  "txDuplicatesTitle": "Ausgeblendete Duplikate",
+  "txDuplicatesHint": "Diese Buchungen enthält schon eine andere Quelle desselben Kontos. Sie zählen nicht in Summen und Analysen.",
+  "txAllBookings": "Alle Buchungen",
+  "accountHiddenDuplicates": "{count} Duplikate ausgeblendet",
+  "@accountHiddenDuplicates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountPockets": "{count, plural, =1{+1 Währung} other{+{count} Währungen}}",
+  "@accountPockets": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountPocketsHide": "Währungen einklappen",
+  "accountSources": "Quellen",
+  "accountSourcesHint": "Das Konto zeigt die Buchungen aller Quellen zusammen. Buchungen, die mehrere Quellen enthalten, zählen nur einmal. Nichts wird gelöscht.",
+  "accountSourceLine": "{n} Buchungen · {count} doppelt, ausgeblendet",
+  "@accountSourceLine": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSourceImport": "Import",
+  "accountSourceBank": "Bankverbindung",
+  "accountUnlink": "Trennen",
+  "accountUnlinkHint": "Getrennte Quellen werden wieder eigene Konten und nicht erneut automatisch verknüpft.",
+  "accountShowHidden": "Ausgeblendete Duplikate ansehen",
+  "accountLinkedBadge": "{count, plural, =1{+1 Quelle} other{+{count} Quellen}}",
+  "@accountLinkedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "allAccountsTitle": "Alle Konten",
+  "accountMoveWorkspace": "Konto verschieben",
+  "accountMoved": "Nach {workspace} verschoben",
+  "connectionPsuType": "Kontotyp",
+  "connectionPsuPersonal": "Privat",
+  "connectionPsuBusiness": "Geschäftlich",
+  "connectionSetupApp": "Enable Banking einrichten",
+  "connectionSetupAppHint": "RSA-Schlüssel erzeugen, Zertifikat auf enablebanking.com/cp/ hochladen und App-ID speichern.",
+  "connectionGenerateKey": "Schlüssel erzeugen",
+  "connectionCallbackUrl": "Callback-URL",
+  "connectionCertPem": "X.509-Zertifikat",
+  "connectionAppId": "Application-ID (UUID)",
+  "connectionAppSaved": "Enable-Banking-App gespeichert",
+  "connectionNoAppsHint": "Enable Banking einmalig am PC einrichten (Einstellungen → Bankverbindungen). Danach funktioniert der Abruf in allen Workspaces und direkt hier in der App.",
+  "personShortName": "Kürzel",
+  "personShortNameHint": "Optional für Badges (z. B. A, Sam, HO)",
+  "forecastWrong": "Prognose falsch (kein Vertrag)",
+  "forecastPause": "Vertrag pausieren",
+  "forecastOpenContract": "Vertrag bearbeiten",
+  "forecastDismissed": "Prognose ausgeblendet",
+  "forecastPaused": "Vertrag pausiert",
+  "txMarkAllRead": "Alle als gelesen markieren",
+  "txMarkedAllRead": "Alle Umsätze als gelesen markiert",
+  "txUnreadBadge": "Neu"
+}

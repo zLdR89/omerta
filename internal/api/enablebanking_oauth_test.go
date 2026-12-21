@@ -367,4 +367,50 @@ func TestEnableBankingOAuthAuthorizeAndCallbackFlow(t *testing.T) {
 	if strings.Contains(errRec.Body.String(), "<script>") {
 		t.Fatalf("callback HTML did not escape error parameter: %s", errRec.Body.String())
 	}
+
+	// 7. Device-initiated consent (ADR-0009): the callback hands state+code back to the app via the
+	// omerta:// deep link without consuming it, and only the initiating device can complete it.
+	devKey, devPub := newDeviceKey(t)
+	pairOffer := decodeBody[pairingResp](t, doJSONReq(t, h, http.MethodPost, "/api/v1/devices/pairings", nil, ownerCookie, "").Body.Bytes())
+	devPair := decodeBody[pairResp](t, doJSONReq(t, h, http.MethodPost, "/api/v1/devices/pair", map[string]string{"secret": pairOffer.Secret, "name": "Phone", "public_key": devPub}, nil, "").Body.Bytes())
+	otherOffer := decodeBody[pairingResp](t, doJSONReq(t, h, http.MethodPost, "/api/v1/devices/pairings", nil, ownerCookie, "").Body.Bytes())
+	otherDev := decodeBody[pairResp](t, doJSONReq(t, h, http.MethodPost, "/api/v1/devices/pair", map[string]string{"secret": otherOffer.Secret, "name": "Tablet"}, nil, "").Body.Bytes())
+	ch := decodeBody[struct {
+		Challenge string `json:"challenge"`
+		Message   string `json:"message"`
+	}](t, doJSONReq(t, h, http.MethodPost, "/api/v1/devices/current/elevation/challenge", nil, nil, devPair.Token).Body.Bytes())
+	if rec := doJSONReq(t, h, http.MethodPost, "/api/v1/devices/current/elevation", map[string]string{"challenge": ch.Challenge, "signature": signElevation(t, devKey, ch.Message)}, nil, devPair.Token); rec.Code != http.StatusOK {
+		t.Fatalf("elevate: %d %s", rec.Code, rec.Body.String())
+	}
+	devAuthz := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces/"+wsID+"/connections/enable-banking/authorize", map[string]string{
+		"name": "Phone Bank", "app_id": "eb-app-001", "private_key_pem": pemStr, "aspsp_name": "Demo Bank DE",
+		"country": "DE", "psu_type": "personal", "redirect_url": "https://omerta.example.test/api/v1/connections/enable-banking/callback",
+	}, nil, devPair.Token)
+	if devAuthz.Code != http.StatusCreated {
+		t.Fatalf("device authorize: %d %s", devAuthz.Code, devAuthz.Body.String())
+	}
+	var devAuthzResp struct {
+		ConnectionID string `json:"connection_id"`
+		State        string `json:"state"`
+	}
+	_ = json.Unmarshal(devAuthz.Body.Bytes(), &devAuthzResp)
+	devCb := doJSONReq(t, h, http.MethodGet, "/api/v1/connections/enable-banking/callback?code=oauth-code-2&state="+url.QueryEscape(devAuthzResp.State), nil, nil, "")
+	if devCb.Code != http.StatusSeeOther || !strings.HasPrefix(devCb.Header().Get("Location"), "omerta://enable-banking/callback?") || !strings.Contains(devCb.Header().Get("Location"), "code=oauth-code-2") {
+		t.Fatalf("device callback must deep-link into the app: %d %q", devCb.Code, devCb.Header().Get("Location"))
+	}
+	completePath := "/api/v1/workspaces/" + wsID + "/connections/enable-banking/complete"
+	completeBody := map[string]string{"state": devAuthzResp.State, "code": "oauth-code-2"}
+	if rec := doJSONReq(t, h, http.MethodPost, completePath, completeBody, ownerCookie, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("browser session must not use the device completion endpoint: %d", rec.Code)
+	}
+	if rec := doJSONReq(t, h, http.MethodPost, completePath, completeBody, nil, otherDev.Token); rec.Code != http.StatusBadRequest {
+		t.Fatalf("another device must not complete the consent: %d", rec.Code)
+	}
+	done := doJSONReq(t, h, http.MethodPost, completePath, completeBody, nil, devPair.Token)
+	if done.Code != http.StatusOK || !strings.Contains(done.Body.String(), `"status":"active"`) || sawCode != "oauth-code-2" {
+		t.Fatalf("device completion failed: %d %s (code %q)", done.Code, done.Body.String(), sawCode)
+	}
+	if rec := doJSONReq(t, h, http.MethodPost, completePath, completeBody, nil, devPair.Token); rec.Code != http.StatusBadRequest {
+		t.Fatalf("device completion replay must fail: %d", rec.Code)
+	}
 }

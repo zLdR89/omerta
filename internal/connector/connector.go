@@ -4,11 +4,27 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 )
+
+// ErrRateLimited marks a provider refusal because the access limit is reached (PSD2 allows
+// a few unattended accesses per consent and day). It is temporary: the connection stays
+// active, the sync is not retried at once (every retry would count as another access), and
+// the scheduler tries again at its next run.
+var ErrRateLimited = errors.New("access limit reached at the bank")
+
+// ErrAuthRequired marks a provider response requiring interactive user action (such as
+// SMS 2FA or portal re-authentication). It is never retried automatically and sets the
+// connection status to action_required until the user completes the challenge.
+var ErrAuthRequired = errors.New("interactive authentication or 2FA required")
+
+// ErrInvalidCredentials marks rejected login credentials (e.g. wrong portal passcode).
+// Hard circuit-breaker: zero automatic retries so the issuer never locks the card/account.
+var ErrInvalidCredentials = errors.New("portal credentials rejected")
 
 // Connector defines the strictly read-only (AIS) banking or import adapter contract.
 // Core domain logic interacts only with this interface and never with provider payloads.
@@ -22,10 +38,13 @@ type AccountSnapshot struct {
 	ExternalID       string
 	Name             string
 	IBAN             string // raw IBAN from provider; immediately masked & HMAC-hashed before storage
+	Identity         string // raw non-IBAN account identity (e.g. "email:user@example.com"); HMAC-hashed before storage
 	AccountType      string // checking, savings, card, cash, brokerage_cash
 	Currency         string
 	BalanceMinor     int64
 	BalanceUpdatedAt *time.Time
+	BankName         string // institution for display; derived from the IBAN when empty
+	Product          string // bank's product name of the account, if the provider reports one
 }
 
 // TransactionSnapshot is a provider-agnostic normalized transaction.
@@ -49,6 +68,11 @@ type SyncResult struct {
 	Transactions      []TransactionSnapshot
 	ConsentExpiresAt  *time.Time
 	UpdatedConfigJSON []byte
+	// BankLogoURL is the provider's logo for the connected bank, if known.
+	BankLogoURL string
+	// KnownBankLogos maps other banks' names to logo URLs from the provider's bank list, so
+	// banks that only appear through imports (Trade Republic, PayPal, ...) get a logo too.
+	KnownBankLogos map[string]string
 }
 
 // ComputeDedupHash builds a deterministic SHA-256 deduplication key scoped to an account.

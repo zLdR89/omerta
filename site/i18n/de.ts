@@ -52,8 +52,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
 
   // ---------------------------------------------------------------- Hero
   [
-    'v0.3.0 — now open source on GitHub, with multi-arch images',
-    'v0.3.0 — jetzt Open Source auf GitHub, mit Multi-Arch-Images',
+    'v0.4.0 — Flutter mobile app, linked accounts &amp; interactive browser demo',
+    'v0.4.0 — Flutter-Mobile-App, verknüpfte Konten &amp; interaktive Browser-Demo',
   ],
   ['data-decrypt>Your bank data.</span>', 'data-decrypt>Deine Bankdaten.</span>'],
   ['data-decrypt>Your hardware.</span>', 'data-decrypt>Deine Hardware.</span>'],
@@ -332,6 +332,39 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
     'Native iOS &amp; Android app built against the stabilized v1 API — same privacy model, in your pocket.',
     'Native App für iOS &amp; Android auf Basis der stabilisierten v1-API — gleiches Datenschutzmodell, in deiner Tasche.',
   ],
+
+  // ---------------------------------------------------------------- Interactive Mobile Demo
+  ['aria-label="Try the interactive mobile app demo below"', 'aria-label="Interaktive Mobile-App-Demo unten ausprobieren"'],
+  ['Interactive demo', 'Interaktive Demo'],
+  ['>Interactive mobile app</p>', '>Interaktive Mobile-App</p>'],
+  ['Try Omerta right in your browser.', 'Probiere Omerta direkt im Browser aus.'],
+  [
+    'The phone on the right runs the real Flutter app directly in this tab on deterministic synthetic data — zero server calls, zero cookies, isolated to your browser.',
+    'Das Smartphone rechts führt die echte Flutter-App direkt in diesem Tab mit deterministischen synthetischen Daten aus — ohne Server-Aufrufe, ohne Cookies, isoliert in deinem Browser.',
+  ],
+  [
+    'Switch workspaces and person filters from the global top bar on every tab.',
+    'Wechsle Workspaces und Personenfilter über die globale Kopfleiste auf jedem Tab.',
+  ],
+  [
+    'Open <strong class="font-semibold text-foreground">Transactions</strong> to inspect unread Vault Brass dots, pending bookings, and planned forecasts.',
+    'Öffne <strong class="font-semibold text-foreground">Umsätze</strong> für neue Buchungspunkte in Vault Brass, vorgemerkte Umsätze und geplante Prognosen.',
+  ],
+  [
+    'Swipe rows to categorize or mark transfers, explore analytics, and customize dashboard cards.',
+    'Wische Einträge zum Kategorisieren oder als Umbuchung, prüfe die Auswertung und passe die Übersicht an.',
+  ],
+  [
+    'Toggle Dark / Light mode in the header above — the embedded app follows live.',
+    'Wechsle oben zwischen Dark- und Light-Mode — die eingebettete App folgt sofort live.',
+  ],
+  ['Reset demo data', 'Demodaten zurücksetzen'],
+  ['data-demo-title="Interactive Omerta mobile app demo"', 'data-demo-title="Interaktive Omerta Mobile-App-Demo"'],
+  [
+    'alt="Preview of the interactive Omerta mobile app (synthetic demo data)"',
+    'alt="Vorschau der interaktiven Omerta Mobile-App (synthetische Demodaten)"',
+  ],
+  ['Loading interactive app…', 'Interaktive App wird geladen …'],
 
   // ---------------------------------------------------------------- Footer
   ['Free software under the', 'Freie Software unter der'],

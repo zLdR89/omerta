@@ -94,8 +94,7 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "workspace management requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	wsID := r.PathValue("workspaceId")
@@ -152,8 +151,7 @@ func (s *Server) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "workspace deletion requires user session")
+	if !s.allowUserPrincipal(w, r, p, userCritical) {
 		return
 	}
 	wsID := r.PathValue("workspaceId")
@@ -193,9 +191,10 @@ func (s *Server) handleListPersons(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreatePerson(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name     string `json:"name"`
-		Color    string `json:"color"`
-		IsShared bool   `json:"is_shared"`
+		Name      string `json:"name"`
+		ShortName string `json:"short_name"`
+		Color     string `json:"color"`
+		IsShared  bool   `json:"is_shared"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -205,9 +204,15 @@ func (s *Server) handleCreatePerson(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "person name is required")
 		return
 	}
+	short := strings.TrimSpace(req.ShortName)
+	if len([]rune(short)) > 8 {
+		writeError(w, http.StatusBadRequest, "short_name must be at most 8 characters")
+		return
+	}
 	p := &domain.Person{
 		WorkspaceID: r.PathValue("workspaceId"),
 		Name:        strings.TrimSpace(req.Name),
+		ShortName:   short,
 		Color:       strings.TrimSpace(req.Color),
 		IsShared:    req.IsShared,
 	}
@@ -231,9 +236,10 @@ func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Name     *string `json:"name"`
-		Color    *string `json:"color"`
-		IsShared *bool   `json:"is_shared"`
+		Name      *string `json:"name"`
+		ShortName *string `json:"short_name"`
+		Color     *string `json:"color"`
+		IsShared  *bool   `json:"is_shared"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -245,6 +251,14 @@ func (s *Server) handleUpdatePerson(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		existing.Name = strings.TrimSpace(*req.Name)
+	}
+	if req.ShortName != nil {
+		short := strings.TrimSpace(*req.ShortName)
+		if len([]rune(short)) > 8 {
+			writeError(w, http.StatusBadRequest, "short_name must be at most 8 characters")
+			return
+		}
+		existing.ShortName = short
 	}
 	if req.Color != nil {
 		existing.Color = strings.TrimSpace(*req.Color)
@@ -278,8 +292,11 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 	acctID := r.PathValue("accountId")
 	var req struct {
 		Name        *string `json:"name"`
+		Nickname    *string `json:"nickname"`
 		AccountType *string `json:"account_type"`
 		PersonID    *string `json:"person_id"`
+		Hidden      *bool   `json:"hidden"`
+		GroupName   *string `json:"group_name"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -291,7 +308,10 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.store.UpdateAccountMetadata(r.Context(), wsID, acctID, req.Name, req.AccountType, req.PersonID); err != nil {
+	if err := s.store.UpdateAccountMetadata(r.Context(), wsID, acctID, store.AccountPatch{
+		Name: req.Name, Nickname: req.Nickname, AccountType: req.AccountType, PersonID: req.PersonID, Hidden: req.Hidden,
+		GroupName: req.GroupName,
+	}); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "account not found")
 			return
@@ -305,6 +325,82 @@ func (s *Server) handlePatchAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// handleUnlinkAccount splits a linked source off its primary (or all sources off a primary).
+// The split stays: automatic linking leaves the account alone afterwards.
+func (s *Server) handleUnlinkAccount(w http.ResponseWriter, r *http.Request) {
+	wsID := r.PathValue("workspaceId")
+	acctID := r.PathValue("accountId")
+	if err := s.store.UnlinkAccount(r.Context(), wsID, acctID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "account not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to unlink account")
+		return
+	}
+	accts, err := s.store.ListAccountsFiltered(r.Context(), wsID, "")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to list accounts")
+		return
+	}
+	if accts == nil {
+		accts = []domain.Account{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accts})
+}
+
+// handleTransactionDuplicate records the user's decision on a possible duplicate booking.
+func (s *Server) handleTransactionDuplicate(w http.ResponseWriter, r *http.Request) {
+	wsID := r.PathValue("workspaceId")
+	txID := r.PathValue("transactionId")
+	var req struct {
+		Action string `json:"action"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	t, err := s.store.SetTransactionDuplicate(r.Context(), wsID, txID, strings.TrimSpace(req.Action))
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "transaction not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (s *Server) handleReorderAccounts(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		AccountIDs []string `json:"account_ids"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(req.AccountIDs) == 0 || len(req.AccountIDs) > 500 {
+		writeError(w, http.StatusBadRequest, "account_ids must list 1 to 500 accounts")
+		return
+	}
+	wsID := r.PathValue("workspaceId")
+	if err := s.store.ReorderAccounts(r.Context(), wsID, req.AccountIDs); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusBadRequest, "account_ids contains an unknown account")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to reorder accounts")
+		return
+	}
+	accts, err := s.store.ListAccounts(r.Context(), wsID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to reload accounts")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accts})
 }
 
 func (s *Server) handleAccountMergeSuggestions(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +426,7 @@ func (s *Server) handleMergeAccounts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	res, err := s.store.MergeAccounts(r.Context(), wsID, strings.TrimSpace(req.SourceAccountID), strings.TrimSpace(req.TargetAccountID), req.DryRun, s.reencryptFunc())
+	res, err := s.store.MergeAccounts(r.Context(), wsID, strings.TrimSpace(req.SourceAccountID), strings.TrimSpace(req.TargetAccountID), req.DryRun)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
@@ -344,8 +440,7 @@ func (s *Server) handleMergeAccounts(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMoveConnection(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "moving connections requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	srcWS := r.PathValue("workspaceId")
@@ -384,8 +479,7 @@ func (s *Server) handleMoveConnection(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMoveAccount(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "moving accounts requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	srcWS := r.PathValue("workspaceId")
@@ -480,8 +574,25 @@ func (s *Server) handleCashflowAnalytics(w http.ResponseWriter, r *http.Request)
 
 	monthly := intel.ComputeMonthlyCashflow(txs)
 	byPerson := intel.ComputePersonBreakdown(accts, txs, persons)
+	cats, _ := s.store.ListCategories(r.Context(), wsID)
+	byCategory := intel.ComputeMonthlyCategorySpend(txs, cats)
+
+	// Balances walk back from today, so they need every booking since the first
+	// month on these accounts, internal transfers included.
+	all, err := s.store.ListTransactions(r.Context(), domain.TransactionFilter{
+		WorkspaceID: wsID,
+		FromDate:    &from,
+		Unlimited:   true,
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to compute balance history")
+		return
+	}
+	history := intel.ComputeBalanceHistory(accts, all, months, now)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"monthly":   monthly,
-		"by_person": byPerson,
+		"monthly":         monthly,
+		"by_person":       byPerson,
+		"by_category":     byCategory,
+		"balance_history": history,
 	})
 }

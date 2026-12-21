@@ -1,4 +1,5 @@
 import type { Account, Category } from './api';
+import { accountLabel, type AccountTypeLabels } from './accounts';
 import type { Locale } from '../i18n/context';
 
 const SYSTEM_CATEGORY_DE: Record<string, string> = {
@@ -35,21 +36,15 @@ export function translateCategoryName(
 }
 
 /**
- * Produces an unambiguous, human-friendly account label for filter dropdowns and selectors:
- * "<Account Name> · ···<Last4> (<Currency>)" or "<Account Name> · <type> (<Currency>)".
+ * Unambiguous, human-friendly account label for filter dropdowns and tables:
+ * "<Bank Product | Nickname> ••<Last4> (<Currency>)". Pass the localised type labels.
  */
-export function formatAccountLabel(account: Pick<Account, 'name' | 'iban_masked' | 'account_type' | 'currency'>): string {
-  const cur = (account.currency || 'EUR').toUpperCase();
-  const iban = (account.iban_masked || '').trim();
-  if (iban) {
-    const digits = iban.replace(/\s+/g, '');
-    const tail = digits.slice(-4);
-    if (tail.length === 4) {
-      return `${account.name} · ···${tail} (${cur})`;
-    }
-    return `${account.name} · ${iban} (${cur})`;
-  }
-  return `${account.name} · ${account.account_type || 'account'} (${cur})`;
+export function formatAccountLabel(
+  account: Pick<Account, 'name' | 'account_type'> &
+    Partial<Pick<Account, 'iban_masked' | 'currency' | 'nickname' | 'bank_name' | 'product'>>,
+  typeLabels?: AccountTypeLabels
+): string {
+  return accountLabel(account, typeLabels);
 }
 
 /**

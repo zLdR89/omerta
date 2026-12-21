@@ -1,0 +1,91 @@
+# Omerta mobile app (Flutter)
+
+Native Android and iOS client for a self-hosted Omerta server (plan 11).
+Application ID / bundle ID: `io.github.zldr89.omerta`. Minimum OS: Android 14 (API 34), iOS 17.
+
+## Setup
+
+```bash
+cd mobile
+./tool/fetch_fonts.sh          # brand fonts (OFL), checksum-verified, not committed
+flutter pub get                # also generates lib/l10n/generated
+flutter run                    # pair against a server or use "Try the demo"
+```
+
+Local server for development: `make demo` in the repository root. Plain HTTP is
+accepted only for `localhost`, `127.0.0.1` and `10.0.2.2` in debug builds; release
+builds require HTTPS.
+
+The "Try the demo" button uses `--dart-define=OMERTA_DEMO_URL=https://…` when set
+(store builds), otherwise it asks for a demo server address.
+
+## Generated code
+
+- `lib/api/generated/` is generated from `../api/openapi.yaml`:
+  `dart run tool/generate_api.dart` (CI fails on drift via `--check`).
+- Launcher icons: `python3 tool/generate_icons.py` (Pillow) renders them from the
+  brand mark geometry in `docs/brand/`.
+- Strings live in `lib/l10n/app_en.arb` and `app_de.arb` (edit both; every
+  key needs a German and an English text, placeholders are typed in the EN file).
+
+## Checks
+
+```bash
+dart run tool/generate_api.dart --check
+dart format --output=none --set-exit-if-changed lib test tool
+flutter analyze
+flutter test                                    # unit, widget and golden tests
+flutter test --update-goldens --tags golden     # after intentional UI changes
+flutter build apk --debug
+```
+
+- Widget and golden tests run the whole app against `test/fixtures/demo_api.json`,
+  responses captured from the sandboxed demo server (`omerta demo --sandbox`).
+  Re-capture after API changes; the fixture-decode test fails when the spec and
+  the captured responses drift apart. The fixed test clock matches the capture date.
+- Golden images are rendered at 1x on Linux with the fetched brand fonts and are
+  skipped when `tool/fetch_fonts.sh` has not run. Regenerate them on Linux (CI
+  runner or container) to avoid platform font-rendering differences.
+- Chart series colours (`OmertaTokens.chartIncome/chartExpense`) were checked for
+  colour-vision-deficiency separation and contrast on both surfaces; re-check
+  when changing them.
+
+## Release builds
+
+### Android
+
+Create `android/key.properties` (never committed) pointing at the upload keystore:
+
+```properties
+storeFile=/absolute/path/upload-keystore.jks
+storePassword=…
+keyAlias=upload
+keyPassword=…
+```
+
+Then `flutter build appbundle --release --dart-define=OMERTA_DEMO_URL=https://…`.
+Without `key.properties`, release builds fall back to the debug key (CI smoke builds).
+
+### iOS (maintainer's Mac)
+
+Requirements: Xcode 26+, an Apple Developer team with the `io.github.zldr89.omerta` App ID.
+
+```bash
+cd mobile
+./tool/fetch_fonts.sh && flutter pub get
+open ios/Runner.xcworkspace     # Signing & Capabilities: select the team
+flutter build ipa --release --dart-define=OMERTA_DEMO_URL=https://…
+```
+
+Upload `build/ios/ipa/*.ipa` with Transporter or `xcrun altool`, then distribute via
+TestFlight. Check on a real device: Face ID prompt for the device key (Secure
+Enclave), QR scanning, the `omerta://` pairing link and the Enable Banking in-app
+browser return (`omerta://enable-banking/callback`).
+
+## Security model
+
+See ADR-0009. The app stores only its device token (Keychain / Android Keystore via
+`flutter_secure_storage`) and a salted PIN hash. Admin actions require a fresh
+biometric signature from a hardware-bound P-256 key; the server grants a 5-minute
+elevation and records it in the audit log. Android sets `FLAG_SECURE` and disables
+backups; the app content is hidden in the app switcher.

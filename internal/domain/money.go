@@ -134,10 +134,11 @@ func CurrencyDecimals(currency string) int {
 // ParseDecimalToMinor parses a decimal money string (US or European formatting)
 // into exact int64 minor units without ever using floating-point arithmetic.
 // Examples:
-//   "12.34"      -> 1234
-//   "-1.234,56"  -> -123456
-//   "+1,234.56"  -> 123456
-//   "42 €"       -> 4200
+//
+//	"12.34"      -> 1234
+//	"-1.234,56"  -> -123456
+//	"+1,234.56"  -> 123456
+//	"42 €"       -> 4200
 func ParseDecimalToMinor(raw string, currency string) (int64, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" {

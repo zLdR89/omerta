@@ -20,12 +20,14 @@ import (
 func (s *Store) ListAllAccountsForUser(ctx context.Context, userID string) ([]domain.Account, error) {
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT a.id, a.workspace_id, a.connection_id, a.external_id, a.name,
-		       a.iban_masked, a.iban_hash, a.account_type, a.currency,
-		       a.balance_minor, a.balance_updated_at, a.person_id, a.created_at, a.updated_at
+		       a.iban_masked, a.iban_hash, a.identity_hash, a.account_type, a.currency,
+		       a.balance_minor, a.balance_updated_at, a.person_id, a.created_at, a.updated_at,
+		       a.bank_name, a.product, a.nickname, a.hidden, a.sort_order, a.group_name,
+		       a.linked_account_id, a.link_locked
 		FROM accounts a
 		INNER JOIN workspace_members m ON m.workspace_id = a.workspace_id
-		WHERE m.user_id = ?
-		ORDER BY a.workspace_id ASC, a.name ASC
+		WHERE m.user_id = ? AND a.linked_account_id IS NULL
+		ORDER BY a.workspace_id ASC, a.sort_order ASC, a.created_at ASC
 	`), userID)
 	if err != nil {
 		return nil, err
@@ -40,7 +42,17 @@ func (s *Store) ListAllAccountsForUser(ctx context.Context, userID string) ([]do
 		}
 		out = append(out, *a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close()
+	if err := s.fillLastTransactionDates(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.fillBankLogos(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // ListAPITokensForUser lists all API/MCP tokens created by userID across all workspaces.

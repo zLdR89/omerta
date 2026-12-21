@@ -1,0 +1,1528 @@
+{
+  "@@locale": "en",
+  "ok": "OK",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "retry": "Try again",
+  "save": "Save",
+  "edit": "Edit",
+  "add": "Add",
+  "close": "Close",
+  "rename": "Rename",
+  "all": "All",
+  "search": "Search",
+  "loading": "Loading",
+  "sync": "Sync",
+  "none": "None",
+  "create": "Create",
+  "apply": "Apply",
+  "syncDone": "{count, plural, =0{Data refreshed} =1{1 connection synced} other{{count} connections synced}}",
+  "@syncDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "errorTitle": "Could not load",
+  "errorNetwork": "Server not reachable. Check your connection.",
+  "errorServer": "The server reported an error.",
+  "errorForbidden": "This device is not allowed to do that.",
+  "errorElevationRequired": "Confirm with biometrics to continue.",
+  "errorGeneric": "Something went wrong.",
+  "daysCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@daysCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inDays": "{count, plural, =0{today} =1{tomorrow} other{in {count} days}}",
+  "@inDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "navDashboard": "Overview",
+  "navTransactions": "Transactions",
+  "navContracts": "Contracts",
+  "navAnalytics": "Analytics",
+  "navMore": "More",
+  "navMain": "Main navigation",
+  "navMenu": "Menu",
+  "navShowSidebar": "Show sidebar",
+  "navHideSidebar": "Show tab bar",
+  "setupTitle": "Connect to your server",
+  "setupIntro": "Your financial data stays on your server. The app only stores a device key, protected by biometrics.",
+  "setupScan": "Scan QR code",
+  "setupScanHint": "In the web app open Settings › Devices › “Pair new device”. The code is valid for 5 minutes.",
+  "setupScanNotOmerta": "This is not an Omerta pairing code.",
+  "setupCameraError": "Camera not available. Allow camera access or enter the code manually.",
+  "setupOrManual": "or manually",
+  "setupServerLabel": "Server address",
+  "setupServerInvalid": "Enter a valid HTTPS address.",
+  "setupContinueCode": "Continue with pairing code",
+  "setupDemo": "Try the demo",
+  "setupDemoTitle": "Demo server",
+  "setupDemoUrlHint": "Enter the address of an Omerta demo server (sandbox mode, synthetic data).",
+  "setupDemoStart": "Start demo",
+  "setupDemoUnavailable": "The demo is not available on this server.",
+  "setupUnreachable": "Server not reachable. Check the address and your connection.",
+  "setupCodeTitle": "Pairing code",
+  "setupCodeIntro": "Enter the 8-character code shown in the web app under Settings › Devices.",
+  "setupConfirmTitle": "Pair this device",
+  "setupConfirmIntro": "Check the server address, then pair this device.",
+  "setupCodeLabel": "Code",
+  "setupCodeInvalid": "Format: XXXX-XXXX",
+  "setupCodeRejected": "Code invalid, expired or already used.",
+  "setupDeviceName": "Device name",
+  "setupKeyExplain": "A signing key is created in this device’s secure hardware. It never leaves the device and confirms admin actions with biometrics.",
+  "setupKeyPrompt": "Create the Omerta device key",
+  "setupPair": "Pair device",
+  "secureTitle": "Protect the app",
+  "secureIntro": "Choose a 6-digit app PIN. It unlocks Omerta when biometrics are unavailable.",
+  "securePin": "App PIN",
+  "securePinConfirm": "Repeat PIN",
+  "securePinLength": "The PIN needs exactly 6 digits.",
+  "securePinMismatch": "The PINs do not match.",
+  "secureBiometric": "Unlock with biometrics",
+  "secureBiometricHint": "Face ID, Touch ID or fingerprint",
+  "secureBiometricReason": "Enable biometric unlock for Omerta",
+  "secureSave": "Finish setup",
+  "lockTitle": "Omerta is locked",
+  "lockSubtitle": "Enter your app PIN",
+  "lockReason": "Unlock Omerta",
+  "lockUseBiometrics": "Unlock with biometrics",
+  "lockWrongPin": "Wrong PIN",
+  "lockBlocked": "Too many attempts. Try again in {seconds} s.",
+  "@lockBlocked": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "lockPinProgress": "{count} of 6 digits entered",
+  "@lockPinProgress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminExplain": "This is an admin action. Confirm with biometrics; the approval is valid for 5 minutes on this device and is recorded in the audit log.",
+  "adminSubject": "Subject",
+  "adminValidFor": "Approval valid",
+  "adminMinutes": "{count} min",
+  "@adminMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "adminLog": "Log",
+  "adminLogValue": "Audit log, this device",
+  "adminConfirm": "Confirm with biometrics",
+  "adminBiometricPrompt": "Confirm: {action}",
+  "@adminBiometricPrompt": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "adminNoKeyTitle": "Admin actions unavailable",
+  "adminNoKeyBody": "This device has no biometric key registered. Re-pair it with biometrics enabled, or use the web app.",
+  "adminRejected": "Confirmation failed. Please try again.",
+  "workspace": "Workspace",
+  "workspaceChoose": "Switch workspace",
+  "workspaceSwitch": "Workspace {name}, switch",
+  "@workspaceSwitch": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "workspaceNone": "No workspace available",
+  "workspaceKind": "{kind, select, personal{Personal} household{Household} business{Business} other{Workspace}}",
+  "@workspaceKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "alerts": "Alerts",
+  "alertsWithCount": "Alerts, {count} new",
+  "@alertsWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashFreeUntil": "Free to spend · until {date}",
+  "@dashFreeUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "dashSpent": "Spent",
+  "dashFixedOpen": "Fixed due",
+  "horizon": "Horizon",
+  "horizon7": "7 d",
+  "horizonMonthEnd": "Month end",
+  "horizon30": "30 d",
+  "priceIncreaseDetected": "Price increase detected",
+  "dashBalanceMonth": "Balance {month}",
+  "@dashBalanceMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "dashSavingsRate": "Savings rate {rate}",
+  "@dashSavingsRate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "dashNetWorth": "Net worth",
+  "dashPortfolioGain": "Portfolio {gain}",
+  "@dashPortfolioGain": {
+    "placeholders": {
+      "gain": {
+        "type": "String"
+      }
+    }
+  },
+  "dashAccounts": "Accounts · {workspace}",
+  "@dashAccounts": {
+    "placeholders": {
+      "workspace": {
+        "type": "String"
+      }
+    }
+  },
+  "dashConnectAccount": "Connect account",
+  "dashNoAccounts": "No accounts yet",
+  "dashNoAccountsHint": "Connect a bank or import a CSV export.",
+  "dashUpcoming": "Upcoming fixed costs",
+  "dashNoUpcoming": "Nothing due in this period",
+  "accountType": "{type, select, checking{Checking} savings{Savings} card{Credit card} credit_card{Credit card} credit{Credit card} depot{Securities} brokerage{Securities} brokerage_cash{Brokerage cash} cash{Cash} loan{Loan} other{Account}}",
+  "@accountType": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "account": "Account",
+  "accounts": "Accounts",
+  "active": "Active",
+  "inactive": "Inactive",
+  "amount": "Amount",
+  "category": "Category",
+  "change": "Change",
+  "confirm": "Confirm",
+  "copy": "Copy",
+  "copied": "Copied",
+  "country": "Country",
+  "dismiss": "Ignore",
+  "done": "Done",
+  "filter": "Filter",
+  "name": "Name",
+  "person": "Person",
+  "reset": "Reset",
+  "review": "Review",
+  "revoke": "Revoke",
+  "revoked": "Revoked",
+  "saved": "Saved",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "month": "Month",
+  "net": "Net",
+  "income": "Income",
+  "expenses": "Expenses",
+  "noData": "No data yet",
+  "perMonth": "per month",
+  "perMonthShort": " /mo",
+  "connected": "Connected",
+  "demoMode": "Demo",
+  "justNow": "just now",
+  "minutesAgo": "{count} min ago",
+  "@minutesAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "hoursAgo": "{count} h ago",
+  "@hoursAgo": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lastSync": "Last sync {when}",
+  "@lastSync": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "role": "{role, select, owner{Owner} admin{Admin} member{Member} viewer{Viewer} other{User}}",
+  "@role": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "txCount": "{count, plural, =1{1 transaction} other{{count} transactions}}",
+  "@txCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "txUnknownCounterparty": "Unknown",
+  "txTransfer": "Transfer",
+  "txUncategorized": "Uncategorized",
+  "txPending": "Pending",
+  "txAiSuggestion": "{name} · AI {percent} %",
+  "@txAiSuggestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "txAllCategories": "All categories",
+  "txNewCategory": "New category",
+  "txChooseCategory": "Choose category",
+  "txMarkTransfer": "Mark as transfer",
+  "txUnmarkTransfer": "Not a transfer",
+  "aiApplied": "{count, plural, =1{1 category applied} other{{count} categories applied}}",
+  "@aiApplied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiReviewTitle": "AI suggestions",
+  "aiReviewIntro": "Check the suggestions and accept the ones that fit.",
+  "aiNothing": "Nothing left to categorize",
+  "aiAcceptAll": "Accept all ({count})",
+  "@aiAcceptAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiAccept": "Accept",
+  "txDetailTitle": "Transaction",
+  "txNotFound": "Transaction not found",
+  "txRuleName": "Category for {name}",
+  "@txRuleName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "txToContract": "Take over as contract",
+  "txContractCreated": "Contract created",
+  "txDebit": "Debit",
+  "txCredit": "Credit",
+  "txCreateRule": "Create rule for this creditor",
+  "txPersonHint": "Who is this transaction for?",
+  "txRecurring": "Recurring?",
+  "txRecurringSeen": "Seen {count} times with this creditor",
+  "@txRecurringSeen": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "txRecurringHint": "Track it as a contract to get price alerts.",
+  "txSaveNext": "Save & next",
+  "txSelect": "Select a transaction",
+  "txSearchHint": "Search counterparty, purpose",
+  "txExpenses": "Expenses",
+  "txIncome": "Income",
+  "txNone": "No transactions",
+  "txCategorize": "Categorize",
+  "aiBannerTitle": "{count} uncategorized",
+  "@aiBannerTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aiBannerSubtitle": "AI has suggestions ready",
+  "contractStatus": "{status, select, active{Active} paused{Paused} cancelled{Ended} error{Error} pending{Pending} other{{status}}}",
+  "@contractStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "contractInterval": "{interval, select, monthly{Monthly} quarterly{Quarterly} yearly{Yearly} weekly{Weekly} other{Custom}}",
+  "@contractInterval": {
+    "placeholders": {
+      "interval": {
+        "type": "String"
+      }
+    }
+  },
+  "contractSourceName": "{source, select, heuristic{Detected} ai{AI} manual{Manual} other{{source}}}",
+  "@contractSourceName": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "contractMonthly": "Monthly equivalent",
+  "contractNextDue": "Next due",
+  "contractNotice": "Notice period",
+  "contractNoticeDays": "Notice period (days)",
+  "contractCancelBy": "Cancel by",
+  "contractPrevious": "Previous amount",
+  "contractSource": "Source",
+  "contractConfirm": "Confirm contract",
+  "contractEdit": "Edit contract",
+  "contractNew": "New contract",
+  "contractPause": "Pause",
+  "contractResume": "Resume",
+  "contractDelete": "Delete contract",
+  "contractDeleteTitle": "Delete {name}?",
+  "@contractDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "contractProvider": "Provider",
+  "contractFormInvalid": "Enter a name and an amount.",
+  "contractDetect": "Detect contracts",
+  "contractDetected": "{saved} new, {increases} price increases",
+  "@contractDetected": {
+    "placeholders": {
+      "saved": {
+        "type": "int"
+      },
+      "increases": {
+        "type": "int"
+      }
+    }
+  },
+  "contractPerMonth": "Per month",
+  "contractPerYear": "Per year",
+  "contractActiveCount": "{count, plural, =1{1 active contract} other{{count} active contracts}}",
+  "@contractActiveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contractIncreaseYear": "+{amount} from increases",
+  "@contractIncreaseYear": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "contractNoIncrease": "No price increases",
+  "contractTabActive": "Active",
+  "contractTabSuggestions": "Suggestions",
+  "contractTabEnded": "Ended",
+  "contractNone": "No contracts here",
+  "contractNoneHint": "Run detection or add one manually.",
+  "contractIncreaseSince": "Price increase since {date}",
+  "@contractIncreaseSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "contractViewNotice": "View notice period",
+  "contractDue": "due {date}",
+  "@contractDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "contractConfidence": "{value} % sure",
+  "@contractConfidence": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
+  "contractCancelUntil": "Cancel by {date}",
+  "@contractCancelUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "priceIncreaseAlert": "{percent}, now {amount}",
+  "@priceIncreaseAlert": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "savingsRate": "Savings rate",
+  "balanceMonth": "Monthly balance",
+  "budgetsByCategory": "Budgets by category",
+  "spendingByCategory": "Spending by category",
+  "cashflowByPerson": "By person",
+  "chartShowTable": "Table",
+  "chartShowChart": "Chart",
+  "chartTapHint": "Tap a month for details",
+  "chartCashflowLabel": "Income and expenses per month",
+  "budgetsTitle": "Budgets",
+  "budgetAdd": "Add budget",
+  "budgetEdit": "Edit budget",
+  "budgetNone": "No budgets yet",
+  "budgetNoneHint": "Set a monthly limit per category.",
+  "budgetLimit": "Limit",
+  "budgetPeriod": "{period, select, monthly{Monthly} yearly{Yearly} other{{period}}}",
+  "@budgetPeriod": {
+    "placeholders": {
+      "period": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetAlertAt": "Alert at {percent} %",
+  "@budgetAlertAt": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "budgetDeleteTitle": "Delete budget for {name}?",
+  "@budgetDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetExceeded": "Exceeded ({percent})",
+  "@budgetExceeded": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "budgetWarning": "{percent} used",
+  "@budgetWarning": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "moreFinance": "Finances",
+  "moreAdmin": "Administration",
+  "moreApp": "App",
+  "portfolioTitle": "Portfolio & net worth",
+  "positions": "{count, plural, =1{1 position} other{{count} positions}}",
+  "@positions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importTitle": "Import & merge",
+  "importSubtitle": "CSV, Finanzguru, backup",
+  "connectionsTitle": "Bank connections",
+  "connectionsCount": "{count, plural, =0{None yet} =1{1 connection} other{{count} connections}}",
+  "@connectionsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "consentExpiresIn": "{count, plural, =0{Consent expires today} =1{Consent expires tomorrow} other{Consent expires in {count} days}}",
+  "@consentExpiresIn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspacesTitle": "Workspaces & persons",
+  "workspacesCount": "{count, plural, =1{1 workspace} other{{count} workspaces}}",
+  "@workspacesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesTitle": "Rules & categories",
+  "rulesSubtitle": "Automatic categorization",
+  "notificationsTitle": "Notifications",
+  "notificationsSubtitle": "Home Assistant, ntfy, Matrix",
+  "aiTitle": "AI & MCP",
+  "aiSubtitle": "Categorization, assistant access",
+  "securityTitle": "Security & app lock",
+  "securitySubtitle": "Locks after {minutes} min",
+  "@securitySubtitle": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "securityLockOff": "App lock off",
+  "appearanceTitle": "Appearance & language",
+  "themeName": "{mode, select, dark{Dark} light{Light} system{System} other{{mode}}}",
+  "@themeName": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "languageName": "{code, select, de{Deutsch} en{English} other{System}}",
+  "@languageName": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "adminRequiresBiometric": "Biometrics required",
+  "netWorthCash": "Cash",
+  "netWorthPortfolio": "Portfolio",
+  "netWorthGain": "Gain",
+  "netWorthMissingFx": "No exchange rate for {currencies}",
+  "@netWorthMissingFx": {
+    "placeholders": {
+      "currencies": {
+        "type": "String"
+      }
+    }
+  },
+  "holdingsTitle": "Holdings",
+  "holdingsNone": "No holdings",
+  "holdingsNoneHint": "Import a portfolio CSV or add one.",
+  "holdingAdd": "Add holding",
+  "holdingEdit": "Edit holding",
+  "holdingDelete": "Delete holding",
+  "holdingDeleteTitle": "Delete {name}?",
+  "@holdingDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "holdingInvalid": "Enter name, ISIN and quantity.",
+  "assetClass": "Asset class",
+  "assetClassName": "{c, select, etf{ETF} stock{Stock} bond{Bond} fund{Fund} crypto{Crypto} other{Other}}",
+  "@assetClassName": {
+    "placeholders": {
+      "c": {
+        "type": "String"
+      }
+    }
+  },
+  "quantity": "Quantity",
+  "avgCost": "Cost basis",
+  "marketValue": "Market value",
+  "fxTitle": "Exchange rates",
+  "fxRefresh": "Refresh rates",
+  "importGroup": "Import",
+  "exportGroup": "Export",
+  "mergeGroup": "Merge accounts",
+  "importBankCsv": "Bank CSV",
+  "importBankCsvHint": "Export from your online banking",
+  "importFinanzguru": "Finanzguru",
+  "importFinanzguruHint": ".xlsx export",
+  "importPortfolio": "Portfolio CSV",
+  "importPortfolioHint": "Positions from your broker",
+  "importBackup": "Restore backup",
+  "importBackupHint": "Omerta JSON backup",
+  "importAccountName": "Account name",
+  "importAccountNameHint": "Name for the imported account",
+  "importStart": "Import",
+  "importBackupInvalid": "This is not an Omerta backup.",
+  "importBackupCheck": "Check backup",
+  "importBackupConfirm": "Restore this backup?",
+  "importBackupResult": "{tx} transactions, {accounts} accounts, {contracts} contracts",
+  "@importBackupResult": {
+    "placeholders": {
+      "tx": {
+        "type": "int"
+      },
+      "accounts": {
+        "type": "int"
+      },
+      "contracts": {
+        "type": "int"
+      }
+    }
+  },
+  "importCsvResult": "{added} added, {updated} updated",
+  "@importCsvResult": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "updated": {
+        "type": "int"
+      }
+    }
+  },
+  "importPortfolioResult": "{count} positions imported",
+  "@importPortfolioResult": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportCsv": "Transactions CSV",
+  "exportCsvHint": "Semicolon separated",
+  "exportBackup": "Backup",
+  "exportBackupHint": "Complete workspace as JSON",
+  "exportSaved": "Saved",
+  "mergeNone": "No duplicate accounts found.",
+  "mergeAction": "Merge",
+  "mergeConfirm": "Merge accounts?",
+  "mergeConfirmBody": "{moved} transactions move, {dupes} duplicates are removed. This cannot be undone.",
+  "@mergeConfirmBody": {
+    "placeholders": {
+      "moved": {
+        "type": "int"
+      },
+      "dupes": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionsReadOnly": "Read-only access. Omerta never initiates payments.",
+  "connectionsNone": "No bank connected",
+  "connectionsNoneHint": "Connect a bank to sync automatically.",
+  "connectionAdd": "Connect bank",
+  "connectionEnableBanking": "Enable Banking (PSD2)",
+  "connectionEnableBankingHint": "Consent in the bank app, 180 days",
+  "connectionFints": "FinTS / HBCI",
+  "connectionFintsHint": "German banks, PIN per sync",
+  "connectionOpenbankPay": "Amazon Visa (Openbank Pay)",
+  "connectionOpenbankPayHint": "Experimental · Portal sync, zero passwords stored",
+  "obpSyncTitle": "Amazon Visa (Openbank Pay)",
+  "obpPortalNote": "Read-only portal capture from kunden.openbankpay.com. Omerta never stores your login or 2FA code.",
+  "obpOpenWebView": "Open portal login",
+  "obpCopyPortalUrl": "Copy portal URL",
+  "obpCopySnippet": "Copy browser capture snippet",
+  "obpPasteJson": "Paste captured JSON",
+  "obpPickJsonFile": "Choose .json file",
+  "obpCardLast4": "Card last 4 digits (optional)",
+  "obpSyncButton": "Sync Amazon Visa",
+  "obpWaitingForLogin": "Sign in to Openbank Pay and open Overview / Transactions…",
+  "obpCapturedCount": "{count, plural, =1{1 portal response captured} other{{count} portal responses captured}}",
+  "@obpCapturedCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "obpSchemaChanged": "No card balance or bookings found in capture (portal_schema_changed). Open Overview & Transactions after login and try again.",
+  "obpSyncResult": "{name}: +{added} new, {updated} updated",
+  "@obpSyncResult": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "added": {
+        "type": "int"
+      },
+      "updated": {
+        "type": "int"
+      }
+    }
+  },
+  "obpAutoTitle": "Automated portal sync",
+  "obpAutoSubtitle": "On-demand server browser (max 2×/24h, zero-retry anti-lockout).",
+  "obpEmail": "Openbank Pay e-mail",
+  "obpPasscode": "4-digit passcode",
+  "obpSaveCredentials": "Store credentials encrypted (AES-256-GCM) for auto-sync",
+  "obpAutoSyncNow": "Sync automatically now",
+  "obpDisableAuto": "Disable auto-sync & wipe credentials",
+  "obpSmsTitle": "SMS verification code (2FA)",
+  "obpSmsCode": "6-digit SMS code",
+  "obpManualFallback": "Manual browser JSON fallback",
+  "connectionConsent": "Bank consent",
+  "connectionCancelled": "Cancelled",
+  "connectionConsentFailed": "Consent failed: {reason}",
+  "@connectionConsentFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionConnected": "{count, plural, =1{1 account connected} other{{count} accounts connected}}",
+  "@connectionConnected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionChooseBank": "Choose bank",
+  "connectionApp": "Enable Banking app",
+  "connectionSearchBank": "Search bank",
+  "connectionSimulated": "Sandbox: simulated banks",
+  "connectionFintsPinNote": "Your PIN is asked for each sync and never stored.",
+  "connectionBankSearch": "Bank name or BLZ",
+  "connectionCreate": "Create connection",
+  "fintsUserId": "Login name / user ID",
+  "fintsCustomerId": "Customer ID (optional)",
+  "fintsIbanOptional": "IBAN (optional)",
+  "fintsPin": "PIN",
+  "fintsPinTitle": "PIN for {name}",
+  "@fintsPinTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fintsTanTitle": "Confirm with TAN",
+  "fintsTanHint": "Confirm in your TAN app or enter the TAN.",
+  "syncNow": "Sync now",
+  "syncFailed": "Sync failed",
+  "syncAdded": "{count, plural, =0{No new transactions} =1{1 new transaction} other{{count} new transactions}}",
+  "@syncAdded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "syncHistory": "History",
+  "syncNone": "No syncs yet",
+  "syncRunSummary": "{added} new, {updated} updated",
+  "@syncRunSummary": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "updated": {
+        "type": "int"
+      }
+    }
+  },
+  "connectionActive": "Active",
+  "consentExpired": "Consent expired",
+  "consentRenew": "Renew consent",
+  "consentUntil": "Consent until {date}",
+  "@consentUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "neverSynced": "Never synced",
+  "lastSyncAt": "Last sync {date}",
+  "@lastSyncAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "providerName": "{p, select, enable_banking{Enable Banking} fints{FinTS} openbankpay{Amazon Visa (Openbank Pay)} csv{CSV import} finanzguru{Finanzguru} manual{Manual} other{{p}}}",
+  "@providerName": {
+    "placeholders": {
+      "p": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionDelete": "Delete connection",
+  "connectionDeleteTitle": "Delete {name}?",
+  "@connectionDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionDeleteBody": "Imported transactions stay.",
+  "theme": "Theme",
+  "language": "Language",
+  "feedback": "Feedback",
+  "haptics": "Haptics",
+  "hapticsHint": "Vibration on actions",
+  "appLock": "App lock",
+  "appLockHint": "PIN or biometrics after leaving the app",
+  "appLockNoPin": "Set a PIN first",
+  "biometricUnlock": "Unlock with biometrics",
+  "lockAfter": "Lock after",
+  "lockAfterValue": "{count, plural, =0{Immediately} =1{1 minute} other{{count} minutes}}",
+  "@lockAfterValue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pinChange": "Change PIN",
+  "pinSet": "Set PIN",
+  "pinConfirm": "Enter current PIN",
+  "pin": "PIN",
+  "pinWrong": "Wrong PIN",
+  "adminElevation": "Admin approval",
+  "elevatedUntil": "Approved until {time}",
+  "@elevatedUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "elevationReady": "Admin actions need biometric confirmation (5 min).",
+  "elevationNoKey": "No device key: admin actions unavailable on this device.",
+  "elevationEnd": "End now",
+  "devicesTitle": "Paired devices",
+  "thisDevice": "This device",
+  "neverSeen": "never active",
+  "lastSeen": "active {date}",
+  "@lastSeen": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceRename": "Rename device",
+  "deviceRevokeTitle": "Revoke {name}?",
+  "@deviceRevokeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceRevokeSelf": "This device will be signed out.",
+  "auditTitle": "Audit log",
+  "auditNone": "No entries",
+  "unpair": "Unpair this device",
+  "unpairTitle": "Unpair this device?",
+  "unpairBody": "The device token and key are deleted. You need a new pairing code to reconnect.",
+  "workspaceNew": "New workspace",
+  "workspaceRename": "Rename workspace",
+  "personsTitle": "Persons",
+  "personsNone": "No persons yet",
+  "personNew": "New person",
+  "personRename": "Rename",
+  "personShared": "Shared",
+  "personDeleteTitle": "Delete {name}?",
+  "@personDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rulesApply": "Apply rules to history",
+  "rulesApplied": "{count, plural, =1{1 transaction updated} other{{count} transactions updated}}",
+  "@rulesApplied": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rulesNone": "No rules yet",
+  "rulesNoneHint": "Create one from a transaction or here.",
+  "ruleNew": "New rule",
+  "ruleEdit": "Edit rule",
+  "ruleDeleteTitle": "Delete {name}?",
+  "@ruleDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleWhen": "When",
+  "ruleThen": "Then",
+  "ruleCounterpartyContains": "Counterparty contains",
+  "ruleRemittanceContains": "Purpose contains",
+  "ruleWhenCounterparty": "counterparty ~ \"{text}\"",
+  "@ruleWhenCounterparty": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleWhenRemittance": "purpose ~ \"{text}\"",
+  "@ruleWhenRemittance": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleWhenDirection": "{d, select, debit{expenses} credit{income} other{all}}",
+  "@ruleWhenDirection": {
+    "placeholders": {
+      "d": {
+        "type": "String"
+      }
+    }
+  },
+  "ruleRename": "rename to {name}",
+  "@ruleRename": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "categoriesTitle": "Categories",
+  "channelNew": "New channel",
+  "channelEdit": "Edit channel",
+  "channelsNone": "No channels",
+  "channelsNoneHint": "Get pushes for price increases, budgets and expiring consents.",
+  "channelTest": "Test",
+  "channelTestSent": "Test message sent",
+  "channelTestSimulated": "Simulated (demo)",
+  "channelDeleteTitle": "Delete {name}?",
+  "@channelDeleteTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deliveries": "Deliveries",
+  "deliveriesNone": "Nothing sent yet",
+  "channelType": "Type",
+  "channelToken": "Token / secret",
+  "channelTopic": "Topic",
+  "channelRoom": "Room ID",
+  "channelService": "Notify service",
+  "channelHeader": "Header name",
+  "channelEvents": "Events",
+  "channelSecretsKept": "Leave empty to keep the stored settings.",
+  "presetName": "{p, select, home_assistant{Home Assistant} ntfy{ntfy} matrix{Matrix} custom{Webhook} other{{p}}}",
+  "@presetName": {
+    "placeholders": {
+      "p": {
+        "type": "String"
+      }
+    }
+  },
+  "eventName": "{e, select, consent_expiring{Consent expiring} price_increase{Price increase} cancellation_deadline{Cancellation deadline} budget_exceeded{Budget exceeded} weekly_digest{Weekly digest} monthly_digest{Monthly digest} other{{e}}}",
+  "@eventName": {
+    "placeholders": {
+      "e": {
+        "type": "String"
+      }
+    }
+  },
+  "aiCategorization": "AI categorization",
+  "aiModel": "Model",
+  "piiMode": "Privacy mode",
+  "piiModeName": "{m, select, strict{Strict} balanced{Balanced} full{Full} other{{m}}}",
+  "@piiModeName": {
+    "placeholders": {
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "aiDisabledHint": "AI is configured on the server.",
+  "mcpTitle": "MCP",
+  "mcpHint": "Connect an AI assistant with a token to this endpoint:",
+  "tokensTitle": "Tokens",
+  "tokensNone": "No tokens",
+  "tokenNew": "New token",
+  "tokenCreate": "Create token",
+  "tokenCreated": "Token created",
+  "tokenShownOnce": "Copy it now. It is shown only once.",
+  "tokenRevokeTitle": "Revoke {name}?",
+  "@tokenRevokeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "lastUsed": "used {date}",
+  "@lastUsed": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "scopes": "Permissions",
+  "searchHint": "Search transactions, contracts, accounts",
+  "searchTitle": "Search",
+  "searchIntro": "Type at least two characters.",
+  "alertsTitle": "Alerts",
+  "alertsNone": "All clear",
+  "alertsNoneHint": "Nothing needs your attention.",
+  "dashLiquidity": "Cash",
+  "dashAccountsCount": "{count, plural, =1{1 account} other{{count} accounts}}",
+  "@dashAccountsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashContracts": "Active contracts",
+  "dashContractsMonthly": "{amount} per month",
+  "@dashContractsMonthly": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dashShowDormant": "{count, plural, =1{Show 1 inactive account} other{Show {count} inactive accounts}}",
+  "@dashShowDormant": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dashHideDormant": "Hide inactive accounts",
+  "dashBudgets": "Budgets this month",
+  "dashRecent": "Latest transactions",
+  "personAll": "Everyone",
+  "personUnassigned": "Not assigned",
+  "connectionNeedsAttention": "Sync failed, please check the connection",
+  "accountAssignPerson": "Assign account",
+  "accountPerson": "Belongs to",
+  "accountNoBookings": "No transactions yet",
+  "accountLastBooking": "Last transaction {date}",
+  "@accountLastBooking": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "accountShowBookings": "Show transactions",
+  "accountsGroupBy": "Group accounts",
+  "accountsGroupBank": "By bank",
+  "accountsGroupPerson": "By person",
+  "accountsGroupType": "By account type",
+  "accountsGroupNone": "No groups",
+  "accountsUnknownBank": "Other",
+  "accountsMore": "{count, plural, =1{1 more account} other{{count} more accounts}}",
+  "@accountsMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountsMoreHint": "Hidden and inactive accounts",
+  "accountsMergeBanner": "{count, plural, =1{1 account pair can be merged} other{{count} account pairs can be merged}}",
+  "@accountsMergeBanner": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountsMergeHint": "Imports and live accounts with the same IBAN",
+  "accountsReview": "Review",
+  "accountRename": "Rename",
+  "accountRenameHint": "Leave empty to use the bank's name",
+  "accountNickname": "Name",
+  "accountHide": "Hide",
+  "accountUnhide": "Show again",
+  "accountMoveUp": "Move up",
+  "accountMoveDown": "Move down",
+  "accountMerge": "Merge accounts",
+  "accountActions": "Account actions",
+  "accountFilterClear": "Clear account filter",
+  "contractGroup": "{group, select, suggestions{Suggestions} income{Income} lapsed{Probably ended} monthly{Monthly} quarterly{Quarterly} yearly{Yearly} custom{Other intervals} inactive{Paused} other{More}}",
+  "@contractGroup": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "contractPer": "{interval, select, monthly{/ month} quarterly{/ quarter} yearly{/ year} weekly{/ week} other{/ interval}}",
+  "@contractPer": {
+    "placeholders": {
+      "interval": {
+        "type": "String"
+      }
+    }
+  },
+  "contractCount": "{count, plural, =1{1 contract} other{{count} contracts}}",
+  "@contractCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "contractEquivalent": "≈ {amount} / month",
+  "@contractEquivalent": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "dashCustomize": "Customise overview",
+  "dashCustomizeHint": "Drag to reorder, switch sections on or off. Stored on this device.",
+  "dashSection": "{id, select, notices{Notices} free{Free to spend} kpis{Key figures} budgets{Budgets} accounts{Accounts} upcoming{Upcoming payments} recent{Latest transactions} other{Section}}",
+  "@dashSection": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "dashWealthSplit": "Accounts {cash} · Depot {depot} ({gain})",
+  "dashEmergencyFund": "Emergency fund",
+  "dashEmergencyMonths": "{n} months",
+  "dashEmergencyCaption": "Avg spending {avg}/month",
+  "dashEmergencyNoData": "Not enough transactions yet",
+  "@dashWealthSplit": {
+    "placeholders": {
+      "cash": {
+        "type": "String"
+      },
+      "depot": {
+        "type": "String"
+      },
+      "gain": {
+        "type": "String"
+      }
+    }
+  },
+  "@dashEmergencyMonths": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "@dashEmergencyCaption": {
+    "placeholders": {
+      "avg": {
+        "type": "String"
+      }
+    }
+  },
+  "accountsGroupPurpose": "Purpose",
+  "accountPurpose": "{p, select, everyday{Everyday} savings{Savings} invest{Investing} other{Other}}",
+  "accountGroup": "Group",
+  "accountNewGroup": "New group",
+  "accountNewGroupHint": "e.g. Holiday",
+  "accountMoveTo": "Move to “{group}”",
+  "@accountPurpose": {
+    "placeholders": {
+      "p": {
+        "type": "String"
+      }
+    }
+  },
+  "@accountMoveTo": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "txForecast": "Forecast to month end",
+  "txForecastDue": "due {date}",
+  "txBalanceAfter": "Balance afterwards",
+  "@txForecastDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "contractAvgPerMonth": "Avg fixed costs / month",
+  "contractYearValue": "{amount} a year · {count} contracts",
+  "contractIncomePerMonth": "Income / month",
+  "contractLeftOver": "{amount} left",
+  "contractAccept": "Confirm",
+  "contractDismiss": "Not a contract",
+  "contractDetails": "Details",
+  "contractActions": "Actions",
+  "contractLapsedHint": "No payment since the expected date",
+  "contractKind": "{kind, select, income{Income} other{Cost}}",
+  "@contractYearValue": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@contractLeftOver": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "@contractKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "txToContractHint": "Pick the bookings that belong to it. Their spacing sets the interval.",
+  "txToContractCount": "{count, plural, =1{Create from 1 booking} other{Create from {count} bookings}}",
+  "@txToContractCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "analyticsAvgIncome": "Avg income",
+  "analyticsAvgSpending": "Avg spending",
+  "analyticsAvgBasis": "{count, plural, =0{no full month yet} =1{over 1 full month} other{over {count} full months}}",
+  "analyticsLeftPerMonth": "Avg left / month",
+  "analyticsWealthOverTime": "Wealth over time",
+  "analyticsSince": "{amount} since {month}",
+  "analyticsWealthSplit": "Where the money sits",
+  "analyticsCategoryTrend": "Category over time",
+  "analyticsAvgPerMonth": "Avg per month",
+  "analyticsThisMonth": "This month",
+  "analyticsHighestMonth": "Highest month",
+  "@analyticsAvgBasis": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@analyticsSince": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "personChoose": "Person",
+  "personActive": "Filtered to {name}",
+  "@personActive": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "personClear": "Clear person filter",
+  "txJumpToday": "Jump to today",
+  "txForecastMonth": "Forecast {month}",
+  "@txForecastMonth": {
+    "placeholders": {
+      "month": {
+        "type": "String"
+      }
+    }
+  },
+  "alertIgnore": "Ignore",
+  "alertActions": "More actions",
+  "alertOpenContract": "Open contract",
+  "alertShowBookings": "Show bookings",
+  "portfolioDepot": "Portfolio",
+  "portfolioPositions": "{count, plural, =1{1 position} other{{count} positions}}",
+  "@portfolioPositions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "analysisPeriodShort": "{n} M",
+  "@analysisPeriodShort": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "analysisPrevPeriod": "Previous period",
+  "analysisNextPeriod": "Next period",
+  "analysisNet": "Net",
+  "analysisBudgetsCurrent": "Budgets this month",
+  "holdingDeleteManual": "{shares} shares · {value}. Added by hand, it is gone afterwards.",
+  "@holdingDeleteManual": {
+    "placeholders": {
+      "shares": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "holdingDeleteImport": "{shares} shares · {value}. Came from a CSV import and returns with the next import if it is still in the file.",
+  "@holdingDeleteImport": {
+    "placeholders": {
+      "shares": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "holdingActions": "Position actions",
+  "alertNotice": "Notice period",
+  "txSuspect": "Possible duplicate",
+  "txSuspectHint": "Same amount and day as a booking from another source, but different text. It counts until you decide.",
+  "txConfirmDuplicate": "Is a duplicate",
+  "txKeepBooking": "Keep",
+  "txHiddenDuplicate": "Hidden",
+  "txRestoreBooking": "Restore",
+  "txDuplicatesTitle": "Hidden duplicates",
+  "txDuplicatesHint": "Another source of the same account already holds these bookings. They do not count in totals or analytics.",
+  "txAllBookings": "All bookings",
+  "accountHiddenDuplicates": "{count} duplicates hidden",
+  "@accountHiddenDuplicates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountPockets": "{count, plural, =1{+1 currency} other{+{count} currencies}}",
+  "@accountPockets": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountPocketsHide": "Fold currencies",
+  "accountSources": "Sources",
+  "accountSourcesHint": "The account shows the bookings of all its sources together. Bookings that several sources hold count once. Nothing is deleted.",
+  "accountSourceLine": "{n} bookings · {count} duplicates hidden",
+  "@accountSourceLine": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountSourceImport": "Import",
+  "accountSourceBank": "Bank connection",
+  "accountUnlink": "Split",
+  "accountUnlinkHint": "Split sources become accounts of their own again and are not linked automatically again.",
+  "accountShowHidden": "Show hidden duplicates",
+  "accountLinkedBadge": "{count, plural, =1{+1 source} other{+{count} sources}}",
+  "@accountLinkedBadge": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "allAccountsTitle": "All accounts",
+  "accountMoveWorkspace": "Move account",
+  "accountMoved": "Moved to {workspace}",
+  "@accountMoved": {
+    "placeholders": {
+      "workspace": {
+        "type": "String"
+      }
+    }
+  },
+  "connectionPsuType": "Account type",
+  "connectionPsuPersonal": "Personal",
+  "connectionPsuBusiness": "Business",
+  "connectionSetupApp": "Set up Enable Banking",
+  "connectionSetupAppHint": "Generate an RSA keypair, upload the certificate at enablebanking.com/cp/, and save your App ID.",
+  "connectionGenerateKey": "Generate keypair",
+  "connectionCallbackUrl": "Callback URL",
+  "connectionCertPem": "X.509 Certificate",
+  "connectionAppId": "Application ID (UUID)",
+  "connectionAppSaved": "Enable Banking app saved",
+  "connectionNoAppsHint": "Set up Enable Banking once on desktop (Settings → Bank connections). Once saved, it works across all workspaces and on this device.",
+  "personShortName": "Short label",
+  "personShortNameHint": "Optional badge text (e.g. A, Sam, HO)",
+  "forecastWrong": "Wrong forecast (not a contract)",
+  "forecastPause": "Pause contract",
+  "forecastOpenContract": "Edit contract",
+  "forecastDismissed": "Forecast dismissed",
+  "forecastPaused": "Contract paused",
+  "txMarkAllRead": "Mark all read",
+  "txMarkedAllRead": "All transactions marked as read",
+  "txUnreadBadge": "Unread"
+}

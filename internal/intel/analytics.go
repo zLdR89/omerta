@@ -10,13 +10,13 @@ import (
 
 // CategorySpending holds aggregated minor-unit totals for a category.
 type CategorySpending struct {
-	CategoryID    string `json:"category_id,omitempty"`
-	CategoryName  string `json:"category_name"`
-	Currency      string `json:"currency"`
-	TotalMinor    int64  `json:"total_minor"` // outflow stored as negative or net sum
-	OutflowMinor  int64  `json:"outflow_minor"`
-	InflowMinor   int64  `json:"inflow_minor"`
-	TxCount       int    `json:"tx_count"`
+	CategoryID   string `json:"category_id,omitempty"`
+	CategoryName string `json:"category_name"`
+	Currency     string `json:"currency"`
+	TotalMinor   int64  `json:"total_minor"` // outflow stored as negative or net sum
+	OutflowMinor int64  `json:"outflow_minor"`
+	InflowMinor  int64  `json:"inflow_minor"`
+	TxCount      int    `json:"tx_count"`
 }
 
 // CurrencySummary aggregates inflows, outflows, and net cashflow per currency.
@@ -111,6 +111,7 @@ func ComputeSpendingSummary(txs []domain.Transaction, categories []domain.Catego
 type UpcomingObligation struct {
 	ContractID   string    `json:"contract_id,omitempty"`
 	ProviderName string    `json:"provider_name"`
+	MerchantLogo string    `json:"merchant_logo,omitempty"`
 	DueDate      time.Time `json:"due_date"`
 	AmountMinor  int64     `json:"amount_minor"`
 	Currency     string    `json:"currency"`
@@ -118,12 +119,15 @@ type UpcomingObligation struct {
 
 // CurrencyForecast holds liquidity and free-to-spend projections per currency (int64 minor units).
 type CurrencyForecast struct {
-	Currency              string               `json:"currency"`
-	HorizonDays           int                  `json:"horizon_days"`
-	CurrentBalanceMinor   int64                `json:"current_balance_minor"`
-	UpcomingFixedMinor    int64                `json:"upcoming_fixed_minor"`
-	FreeToSpendMinor      int64                `json:"free_to_spend_minor"`
-	UpcomingObligations   []UpcomingObligation `json:"upcoming_obligations"`
+	Currency            string               `json:"currency"`
+	HorizonDays         int                  `json:"horizon_days"`
+	CurrentBalanceMinor int64                `json:"current_balance_minor"`
+	UpcomingFixedMinor  int64                `json:"upcoming_fixed_minor"`
+	FreeToSpendMinor    int64                `json:"free_to_spend_minor"`
+	UpcomingObligations []UpcomingObligation `json:"upcoming_obligations"`
+	// UpcomingIncome lists expected recurring income (salary etc.) in the same window.
+	// It never reduces free-to-spend; clients use it for the forecast in the booking list.
+	UpcomingIncome []UpcomingObligation `json:"upcoming_income"`
 }
 
 // ComputeCashflowForecast computes current liquidity, upcoming active contract obligations,
@@ -146,7 +150,8 @@ func ComputeCashflowForecast(accounts []domain.Account, contracts []domain.Contr
 		}
 		cf, ok := byCurrency[cur]
 		if !ok {
-			cf = &CurrencyForecast{Currency: cur, HorizonDays: horizonDays}
+			cf = &CurrencyForecast{Currency: cur, HorizonDays: horizonDays,
+				UpcomingObligations: []UpcomingObligation{}, UpcomingIncome: []UpcomingObligation{}}
 			byCurrency[cur] = cf
 		}
 		return cf
@@ -158,9 +163,10 @@ func ComputeCashflowForecast(accounts []domain.Account, contracts []domain.Contr
 	}
 
 	for _, c := range contracts {
-		if c.Status != "active" || c.NextDueDate == nil || c.AmountMinor <= 0 {
+		if c.Status != "active" || c.NextDueDate == nil || c.AmountMinor <= 0 || ContractLapsed(c, nowUTC) {
 			continue
 		}
+		income := c.Kind == domain.ContractKindIncome
 		stepDays := c.IntervalDays
 		if stepDays <= 0 {
 			stepDays = 30
@@ -172,14 +178,20 @@ func ComputeCashflowForecast(accounts []domain.Account, contracts []domain.Contr
 		}
 		for !due.After(cutoff) {
 			cf := ensure(c.Currency)
-			cf.UpcomingFixedMinor += c.AmountMinor
-			cf.UpcomingObligations = append(cf.UpcomingObligations, UpcomingObligation{
+			item := UpcomingObligation{
 				ContractID:   c.ID,
 				ProviderName: c.ProviderName,
+				MerchantLogo: c.MerchantLogo,
 				DueDate:      due,
 				AmountMinor:  c.AmountMinor,
 				Currency:     cf.Currency,
-			})
+			}
+			if income {
+				cf.UpcomingIncome = append(cf.UpcomingIncome, item)
+			} else {
+				cf.UpcomingFixedMinor += c.AmountMinor
+				cf.UpcomingObligations = append(cf.UpcomingObligations, item)
+			}
 			due = due.AddDate(0, 0, stepDays)
 		}
 	}
@@ -189,6 +201,9 @@ func ComputeCashflowForecast(accounts []domain.Account, contracts []domain.Contr
 		cf.FreeToSpendMinor = cf.CurrentBalanceMinor - cf.UpcomingFixedMinor
 		sort.Slice(cf.UpcomingObligations, func(i, j int) bool {
 			return cf.UpcomingObligations[i].DueDate.Before(cf.UpcomingObligations[j].DueDate)
+		})
+		sort.Slice(cf.UpcomingIncome, func(i, j int) bool {
+			return cf.UpcomingIncome[i].DueDate.Before(cf.UpcomingIncome[j].DueDate)
 		})
 		out = append(out, *cf)
 	}

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Lock, Moon, Play, ShieldCheck, Sun } from 'lucide-react';
+import { Lock, Moon, Play, Sun } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { useTheme } from '../lib/theme';
-import { Button, GlassPanel, Input, StatusPill } from '../components/ui';
+import { Button, GlassPanel, Input } from '../components/ui';
 
 export function AuthPage() {
   const { authStatus, refreshSession } = useAuth();
@@ -80,10 +80,6 @@ export function AuthPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <img src={wordmarkSrc} alt="Omerta" className="h-12 w-auto" />
-          <StatusPill tone="positive">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{t.app.readOnlyBadge}</span>
-          </StatusPill>
         </div>
 
         <GlassPanel variant="featured" className="space-y-5">

@@ -1,20 +1,20 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
-  CalendarClock,
-  CreditCard,
   Landmark,
+  PiggyBank,
   RefreshCw,
   Repeat,
-  TrendingUp,
-  Wallet,
+  SlidersHorizontal,
+  LifeBuoy,
 } from 'lucide-react';
 import {
   api,
   type Account,
   type BudgetStatus,
+  type Category,
   type Connection,
   type ConsolidatedNetWorth,
   type Contract,
@@ -22,32 +22,50 @@ import {
   type CurrencyNetWorth,
   type PriceIncreaseAlert,
   type Transaction,
+  type MonthlyCashflowBucket,
 } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
-import { daysUntil, formatBpsPercent, formatDate, formatMinor } from '../lib/money';
+import { daysUntil, formatDate, formatMinor } from '../lib/money';
+import { alertKey, DISMISSED_ALERTS_PREF } from '../lib/alerts';
+import { PriceAlertCard } from '../components/PriceAlertCard';
+import { ActivePersonChip } from '../components/Layout';
 import { translateCategoryName } from '../lib/formatters';
+import { isFoldedAccount } from '../lib/accounts';
+import { countsForTotals, isIncome, monthlyMinor } from '../lib/contracts';
+import { avgMonthlyOutflow, daysToMonthEnd, emergencyFundTenths, emergencyLevel } from '../lib/wealth';
+import { AccountsPanel } from '../components/AccountsPanel';
+import { TxRow } from '../components/TxRow';
+import { isTransactionUnread, markTransactionRead, useTxSeen } from '../lib/txSeen';
+import { CustomizeDashboard } from '../components/CustomizeDashboard';
+import { usePersistentState } from '../lib/usePersistentState';
 import {
+  DEFAULT_DASH_LAYOUT,
+  normaliseLayout,
+  sectionRows,
+  type DashCardId,
+  type DashLayout,
+  type DashSectionId,
+} from '../lib/dashboardLayout';
+import {
+  ActionMenu,
   Button,
   EmptyState,
   GlassPanel,
-  PersonBadge,
   ProgressMeter,
-  Select,
   SkeletonRows,
   StatCard,
-  StatusPill,
   WorkspaceKindBadge,
 } from '../components/ui';
 
-const HORIZONS = [7, 14, 30, 60, 90] as const;
 
 export function DashboardPage() {
-  const { activeWorkspace, persons } = useAuth();
+  const { activeWorkspace, persons, personFilter } = useAuth();
   const { locale, t } = useI18n();
+  const navigate = useNavigate();
 
-  const [horizonDays, setHorizonDays] = useState<number>(30);
-  const [personFilter, setPersonFilter] = useState<string>('');
+  const horizonDays = daysToMonthEnd(new Date());
+  const [monthly, setMonthly] = useState<MonthlyCashflowBucket[]>([]);
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [forecasts, setForecasts] = useState<CurrencyForecast[]>([]);
@@ -59,6 +77,12 @@ export function DashboardPage() {
   const [netWorthList, setNetWorthList] = useState<CurrencyNetWorth[]>([]);
   const [consolidatedNW, setConsolidatedNW] = useState<ConsolidatedNetWorth | null>(null);
   const [refreshingFX, setRefreshingFX] = useState(false);
+  const [mergeCount, setMergeCount] = useState(0);
+  const [storedLayout, setLayout] = usePersistentState<DashLayout>('dashboard.layout', DEFAULT_DASH_LAYOUT);
+  const layout = useMemo(() => normaliseLayout(storedLayout), [storedLayout]);
+  const [customizing, setCustomizing] = useState(false);
+  const txSeen = useTxSeen(activeWorkspace?.id);
+  const [categories, setCategories] = useState<Category[]>([]);
 
   const loadData = useCallback(async () => {
     if (!activeWorkspace) return;
@@ -78,6 +102,18 @@ export function DashboardPage() {
           .netWorth(wsId, pid, activeWorkspace.default_currency || 'EUR')
           .catch(() => ({ net_worth: [], consolidated: undefined })),
       ]);
+      api
+        .cashflowAnalytics(wsId, { months: 4, person_id: pid })
+        .then((r) => setMonthly(r.monthly || []))
+        .catch(() => setMonthly([]));
+      api
+        .listCategories(wsId)
+        .then((r) => setCategories(r.categories || []))
+        .catch(() => setCategories([]));
+      api
+        .listMergeSuggestions(wsId)
+        .then((r) => setMergeCount((r.suggestions || []).length))
+        .catch(() => setMergeCount(0));
       setAccounts(acctRes.accounts || []);
       setForecasts(fcRes.forecasts || []);
       setContracts(cRes.contracts || []);
@@ -106,22 +142,32 @@ export function DashboardPage() {
     void loadData();
   }, [loadData]);
 
-  // Reset person filter when switching workspaces.
-  useEffect(() => {
-    setPersonFilter('');
-  }, [activeWorkspace?.id]);
+  const [dismissedAlerts, setDismissedAlerts] = usePersistentState<string[]>(DISMISSED_ALERTS_PREF, []);
+  const visibleAlerts = useMemo(
+    () => priceAlerts.filter((a) => !dismissedAlerts.includes(alertKey(a))),
+    [priceAlerts, dismissedAlerts]
+  );
 
-  const personById = useMemo(() => {
-    const m = new Map<string, { name: string; is_shared: boolean }>();
-    for (const p of persons) m.set(p.id, { name: p.name, is_shared: p.is_shared });
-    return m;
-  }, [persons]);
+  const activeAccounts = useMemo(() => accounts.filter((a) => !isFoldedAccount(a)), [accounts]);
+  const accountById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
   const primaryForecast = forecasts[0];
-  const activeContractsCount = useMemo(
-    () => contracts.filter((c) => c.status === 'active').length,
+  const cur = activeWorkspace?.default_currency || 'EUR';
+  const activeContracts = useMemo(
+    () => contracts.filter((c) => countsForTotals(c) && !isIncome(c)),
     [contracts]
   );
+  const contractsMonthly = useMemo(
+    () => activeContracts.filter((c) => c.currency === cur).reduce((s, c) => s + monthlyMinor(c), 0),
+    [activeContracts, cur]
+  );
+  const ownNW = netWorthList.find((n) => n.currency === cur);
+  const wealthMinor = consolidatedNW?.total_net_worth_minor ?? ownNW?.total_net_worth_minor ?? 0;
+  const cashMinor = consolidatedNW?.cash_balance_minor ?? ownNW?.cash_balance_minor ?? 0;
+  const depotMinor = consolidatedNW?.portfolio_market_minor ?? ownNW?.portfolio_market_minor ?? 0;
+  const avgOutflow = useMemo(() => avgMonthlyOutflow(monthly, cur, new Date()), [monthly, cur]);
+  const fundTenths = emergencyFundTenths(cashMinor, avgOutflow);
 
   const consentWarnings = useMemo(() => {
     return connections.filter((c) => {
@@ -131,208 +177,231 @@ export function DashboardPage() {
     });
   }, [connections]);
 
-  async function handleAssignAccountPerson(accountId: string, newPersonId: string) {
-    if (!activeWorkspace) return;
-    await api.patchAccount(activeWorkspace.id, accountId, { person_id: newPersonId });
-    await loadData();
-  }
-
   if (!activeWorkspace) return null;
 
-  return (
-    <div className="space-y-6">
-      {/* Page Header + Workspace & Person Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{activeWorkspace.name}</h1>
-            <WorkspaceKindBadge
-              kind={activeWorkspace.kind}
-              label={t.workspaceKinds[activeWorkspace.kind] || activeWorkspace.kind}
-            />
-          </div>
-          <p className="text-sm text-muted-foreground">{t.dashboard.title}</p>
-        </div>
+  const now = new Date();
+  const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const thisMonth = monthly.find((m) => m.month === monthKey && m.currency === cur);
+  const spentMinor = Math.abs(thisMonth?.outflow_minor ?? 0);
+  const freeMinor = primaryForecast?.free_to_spend_minor ?? 0;
+  const spentRatio = spentMinor + Math.max(freeMinor, 0) === 0 ? 0 : spentMinor / (spentMinor + Math.max(freeMinor, 0));
+  const monthLabel = now.toLocaleDateString(locale, { month: 'short' });
+  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const savingsRate =
+    thisMonth && thisMonth.inflow_minor > 0
+      ? `${((thisMonth.net_minor / thisMonth.inflow_minor) * 100).toLocaleString(locale, { maximumFractionDigits: 1 })} %`
+      : '—';
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Horizon selector */}
-          <div className="flex items-center rounded-md border border-border bg-card p-0.5">
-            {HORIZONS.map((d) => (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setHorizonDays(d)}
-                className={`rounded px-2.5 py-1 text-xs font-data font-semibold transition-colors ${
-                  horizonDays === d
-                    ? 'bg-primary text-primary-foreground'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {d}d
-              </button>
-            ))}
-          </div>
-
-          <Button variant="outline" size="sm" onClick={() => void loadData()} aria-label={t.app.refresh}>
-            <RefreshCw className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{t.app.refresh}</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Person Filter Pills */}
-      {persons.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            {t.dashboard.personFilter}:
-          </span>
-          <button
-            type="button"
-            onClick={() => setPersonFilter('')}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-              personFilter === ''
-                ? 'border-primary bg-primary/15 text-primary'
-                : 'border-border bg-card text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {t.app.all}
-          </button>
-          {persons.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPersonFilter(p.id)}
-              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                personFilter === p.id
-                  ? 'border-primary bg-primary/15 text-primary'
-                  : 'border-border bg-card text-muted-foreground hover:text-foreground'
+  const cardNodes: Record<DashCardId, ReactNode> = {
+    free: (
+      <Link
+        to="/transactions"
+        className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <GlassPanel variant="featured" className="flex h-full flex-col justify-between gap-4 transition-colors group-hover:border-primary/50">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t.dashboard.freeUntil.replace('{date}', formatDate(monthEnd.toISOString(), locale))}
+            </span>
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                freeMinor >= 0 ? 'border-status-positive/40 status-positive' : 'border-status-critical/40 status-critical'
               }`}
             >
-              {p.name}
-            </button>
-          ))}
-        </div>
-      )}
+              {t.dashboard.daysLeft.replace('{n}', String(horizonDays))}
+            </span>
+          </div>
+          <div className={`font-data text-4xl font-bold tracking-tight lg:text-5xl ${freeMinor < 0 ? 'status-critical' : ''}`}>
+            {formatMinor(freeMinor, primaryForecast?.currency || cur, locale)}
+          </div>
+          <div className="space-y-2">
+            <ProgressMeter percent={Math.round(spentRatio * 100)} tone="primary" />
+            <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+              <span>
+                {t.dashboard.spent} <span className="font-data text-foreground">{formatMinor(spentMinor, cur, locale)}</span>
+              </span>
+              <span>
+                {t.dashboard.fixedOpen}{' '}
+                <span className="font-data text-foreground">
+                  {formatMinor(Math.abs(primaryForecast?.upcoming_fixed_minor ?? 0), cur, locale)}
+                </span>
+              </span>
+            </div>
+          </div>
+        </GlassPanel>
+      </Link>
+    ),
+    month: (
+      <StatCard
+        to="/analytics"
+        label={t.dashboard.monthBalance.replace('{month}', monthLabel)}
+        value={formatMinor(thisMonth?.net_minor ?? 0, cur, locale, { showSign: true })}
+        subtext={t.dashboard.savingsRate.replace('{p}', savingsRate)}
+        icon={<PiggyBank className="h-4 w-4" />}
+        // Positive green, negative red, zero neutral: the same rule as the app.
+        tone={(thisMonth?.net_minor ?? 0) < 0 ? 'critical' : (thisMonth?.net_minor ?? 0) > 0 ? 'positive' : 'default'}
+      />
+    ),
+    wealth: (
+      <StatCard
+        to={depotMinor > 0 ? '/portfolio' : '/analytics'}
+        label={t.dashboard.wealth}
+        value={formatMinor(wealthMinor, cur, locale)}
+        subtext={
+          depotMinor > 0
+            ? t.dashboard.wealthSplit
+                .replace('{cash}', formatMinor(cashMinor, cur, locale))
+                .replace('{depot}', formatMinor(depotMinor, cur, locale))
+            : `${activeAccounts.length} ${t.dashboard.accountsTitle}`
+        }
+        icon={<Landmark className="h-4 w-4" />}
+      />
+    ),
+    emergency: (
+      <StatCard
+        to="/analytics"
+        label={t.dashboard.emergencyFund}
+        infoTip={t.dashboard.emergencyFundTip}
+        value={
+          fundTenths === null
+            ? '—'
+            : t.dashboard.emergencyMonths.replace(
+                '{n}',
+                (fundTenths / 10).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+              )
+        }
+        subtext={
+          avgOutflow > 0
+            ? t.dashboard.emergencyCaption.replace('{avg}', formatMinor(avgOutflow, cur, locale))
+            : t.dashboard.emergencyNoData
+        }
+        icon={<LifeBuoy className="h-4 w-4" />}
+        // A number of months is no gain or loss: neutral, warning only when the fund is low (as in the app).
+        tone={fundTenths !== null && emergencyLevel(fundTenths) === 'low' ? 'warning' : 'default'}
+      />
+    ),
+    contracts: (
+      <StatCard
+        to="/contracts"
+        label={t.dashboard.activeContracts}
+        value={activeContracts.length}
+        subtext={t.dashboard.contractsPerMonth.replace('{amount}', formatMinor(contractsMonthly, cur, locale))}
+        icon={<Repeat className="h-4 w-4" />}
+      />
+    ),
+  };
+  const visibleCards = layout.cards.filter((id) => !layout.hiddenCards.includes(id));
 
-      {/* Alerts Strip: Consent Expiry & Price Hikes */}
-      {(consentWarnings.length > 0 || priceAlerts.length > 0) && (
-        <div className="grid gap-3 md:grid-cols-2">
+  const budgetsPanel = budgetStatuses.length > 0 ? (
+    <GlassPanel variant="compact" className="h-full space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {t.phase25.budgetsTitle}
+        </span>
+        <Link to="/settings/rules" className="text-xs font-medium text-primary hover:underline">
+          {t.nav.settings}
+        </Link>
+      </div>
+      <div className="space-y-2.5">
+        {budgetStatuses.slice(0, 4).map((bs) => (
+          <div key={bs.budget_id} className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium truncate">
+                {translateCategoryName(bs.category_name, locale)}
+              </span>
+              <span className="font-data text-muted-foreground">
+                {formatMinor(bs.spent_minor, bs.currency, locale)} /{' '}
+                {formatMinor(bs.limit_minor, bs.currency, locale)} ({bs.percent_used}%)
+              </span>
+            </div>
+            <ProgressMeter
+              percent={bs.percent_used}
+              tone={bs.status === 'exceeded' ? 'critical' : bs.status === 'warning' ? 'warning' : 'positive'}
+            />
+          </div>
+        ))}
+      </div>
+    </GlassPanel>
+  ) : null;
+
+  const sectionNodes: Record<DashSectionId, ReactNode> = {
+    alerts: (
+      (consentWarnings.length > 0 || visibleAlerts.length > 0) && (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {consentWarnings.map((conn) => {
             const left = daysUntil(conn.consent_expires_at);
             const expired = conn.status === 'expired' || (left !== null && left <= 0);
             return (
-              <GlassPanel
+              <div
                 key={conn.id}
-                variant="compact"
-                className="flex items-center justify-between gap-3 border-status-warning/40"
+                className="flex flex-col justify-between gap-2 rounded-xl border border-status-warning/40 bg-status-warning/10 p-3.5"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <AlertTriangle className="h-4 w-4 shrink-0 status-warning mt-0.5" />
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold truncate">
-                      {conn.name} — {expired ? t.dashboard.consentExpired : t.dashboard.consentExpiring}
-                    </div>
-                    <div className="text-xs text-muted-foreground font-data">
-                      {conn.consent_expires_at ? formatDate(conn.consent_expires_at, locale) : ''}
+                    <div className="text-sm font-semibold truncate">{conn.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {expired ? t.dashboard.consentExpired : t.dashboard.consentExpiring}
+                      {' · '}
+                      {!expired && left !== null
+                        ? t.dashboard.consentDaysLeft.replace('{n}', String(left))
+                        : conn.consent_expires_at
+                          ? formatDate(conn.consent_expires_at, locale)
+                          : ''}
                     </div>
                   </div>
                 </div>
-                <Link to={`/settings/connections?renew=${conn.id}`}>
-                  <Button size="sm" variant="secondary">
+                <Link to={`/settings/connections?renew=${conn.id}`} className="self-start">
+                  <Button size="sm" variant="outline" className="whitespace-nowrap border-status-warning/60 bg-status-warning/15 status-warning hover:bg-status-warning/25">
                     {t.dashboard.renewConsent}
                   </Button>
                 </Link>
-              </GlassPanel>
+              </div>
             );
           })}
-
-          {priceAlerts.length > 0 && (
-            <GlassPanel
-              variant="compact"
-              className="flex items-center justify-between gap-3 border-status-critical/40"
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                <TrendingUp className="h-4 w-4 shrink-0 status-critical mt-0.5" />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold">
-                    {t.dashboard.priceHikeBanner} ({priceAlerts.length})
-                  </div>
-                  <div className="text-xs text-muted-foreground font-data truncate">
-                    {priceAlerts[0].provider_name}: {formatBpsPercent(priceAlerts[0].increase_bps, locale)} (
-                    {formatMinor(priceAlerts[0].delta_minor, priceAlerts[0].currency, locale, { showSign: true })})
-                  </div>
-                </div>
-              </div>
-              <Link to="/contracts">
-                <Button size="sm" variant="outline">
-                  {t.dashboard.inspectContracts}
-                </Button>
-              </Link>
-            </GlassPanel>
+          {visibleAlerts.slice(0, 2).map((a) => (
+            <PriceAlertCard
+              key={alertKey(a)}
+              alert={a}
+              onIgnore={() => setDismissedAlerts((prev) => [...prev, alertKey(a)])}
+            />
+          ))}
+          {visibleAlerts.length > 2 && (
+            <Link to="/contracts" className="text-xs font-medium text-primary hover:underline md:col-span-2 xl:col-span-3">
+              {t.contracts.alertMore.replace('{n}', String(visibleAlerts.length - 2))}
+            </Link>
           )}
         </div>
-      )}
-
-      {/* KPI Cards */}
-      {loading ? (
-        <SkeletonRows count={2} />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            featured
-            label={t.dashboard.freeToSpend}
-            value={
-              primaryForecast
-                ? formatMinor(primaryForecast.free_to_spend_minor, primaryForecast.currency, locale)
-                : formatMinor(0, activeWorkspace.default_currency, locale)
-            }
-            subtext={`${t.dashboard.horizonLabel}: ${horizonDays} ${t.dashboard.days}`}
-            icon={<Wallet className="h-4 w-4" />}
-            tone={primaryForecast && primaryForecast.free_to_spend_minor < 0 ? 'critical' : 'positive'}
-          />
-
-          <StatCard
-            label={t.dashboard.netLiquidity}
-            value={
-              forecasts.length > 0 ? (
-                <div className="space-y-0.5">
-                  {forecasts.map((f) => (
-                    <div key={f.currency}>{formatMinor(f.current_balance_minor, f.currency, locale)}</div>
-                  ))}
-                </div>
-              ) : (
-                formatMinor(0, activeWorkspace.default_currency, locale)
-              )
-            }
-            subtext={`${accounts.length} ${t.dashboard.accountsTitle}`}
-            icon={<Landmark className="h-4 w-4" />}
-          />
-
-          <StatCard
-            label={t.dashboard.upcomingFixed}
-            value={
-              primaryForecast
-                ? formatMinor(primaryForecast.upcoming_fixed_minor, primaryForecast.currency, locale)
-                : formatMinor(0, activeWorkspace.default_currency, locale)
-            }
-            subtext={`${primaryForecast?.upcoming_obligations?.length || 0} / ${horizonDays} ${t.dashboard.days}`}
-            icon={<CalendarClock className="h-4 w-4" />}
-            tone="warning"
-          />
-
-          <StatCard
-            label={t.dashboard.activeContracts}
-            value={activeContractsCount}
-            subtext={`${connections.filter((c) => c.status === 'active').length} ${t.dashboard.syncStatus}`}
-            icon={<Repeat className="h-4 w-4" />}
-          />
-        </div>
-      )}
-
-      {/* Optional Total Net Worth (Cash + Depot + Multi-Currency ECB FX) & Category Budgets Strip */}
-      {(netWorthList.some((n) => n.holdings_count > 0) || netWorthList.length > 1 || budgetStatuses.length > 0) && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {(netWorthList.some((n) => n.holdings_count > 0) || netWorthList.length > 1) && (
+      )
+    ),
+    kpis: loading ? <SkeletonRows count={2} /> : (
+      <div className="space-y-4">
+        {/* Free to spend next to the budgets, the other cards in one row below */}
+        {(visibleCards.includes('free') || budgetsPanel) && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {visibleCards.includes('free') && (
+              <div className={budgetsPanel ? undefined : 'lg:col-span-2'}>{cardNodes.free}</div>
+            )}
+            {budgetsPanel && (
+              <div className={visibleCards.includes('free') ? undefined : 'lg:col-span-2'}>{budgetsPanel}</div>
+            )}
+          </div>
+        )}
+        {visibleCards.some((id) => id !== 'free') && (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {visibleCards
+              .filter((id) => id !== 'free')
+              .map((id) => (
+                <div key={id}>{cardNodes[id]}</div>
+              ))}
+          </div>
+        )}
+      </div>
+    ),
+    wealth: (
+      netWorthList.length > 1 && (
+        <div className="grid gap-4">
+          {netWorthList.length > 1 && (
             <GlassPanel variant="compact" className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -388,51 +457,12 @@ export function DashboardPage() {
             </GlassPanel>
           )}
 
-          {budgetStatuses.length > 0 && (
-            <GlassPanel variant="compact" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t.phase25.budgetsTitle}
-                </span>
-                <Link to="/settings/rules" className="text-xs font-medium text-primary hover:underline">
-                  {t.nav.settings}
-                </Link>
-              </div>
-              <div className="space-y-2.5">
-                {budgetStatuses.slice(0, 4).map((bs) => (
-                  <div key={bs.budget_id} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-medium truncate">
-                        {translateCategoryName(bs.category_name, locale)}
-                      </span>
-                      <span className="font-data text-muted-foreground">
-                        {formatMinor(bs.spent_minor, bs.currency, locale)} /{' '}
-                        {formatMinor(bs.limit_minor, bs.currency, locale)} ({bs.percent_used}%)
-                      </span>
-                    </div>
-                    <ProgressMeter
-                      percent={bs.percent_used}
-                      tone={bs.status === 'exceeded' ? 'critical' : bs.status === 'warning' ? 'warning' : 'positive'}
-                    />
-                  </div>
-                ))}
-              </div>
-            </GlassPanel>
-          )}
         </div>
-      )}
-
-      {/* Accounts & Upcoming Obligations */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold tracking-tight">{t.dashboard.accountsTitle}</h2>
-            <Link to="/settings/connections" className="text-xs font-medium text-primary hover:underline">
-              {t.nav.settings}
-            </Link>
-          </div>
-
-          {!loading && accounts.length === 0 ? (
+      )
+    ),
+    accounts: (
+      <div className="space-y-3">
+        {!loading && accounts.length === 0 ? (
             <EmptyState
               icon={<Landmark className="h-6 w-6" />}
               title={t.dashboard.accountsTitle}
@@ -451,57 +481,20 @@ export function DashboardPage() {
               }
             />
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {accounts.map((acc) => {
-                const person = acc.person_id ? personById.get(acc.person_id) : null;
-                return (
-                  <GlassPanel key={acc.id} variant="compact" className="flex flex-col justify-between gap-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <CreditCard className="h-3.5 w-3.5 text-primary shrink-0" />
-                          <span className="font-semibold text-sm truncate">{acc.name}</span>
-                        </div>
-                        <div className="mt-0.5 font-data text-xs text-muted-foreground">
-                          {acc.iban_masked || acc.account_type}
-                        </div>
-                      </div>
-                      <StatusPill tone="neutral">{acc.account_type}</StatusPill>
-                    </div>
-
-                    <div className="flex items-end justify-between gap-2">
-                      <div className="font-data text-xl font-bold">
-                        {formatMinor(acc.balance_minor, acc.currency, locale)}
-                      </div>
-                      {persons.length > 0 && (
-                        <Select
-                          aria-label={t.dashboard.assignPerson}
-                          value={acc.person_id || ''}
-                          onChange={(e) => void handleAssignAccountPerson(acc.id, e.target.value)}
-                          className="h-7 text-xs px-2"
-                        >
-                          <option value="">{t.app.unassigned}</option>
-                          {persons.map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                        </Select>
-                      )}
-                      {persons.length === 0 && person && (
-                        <PersonBadge name={person.name} isShared={person.is_shared} />
-                      )}
-                    </div>
-                  </GlassPanel>
-                );
-              })}
-            </div>
+            <AccountsPanel
+              workspaceId={activeWorkspace.id}
+              homeCurrency={activeWorkspace.default_currency || 'EUR'}
+              accounts={accounts}
+              persons={persons}
+              mergeCount={mergeCount}
+              onChanged={loadData}
+            />
           )}
-        </div>
-
-        {/* Upcoming Obligations */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
+      </div>
+    ),
+    upcoming: (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
             <h2 className="text-base font-bold tracking-tight">{t.dashboard.upcomingObligations}</h2>
             <Link to="/contracts" className="text-xs font-medium text-primary hover:underline">
               {t.dashboard.viewAll}
@@ -515,24 +508,51 @@ export function DashboardPage() {
               <ul className="divide-y divide-border">
                 {primaryForecast.upcoming_obligations.slice(0, 8).map((ob, idx) => (
                   <li key={`${ob.contract_id || ob.provider_name}-${idx}`} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium truncate">{ob.provider_name}</div>
                       <div className="text-xs font-data text-muted-foreground">
                         {formatDate(ob.due_date, locale)}
                       </div>
                     </div>
-                    <span className="font-data text-sm font-semibold status-warning shrink-0">
+                    <span className="font-data text-sm font-semibold shrink-0">
                       -{formatMinor(ob.amount_minor, ob.currency, locale)}
                     </span>
+                    {ob.contract_id && activeWorkspace && (
+                      <ActionMenu
+                        label={`${ob.provider_name}: ${t.accounts.menu}`}
+                        items={[
+                          {
+                            label: t.transactions.forecastWrong,
+                            destructive: true,
+                            onClick: () => {
+                              void api
+                                .updateContract(activeWorkspace.id, ob.contract_id!, { status: 'dismissed' })
+                                .then(() => loadData());
+                            },
+                          },
+                          {
+                            label: t.transactions.forecastPause,
+                            onClick: () => {
+                              void api
+                                .updateContract(activeWorkspace.id, ob.contract_id!, { status: 'paused' })
+                                .then(() => loadData());
+                            },
+                          },
+                          {
+                            label: t.transactions.forecastOpenContract,
+                            onClick: () => navigate('/contracts'),
+                          },
+                        ]}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
             )}
           </GlassPanel>
-        </div>
       </div>
-
-      {/* Recent Transactions */}
+    ),
+    recent: (
       <GlassPanel className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-bold tracking-tight">{t.dashboard.recentTransactions}</h2>
@@ -544,45 +564,76 @@ export function DashboardPage() {
         {recentTxs.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.transactions.empty}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="py-2 pr-3">Date</th>
-                  <th className="py-2 pr-3">Counterparty</th>
-                  <th className="py-2 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/60">
-                {recentTxs.map((tx) => (
-                  <tr key={tx.id} className="hover:bg-muted/40 transition-colors">
-                    <td className="py-2.5 pr-3 font-data text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDate(tx.booking_date, locale)}
-                    </td>
-                    <td className="py-2.5 pr-3 min-w-0">
-                      <div className="font-medium truncate max-w-[320px]">
-                        {tx.counterparty_name || tx.remittance_info || '—'}
-                      </div>
-                      {tx.remittance_info && tx.counterparty_name && (
-                        <div className="text-xs text-muted-foreground truncate max-w-[320px]">
-                          {tx.remittance_info}
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      className={`py-2.5 text-right font-data font-semibold whitespace-nowrap ${
-                        tx.amount_minor >= 0 ? 'status-positive' : 'text-foreground'
-                      }`}
-                    >
-                      {formatMinor(tx.amount_minor, tx.currency, locale, { showSign: true })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-border/50">
+            {recentTxs.map((tx) => {
+              const unread = isTransactionUnread(tx, txSeen);
+              return (
+                <TxRow
+                  key={tx.id}
+                  tx={tx}
+                  category={tx.category_id ? categoryById.get(tx.category_id) : undefined}
+                  account={accountById.get(tx.account_id)}
+                  unread={unread}
+                  onClick={
+                    activeWorkspace && unread
+                      ? () => markTransactionRead(activeWorkspace.id, tx)
+                      : undefined
+                  }
+                />
+              );
+            })}
+          </ul>
         )}
       </GlassPanel>
+    ),
+  };
+  const visibleSections = layout.order.filter((id) => !layout.hidden.includes(id) && Boolean(sectionNodes[id]));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{activeWorkspace.name}</h1>
+            <WorkspaceKindBadge
+              kind={activeWorkspace.kind}
+              label={t.workspaceKinds[activeWorkspace.kind] || activeWorkspace.kind}
+            />
+            <ActivePersonChip />
+          </div>
+          <p className="text-sm text-muted-foreground">{t.dashboard.title}</p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void loadData()} aria-label={t.app.refresh}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{t.app.refresh}</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setCustomizing(true)} aria-label={t.dashboard.customize}>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">{t.dashboard.customize}</span>
+          </Button>
+        </div>
+      </div>
+
+      {sectionRows(visibleSections).map((row) =>
+        row.length === 2 ? (
+          <div
+            key={row.join('+')}
+            className={`grid gap-6 ${row.includes('accounts') ? 'lg:grid-cols-5' : 'lg:grid-cols-2'}`}
+          >
+            {row.map((id) => (
+              <div key={id} className={row.includes('accounts') ? (id === 'accounts' ? 'lg:col-span-3' : 'lg:col-span-2') : undefined}>
+                {sectionNodes[id]}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div key={row[0]}>{sectionNodes[row[0]]}</div>
+        )
+      )}
+
+      <CustomizeDashboard open={customizing} onClose={() => setCustomizing(false)} layout={layout} onChange={setLayout} />
     </div>
   );
 }

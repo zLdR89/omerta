@@ -41,7 +41,7 @@
       "type": "info"
     },
     {
-      "text": "Omerta is strictly read-only Open Banking (AIS only). It never initiates payments and never stores bank passwords or PINs.",
+      "text": "Omerta is strictly read-only Open Banking (AIS only) and never initiates payments. For the optional portal-sync sidecar (Amazon Visa / Openbank Pay), allocate 1024 MB RAM and 8 GB disk for on-demand Chromium.",
       "type": "info"
     }
   ]

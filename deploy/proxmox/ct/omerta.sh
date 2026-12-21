@@ -16,6 +16,8 @@
 # Fork or mirror: point COMMUNITY_SCRIPTS_URL at the directory holding ct/ and install/.
 #
 # Generator / resource overrides:
+#   Default (core binary only): 1 vCPU, 512 MB RAM, 4 GB disk
+#   With optional portal-sync sidecar (Amazon Visa / Openbank Pay on-demand Chromium):
 #   var_cpu=2 var_ram=1024 var_disk=8 bash deploy/proxmox/ct/omerta.sh
 
 # Where the engine fetches install/omerta-install.sh when there is no local copy.

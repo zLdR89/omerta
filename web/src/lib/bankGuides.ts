@@ -158,6 +158,46 @@ export const BANK_GUIDES: BankGuide[] = [
       ],
     },
   },
+  {
+    id: 'paypal',
+    matchKeywords: ['paypal'],
+    displayName: 'PayPal (EU)',
+    recommendedPsuType: 'both',
+    de: {
+      summary: 'Land auf LU (Luxemburg) stellen — PayPal Europe wird als Luxemburger Bank über PSD2 angebunden.',
+      tips: [
+        'In der Länderauswahl oben LU wählen und die Bankliste laden, dann nach PayPal suchen.',
+        'Anmeldung erfolgt direkt per PayPal-Login + 2FA; Konten werden über die E-Mail-Identität statt einer IBAN erkannt.',
+      ],
+    },
+    en: {
+      summary: 'Switch country to LU (Luxembourg) — PayPal Europe connects via PSD2 as a Luxembourg bank.',
+      tips: [
+        'Pick LU in the country selector, load banks, and search for PayPal.',
+        'Sign in via PayPal OAuth + 2FA; accounts are matched via account identity instead of an IBAN.',
+      ],
+    },
+  },
+  {
+    id: 'openbank',
+    matchKeywords: ['openbank', 'zinia', 'amazon visa'],
+    displayName: 'Openbank (nicht Amazon Visa)',
+    recommendedPsuType: 'personal',
+    de: {
+      summary: 'Wichtig: Gilt nur für reguläre Openbank-Giro-/Tagesgeldkonten (openbank.de), NICHT für die Amazon Visa!',
+      tips: [
+        'Die Amazon Visa läuft über Openbank Pay (ehem. Zinia, kunden.openbankpay.com) — nutze dafür den Bereich „Amazon Visa (Openbank Pay)“ direkt unten auf dieser Seite.',
+        'Zugangsdaten der Amazon Visa (E-Mail + 4-stelliger Code) funktionieren im regulären Openbank-PSD2-Login nicht.',
+      ],
+    },
+    en: {
+      summary: 'Important: Works only for regular Openbank retail accounts (openbank.de/es), NOT for the German Amazon Visa!',
+      tips: [
+        'Amazon Visa runs on Openbank Pay (formerly Zinia, kunden.openbankpay.com) — use the dedicated "Amazon Visa (Openbank Pay)" portal sync section below on this page.',
+        'Amazon Visa credentials (email + 4-digit passcode) will not work on the regular Openbank PSD2 login.',
+      ],
+    },
+  },
 ];
 
 export function matchBankGuide(bankName: string): BankGuide | undefined {

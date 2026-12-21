@@ -84,6 +84,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	principal, err := s.authSvc.AuthenticateRequest(r.Context(), r)
+	if err == nil && principal.Kind == "device" {
+		// Paired mobile device tokens are app credentials, not MCP credentials (ADR-0009).
+		err = auth.ErrForbidden
+	}
 	if err != nil {
 		writeHTTPJSON(w, http.StatusUnauthorized, rpcResponse{
 			JSONRPC: "2.0",
@@ -127,6 +131,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // ServeStdio serves line-delimited JSON-RPC 2.0 MCP messages over r/w using a scoped bearer token.
 func (s *Server) ServeStdio(ctx context.Context, r io.Reader, w io.Writer, rawBearerToken string) error {
 	principal, err := s.authSvc.AuthenticateBearerToken(ctx, rawBearerToken)
+	if err == nil && principal.Kind == "device" {
+		err = auth.ErrForbidden
+	}
 	if err != nil {
 		return fmt.Errorf("authenticate MCP stdio token: %w", err)
 	}
@@ -545,6 +552,9 @@ func (s *Server) callTool(ctx context.Context, p *auth.Principal, workspaceID st
 		for i := range forecasts {
 			for j := range forecasts[i].UpcomingObligations {
 				forecasts[i].UpcomingObligations[j].ProviderName = privacy.SanitizeText(piiMode, forecasts[i].UpcomingObligations[j].ProviderName)
+			}
+			for j := range forecasts[i].UpcomingIncome {
+				forecasts[i].UpcomingIncome[j].ProviderName = privacy.SanitizeText(piiMode, forecasts[i].UpcomingIncome[j].ProviderName)
 			}
 		}
 		payload = map[string]any{"pii_mode": piiMode, "forecasts": forecasts}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/zLdR89/omerta/internal/connector"
 	"io"
 	"net/http"
 	"net/url"
@@ -55,6 +56,7 @@ type ASPSP struct {
 	Country                string `json:"country"`
 	BIC                    string `json:"bic,omitempty"`
 	MaximumConsentValidity int64  `json:"maximum_consent_validity,omitempty"`
+	Logo                   string `json:"logo,omitempty"`
 }
 
 type ASPSPListResponse struct {
@@ -85,17 +87,26 @@ type AuthResponse struct {
 	AuthorizationID string `json:"authorization_id,omitempty"`
 }
 
+type GenericAccountID struct {
+	Identification string `json:"identification,omitempty"`
+	SchemeName     string `json:"scheme_name,omitempty"`
+	Issuer         string `json:"issuer,omitempty"`
+}
+
 type AccountIDRef struct {
-	IBAN string `json:"iban,omitempty"`
+	IBAN  string            `json:"iban,omitempty"`
+	Other *GenericAccountID `json:"other,omitempty"`
 }
 
 type SessionAccount struct {
-	UID             string       `json:"uid"`
-	AccountID       AccountIDRef `json:"account_id"`
-	Name            string       `json:"name,omitempty"`
-	Product         string       `json:"product,omitempty"`
-	Currency        string       `json:"currency,omitempty"`
-	CashAccountType string       `json:"cash_account_type,omitempty"`
+	UID                  string       `json:"uid"`
+	AccountID            AccountIDRef `json:"account_id"`
+	IdentificationHash   string       `json:"identification_hash,omitempty"`
+	IdentificationHashes []string     `json:"identification_hashes,omitempty"`
+	Name                 string       `json:"name,omitempty"`
+	Product              string       `json:"product,omitempty"`
+	Currency             string       `json:"currency,omitempty"`
+	CashAccountType      string       `json:"cash_account_type,omitempty"`
 }
 
 type SessionAccess struct {
@@ -108,6 +119,7 @@ type SessionResponse struct {
 	Accounts     []SessionAccount `json:"accounts"`
 	AccountsData []SessionAccount `json:"accounts_data,omitempty"`
 	Access       SessionAccess    `json:"access"`
+	ASPSP        ASPSPRef         `json:"aspsp"`
 }
 
 // UnmarshalJSON handles both Enable Banking session response formats:
@@ -121,6 +133,7 @@ func (r *SessionResponse) UnmarshalJSON(data []byte) error {
 		Accounts     []json.RawMessage `json:"accounts"`
 		AccountsData []SessionAccount  `json:"accounts_data"`
 		Access       SessionAccess     `json:"access"`
+		ASPSP        ASPSPRef          `json:"aspsp"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -130,6 +143,7 @@ func (r *SessionResponse) UnmarshalJSON(data []byte) error {
 	r.Status = raw.Status
 	r.AccountsData = raw.AccountsData
 	r.Access = raw.Access
+	r.ASPSP = raw.ASPSP
 
 	byUID := make(map[string]SessionAccount, len(raw.AccountsData))
 	for _, ad := range raw.AccountsData {
@@ -210,18 +224,18 @@ type Party struct {
 }
 
 type RawTransaction struct {
-	EntryReference        string       `json:"entry_reference,omitempty"`
-	TransactionID         string       `json:"transaction_id,omitempty"`
-	BookingDate           string       `json:"booking_date,omitempty"`
-	ValueDate             string       `json:"value_date,omitempty"`
-	TransactionAmount     Amount       `json:"transaction_amount"`
-	CreditDebitIndicator  string       `json:"credit_debit_indicator,omitempty"` // "DBIT" or "CRDT"
-	Creditor              *Party       `json:"creditor,omitempty"`
+	EntryReference        string        `json:"entry_reference,omitempty"`
+	TransactionID         string        `json:"transaction_id,omitempty"`
+	BookingDate           string        `json:"booking_date,omitempty"`
+	ValueDate             string        `json:"value_date,omitempty"`
+	TransactionAmount     Amount        `json:"transaction_amount"`
+	CreditDebitIndicator  string        `json:"credit_debit_indicator,omitempty"` // "DBIT" or "CRDT"
+	Creditor              *Party        `json:"creditor,omitempty"`
 	CreditorAccount       *AccountIDRef `json:"creditor_account,omitempty"`
-	Debtor                *Party       `json:"debtor,omitempty"`
+	Debtor                *Party        `json:"debtor,omitempty"`
 	DebtorAccount         *AccountIDRef `json:"debtor_account,omitempty"`
-	RemittanceInformation []string     `json:"remittance_information,omitempty"`
-	Status                string       `json:"status,omitempty"` // "BOOK" or "PDNG"
+	RemittanceInformation []string      `json:"remittance_information,omitempty"`
+	Status                string        `json:"status,omitempty"` // "BOOK" or "PDNG"
 }
 
 type TransactionsResponse struct {
@@ -373,6 +387,9 @@ func (c *Client) doJSON(ctx context.Context, method, path string, body any, out 
 		msg := strings.TrimSpace(string(respBytes))
 		if len(msg) > 256 {
 			msg = msg[:256]
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return fmt.Errorf("%w: enable banking %s %s returned status %d: %s", connector.ErrRateLimited, method, path, resp.StatusCode, msg)
 		}
 		return fmt.Errorf("enable banking %s %s returned status %d: %s", method, path, resp.StatusCode, msg)
 	}

@@ -9,7 +9,7 @@ import { DE_TRANSLATIONS } from "./i18n/de";
  */
 const DEFAULT_REPO_URL = "https://github.com/zLdR89/omerta";
 const DEFAULT_GHCR_IMAGE = "ghcr.io/zldr89/omerta";
-const DEFAULT_DEMO_URL = "#quickstart";
+const DEFAULT_DEMO_URL = "#live-demo";
 
 type IconNode = [string, Record<string, string | number>][];
 
@@ -133,7 +133,7 @@ function flexiblePattern(text: string): RegExp {
 /** Rewrites page-relative URLs of the root page so the copy works one directory deeper (`de/`). */
 function rebaseOneLevelDeeper(html: string): string {
   return html
-    .replace(/\b(src|href|content)="\.\/(?!\.)/g, '$1="../')
+    .replace(/\b(src|href|content|data-demo-src)="\.\/(?!\.)/g, '$1="../')
     .replace(/\b(src|content)="(media|icons|assets)\//g, '$1="../$2/')
     .replace(
       /\bsrcset="([^"]*)"/g,

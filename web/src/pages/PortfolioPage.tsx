@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
   Landmark,
+  Pencil,
   Plus,
   Trash2,
   TrendingUp,
@@ -13,7 +14,9 @@ import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { formatBpsPercent, formatMinor, parseMajorToMinor } from '../lib/money';
 import { formatMicroShares, parseSharesToMicros } from '../lib/formatters';
+import { ActivePersonChip } from '../components/Layout';
 import {
+  ActionMenu,
   Button,
   EmptyState,
   GlassPanel,
@@ -27,11 +30,10 @@ import {
 } from '../components/ui';
 
 export function PortfolioPage() {
-  const { activeWorkspace, persons } = useAuth();
+  const { activeWorkspace, persons, personFilter } = useAuth();
   const { locale, t } = useI18n();
 
   const [loading, setLoading] = useState(true);
-  const [personFilter, setPersonFilter] = useState('');
   const [holdings, setHoldings] = useState<HoldingDetail[]>([]);
   const [netWorth, setNetWorth] = useState<CurrencyNetWorth[]>([]);
   const [banner, setBanner] = useState('');
@@ -48,6 +50,8 @@ export function PortfolioPage() {
   const [lastPriceStr, setLastPriceStr] = useState('');
   const [currency, setCurrency] = useState('EUR');
   const [personId, setPersonId] = useState('');
+  const [editing, setEditing] = useState<HoldingDetail | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<HoldingDetail | null>(null);
 
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -71,6 +75,31 @@ export function PortfolioPage() {
     void loadData();
   }, [loadData]);
 
+  function resetForm() {
+    setEditing(null);
+    setIsin('');
+    setTicker('');
+    setSecName('');
+    setSharesStr('');
+    setAvgCostStr('');
+    setLastPriceStr('');
+    setPersonId('');
+  }
+
+  function openEditHolding(h: HoldingDetail) {
+    setEditing(h);
+    setIsin(h.isin);
+    setTicker(h.ticker || '');
+    setSecName(h.security_name);
+    setAssetClass(h.asset_class);
+    setSharesStr(String(h.quantity_micros / 1_000_000).replace('.', ','));
+    setAvgCostStr((h.avg_cost_minor / 100).toFixed(2).replace('.', ','));
+    setLastPriceStr((h.last_price_minor / 100).toFixed(2).replace('.', ','));
+    setCurrency(h.currency);
+    setPersonId(h.person_id || '');
+    setModalOpen(true);
+  }
+
   async function handleAddHolding(e: React.FormEvent) {
     e.preventDefault();
     if (!activeWorkspace) return;
@@ -80,6 +109,25 @@ export function PortfolioPage() {
     const price = parseMajorToMinor(lastPriceStr) ?? avg;
     if (!qty || qty <= 0) {
       setError('Please enter a valid positive share quantity.');
+      return;
+    }
+    if (editing) {
+      try {
+        await api.updateHolding(activeWorkspace.id, editing.id, {
+          security_id: editing.security_id,
+          person_id: personId || null,
+          account_id: editing.account_id ?? null,
+          quantity_micros: qty,
+          avg_cost_minor: avg,
+          market_value_minor: Math.round((qty * price) / 1_000_000),
+          currency: editing.currency,
+        });
+        setModalOpen(false);
+        resetForm();
+        await loadData();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to save position');
+      }
       return;
     }
     try {
@@ -120,9 +168,10 @@ export function PortfolioPage() {
     }
   }
 
-  async function handleDelete(id: string) {
+  async function handleDelete(h: HoldingDetail) {
     if (!activeWorkspace) return;
-    await api.deleteHolding(activeWorkspace.id, id);
+    setConfirmDelete(null);
+    await api.deleteHolding(activeWorkspace.id, h.id);
     await loadData();
   }
 
@@ -130,29 +179,20 @@ export function PortfolioPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-80">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{t.phase25.portfolioTitle}</h1>
             <InfoTip title={t.phase25.tips.netWorthTitle} text={t.phase25.tips.netWorth} />
+            <ActivePersonChip />
           </div>
           <p className="text-sm text-muted-foreground">{t.phase25.portfolioSubtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {persons.length > 0 && (
-            <Select value={personFilter} onChange={(e) => setPersonFilter(e.target.value)} aria-label={t.transactions.allPersons}>
-              <option value="">{t.transactions.allPersons}</option>
-              {persons.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </Select>
-          )}
+        <div className="flex shrink-0 flex-nowrap items-center gap-2">
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload className="h-4 w-4" />
-            <span>{t.phase25.importPortfolioCsv}</span>
+            <span className="hidden sm:inline">{t.phase25.importPortfolioCsv}</span>
           </Button>
           <input
             ref={fileRef}
@@ -164,7 +204,12 @@ export function PortfolioPage() {
               e.target.value = '';
             }}
           />
-          <Button onClick={() => setModalOpen(true)}>
+          <Button
+            onClick={() => {
+              resetForm();
+              setModalOpen(true);
+            }}
+          >
             <Plus className="h-4 w-4" />
             <span>{t.phase25.addPosition}</span>
           </Button>
@@ -228,12 +273,12 @@ export function PortfolioPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <th className="py-3 px-4">Security</th>
-                <th className="py-3 px-3 text-right">{t.phase25.shares}</th>
-                <th className="py-3 px-3 text-right">{t.phase25.avgCost}</th>
+                <th className="py-3 px-3 sm:px-4">{t.phase25.security}</th>
+                <th className="py-3 px-3 text-right hidden md:table-cell">{t.phase25.shares}</th>
+                <th className="py-3 px-3 text-right hidden md:table-cell">{t.phase25.avgCost}</th>
                 <th className="py-3 px-3 text-right">{t.phase25.marketValue}</th>
-                <th className="py-3 px-3 text-right">{t.phase25.gainLoss}</th>
-                <th className="py-3 px-4 text-right" />
+                <th className="py-3 px-3 text-right hidden sm:table-cell">{t.phase25.gainLoss}</th>
+                <th className="py-3 px-1 sm:px-4 text-right" />
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -247,28 +292,47 @@ export function PortfolioPage() {
                     <div className="font-data text-xs text-muted-foreground">
                       {h.isin} {h.ticker ? `· ${h.ticker}` : ''}
                     </div>
+                    <div className="font-data text-xs text-muted-foreground md:hidden">
+                      {formatMicroShares(h.quantity_micros, locale)} × {formatMinor(h.avg_cost_minor, h.currency, locale)}
+                    </div>
                   </td>
-                  <td className="py-3 px-3 text-right font-data">
+                  <td className="py-3 px-3 text-right font-data hidden md:table-cell">
                     {formatMicroShares(h.quantity_micros, locale)}
                   </td>
-                  <td className="py-3 px-3 text-right font-data text-muted-foreground">
+                  <td className="py-3 px-3 text-right font-data text-muted-foreground hidden md:table-cell">
                     {formatMinor(h.avg_cost_minor, h.currency, locale)}
                   </td>
-                  <td className="py-3 px-3 text-right font-data font-semibold">
+                  <td className="py-3 px-3 text-right font-data font-semibold whitespace-nowrap">
                     {formatMinor(h.market_value_minor, h.currency, locale)}
+                    <div
+                      className={`sm:hidden text-[11px] ${
+                        h.unrealized_gain_minor >= 0 ? 'status-positive' : 'status-critical'
+                      }`}
+                    >
+                      {formatBpsPercent(h.unrealized_gain_bps, locale)}
+                    </div>
                   </td>
                   <td
-                    className={`py-3 px-3 text-right font-data font-semibold whitespace-nowrap ${
+                    className={`hidden sm:table-cell py-3 px-3 text-right font-data font-semibold whitespace-nowrap ${
                       h.unrealized_gain_minor >= 0 ? 'status-positive' : 'status-critical'
                     }`}
                   >
                     <div>{formatMinor(h.unrealized_gain_minor, h.currency, locale, { showSign: true })}</div>
                     <div className="text-[11px]">{formatBpsPercent(h.unrealized_gain_bps, locale)}</div>
                   </td>
-                  <td className="py-3 px-4 text-right">
-                    <Button variant="ghost" size="sm" onClick={() => void handleDelete(h.id)} aria-label={t.app.delete}>
-                      <Trash2 className="h-3.5 w-3.5 status-critical" />
-                    </Button>
+                  <td className="py-3 px-1 sm:px-4 text-right">
+                    <ActionMenu
+                      label={t.phase25.positionActions}
+                      items={[
+                        { label: t.phase25.editPosition, icon: <Pencil className="h-3.5 w-3.5" />, onClick: () => openEditHolding(h) },
+                        {
+                          label: `${t.phase25.deletePosition} …`,
+                          icon: <Trash2 className="h-3.5 w-3.5" />,
+                          destructive: true,
+                          onClick: () => setConfirmDelete(h),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
@@ -278,27 +342,61 @@ export function PortfolioPage() {
       )}
 
       {/* Add Position Modal */}
-      <Modal open={modalOpen} title={t.phase25.addPosition} onClose={() => setModalOpen(false)}>
+      <Modal
+        open={confirmDelete !== null}
+        title={
+          confirmDelete ? t.phase25.deleteConfirmTitle.replace('{name}', confirmDelete.security_name) : t.phase25.deletePosition
+        }
+        onClose={() => setConfirmDelete(null)}
+        maxWidth="max-w-md"
+      >
+        {confirmDelete && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {(confirmDelete.source === 'manual' ? t.phase25.deleteConfirmManual : t.phase25.deleteConfirmImport)
+                .replace('{shares}', formatMicroShares(confirmDelete.quantity_micros, locale))
+                .replace('{value}', formatMinor(confirmDelete.market_value_minor, confirmDelete.currency, locale))}
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setConfirmDelete(null)}>
+                {t.app.cancel}
+              </Button>
+              <Button variant="destructive" onClick={() => void handleDelete(confirmDelete)}>
+                {t.app.delete}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={modalOpen}
+        title={editing ? t.phase25.editPosition : t.phase25.addPosition}
+        onClose={() => {
+          setModalOpen(false);
+          resetForm();
+        }}
+      >
         <form onSubmit={handleAddHolding} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">ISIN</label>
-              <Input value={isin} onChange={(e) => setIsin(e.target.value)} placeholder="IE00B4L5Y983" className="font-data" required />
+              <Input disabled={editing !== null} value={isin} onChange={(e) => setIsin(e.target.value)} placeholder="IE00B4L5Y983" className="font-data" required />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Ticker</label>
-              <Input value={ticker} onChange={(e) => setTicker(e.target.value)} placeholder="EUNL" className="font-data" />
+              <Input disabled={editing !== null} value={ticker} onChange={(e) => setTicker(e.target.value)} placeholder="EUNL" className="font-data" />
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="sm:col-span-2 space-y-1">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Name</label>
-              <Input value={secName} onChange={(e) => setSecName(e.target.value)} placeholder="MSCI World ETF" required />
+              <Input disabled={editing !== null} value={secName} onChange={(e) => setSecName(e.target.value)} placeholder="MSCI World ETF" required />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Type</label>
-              <Select value={assetClass} onChange={(e) => setAssetClass(e.target.value)} className="w-full">
+              <Select disabled={editing !== null} value={assetClass} onChange={(e) => setAssetClass(e.target.value)} className="w-full">
                 <option value="etf">ETF</option>
                 <option value="stock">Stock</option>
                 <option value="bond">Bond</option>
@@ -327,7 +425,7 @@ export function PortfolioPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.auth.currency}</label>
-              <Input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} className="font-data" />
+              <Input disabled={editing !== null} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} className="font-data" />
             </div>
             {persons.length > 0 && (
               <div className="space-y-1">

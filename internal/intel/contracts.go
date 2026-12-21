@@ -1,6 +1,7 @@
 package intel
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -28,18 +29,19 @@ func DetectRecurringContracts(workspaceID string, txs []domain.Transaction) ([]d
 	type clusterKey struct {
 		provider string
 		currency string
+		income   bool
 	}
 	groups := make(map[clusterKey][]domain.Transaction)
 
 	for _, tx := range txs {
-		if tx.AmountMinor >= 0 || tx.IsInternalTransfer || tx.Status == "pending" {
+		if tx.AmountMinor == 0 || tx.IsInternalTransfer || tx.Status == "pending" {
 			continue
 		}
 		cp := normalizeProviderKey(tx.CounterpartyName)
 		if cp == "" {
 			continue
 		}
-		key := clusterKey{provider: cp, currency: strings.ToUpper(tx.Currency)}
+		key := clusterKey{provider: cp, currency: strings.ToUpper(tx.Currency), income: tx.AmountMinor > 0}
 		groups[key] = append(groups[key], tx)
 	}
 
@@ -69,8 +71,9 @@ func DetectRecurringContracts(workspaceID string, txs []domain.Transaction) ([]d
 		medianGap := medianInt(gaps)
 		intervalName, canonicalDays, tolerance := classifyInterval(medianGap)
 
-		// Require >= 3 occurrences unless yearly (~365d).
-		if intervalName != "yearly" && len(list) < 3 {
+		// Require >= 3 occurrences unless yearly (~365d). Income needs 3 in any case:
+		// one-off refunds or gifts a year apart are no salary.
+		if (intervalName != "yearly" || key.income) && len(list) < 3 {
 			continue
 		}
 		if intervalName == "" {
@@ -95,9 +98,9 @@ func DetectRecurringContracts(workspaceID string, txs []domain.Transaction) ([]d
 
 		// Analyze amounts (absolute minor units).
 		latest := list[len(list)-1]
-		latestAbs := -latest.AmountMinor
+		latestAbs := abs64(latest.AmountMinor)
 		prev := list[len(list)-2]
-		prevAbs := -prev.AmountMinor
+		prevAbs := abs64(prev.AmountMinor)
 
 		// Check amount stability (allow up to 50% drift for genuine price hikes, reject wild noise).
 		maxAllowedDiff := prevAbs / 2
@@ -149,10 +152,14 @@ func DetectRecurringContracts(workspaceID string, txs []domain.Transaction) ([]d
 			ConfidenceScore:     confidence,
 			DetectionSource:     "heuristic",
 			Status:              "active",
+			Kind:                domain.ContractKindExpense,
+		}
+		if key.income {
+			c.Kind = domain.ContractKindIncome
 		}
 		contracts = append(contracts, c)
 
-		if latestAbs > prevAbs && prevAbs > 0 {
+		if !key.income && latestAbs > prevAbs && prevAbs > 0 {
 			delta := latestAbs - prevAbs
 			bps := (delta * 10000) / prevAbs
 			alerts = append(alerts, PriceIncreaseAlert{
@@ -240,15 +247,16 @@ func normalizeProviderKey(name string) string {
 
 // MatchContractID returns the matching contract ID for a transaction based on normalized provider key & currency.
 func MatchContractID(tx domain.Transaction, contracts []domain.Contract) string {
-	if tx.AmountMinor >= 0 || tx.IsInternalTransfer {
+	if tx.AmountMinor == 0 || tx.IsInternalTransfer {
 		return ""
 	}
+	income := tx.AmountMinor > 0
 	txKey := normalizeProviderKey(tx.CounterpartyName)
 	if txKey == "" {
 		return ""
 	}
 	for _, c := range contracts {
-		if !strings.EqualFold(c.Currency, tx.Currency) {
+		if c.Status == "dismissed" || !strings.EqualFold(c.Currency, tx.Currency) || (c.Kind == domain.ContractKindIncome) != income {
 			continue
 		}
 		cKey := normalizeProviderKey(c.ProviderName)
@@ -289,4 +297,102 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+// ContractLapsed reports an active contract whose expected payment is long overdue:
+// more than half an interval plus two weeks past its next due date. Such contracts
+// have most likely ended (the bookings stopped) and are left out of totals.
+func ContractLapsed(c domain.Contract, now time.Time) bool {
+	if c.Status != "active" || c.NextDueDate == nil {
+		return false
+	}
+	step := c.IntervalDays
+	if step <= 0 {
+		step = 30
+	}
+	grace := time.Duration(step/2+14) * 24 * time.Hour
+	return now.Sub(*c.NextDueDate) > grace
+}
+
+// InferContract builds a contract from bookings the user picked: provider and amount
+// from the latest booking, the interval from the gaps between them (monthly when
+// only one booking is given) and the next due date one interval after the latest.
+func InferContract(workspaceID string, txs []domain.Transaction) (domain.Contract, error) {
+	if len(txs) == 0 {
+		return domain.Contract{}, errors.New("no transactions given")
+	}
+	list := append([]domain.Transaction(nil), txs...)
+	sort.Slice(list, func(i, j int) bool { return list[i].BookingDate.Before(list[j].BookingDate) })
+	income := list[0].AmountMinor > 0
+	cur := strings.ToUpper(list[0].Currency)
+	for _, t := range list {
+		if (t.AmountMinor > 0) != income || t.AmountMinor == 0 {
+			return domain.Contract{}, errors.New("transactions must all be costs or all be income")
+		}
+		if strings.ToUpper(t.Currency) != cur {
+			return domain.Contract{}, errors.New("transactions must share one currency")
+		}
+	}
+	interval, days := "monthly", 30
+	if len(list) > 1 {
+		var gaps []int
+		for i := 1; i < len(list); i++ {
+			if d := int(list[i].BookingDate.Sub(list[i-1].BookingDate).Hours() / 24); d > 0 {
+				gaps = append(gaps, d)
+			}
+		}
+		if len(gaps) > 0 {
+			med := medianInt(gaps)
+			if name, canonical, _ := classifyInterval(med); name != "" {
+				interval, days = name, canonical
+			} else if med > 0 {
+				interval, days = "custom", med
+			}
+		}
+	}
+	latest := list[len(list)-1]
+	name := strings.TrimSpace(latest.CounterpartyName)
+	if name == "" {
+		name = strings.TrimSpace(latest.RemittanceInfo)
+	}
+	if name == "" {
+		return domain.Contract{}, errors.New("the latest transaction has no counterparty")
+	}
+	if len([]rune(name)) > 80 {
+		name = string([]rune(name)[:80])
+	}
+	next := latest.BookingDate.UTC().AddDate(0, 0, days)
+	if interval == "monthly" {
+		next = latest.BookingDate.UTC().AddDate(0, 1, 0)
+	} else if interval == "quarterly" {
+		next = latest.BookingDate.UTC().AddDate(0, 3, 0)
+	} else if interval == "yearly" {
+		next = latest.BookingDate.UTC().AddDate(1, 0, 0)
+	}
+	c := domain.Contract{
+		WorkspaceID:     workspaceID,
+		Name:            name,
+		ProviderName:    name,
+		CategoryID:      latest.CategoryID,
+		AmountMinor:     abs64(latest.AmountMinor),
+		Currency:        cur,
+		Interval:        interval,
+		IntervalDays:    days,
+		NextDueDate:     &next,
+		ConfidenceScore: 100,
+		DetectionSource: "manual",
+		Status:          "active",
+		Kind:            domain.ContractKindExpense,
+	}
+	if income {
+		c.Kind = domain.ContractKindIncome
+	}
+	return c, nil
 }

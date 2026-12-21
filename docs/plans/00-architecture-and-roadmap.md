@@ -171,8 +171,19 @@ All tables are workspace-scoped (`workspace_id`) and support both SQLite and Pos
 - [ ] Public GitHub repository (clean history), first public release, landing page live, sandboxed public demo.
 - [ ] Submission to Proxmox VE Helper-Scripts & `awesome-selfhosted`; community feedback triage.
 
-### Phase 4 — Native Mobile App (Flutter)
-- [ ] Native **Flutter** app (iOS/Android) on the stabilized REST API v1 / OpenAPI contract with biometric unlock & push notifications (plan to be written after Phase 3.4 exit gate).
+### Phase 4 — Native Mobile App (Flutter) 🔄 — [Plan 11](11-phase4-flutter-mobile-app.md)
+- [ ] Native **Flutter** app (iOS/Android) on the stabilized REST API v1 / OpenAPI contract with biometric unlock & push notifications — developed in parallel to Phase 3.4, store release gated on the Plan 10 exit gate.
+
+### Phase 4.1 — Web/App Parity & Account UX 🔄 — [Plan 12](12-account-ux-round-2.md), [Plan 13](13-ui-round-3.md), [ADR-0010](../adr/0010-linked-accounts-and-duplicate-bookings.md)
+- [x] Account grouping, dormant accounts, linked accounts and duplicate bookings, merchant logos, quick filters (PR #3).
+
+### Next — More Sources & Pre-v0.4.0 Polish 🔄 — [Plan 14](14-more-sources-paypal-amazon-crypto.md), [Plan 15](15-mobile-polish-and-interactive-demo.md)
+- [x] PayPal via Enable Banking (`LU`) with non-IBAN `identity_hash` & ADR-0010 linking + Desktop/Mobile account & connect parity.
+- [x] Cross-workspace Enable Banking app reuse (Web & Mobile onboarding).
+- [x] Amazon Visa (Openbank Pay / ex-Zinia) via Flutter In-App WebView sync + slim server JSON ingest + optional Playwright sidecar ([ADR-0011](../adr/0011-optional-portal-sync-sidecar.md)).
+- [x] Mobile/Web polish: iOS PWA `mobile/web/`, `JetBrainsMono-Bold` numeric hierarchy, Option B amount colors, pending/forecast damping, global mobile top bar, unread transaction dots, and self-hosted interactive Flutter demo on the landing page ([Plan 15](15-mobile-polish-and-interactive-demo.md)).
+- [ ] Amazon order matching (GDPR `Retail.OrderHistory` + browser-extension CSV; item display first, booking splits second).
+- [ ] Read-only crypto exchanges (Kraken, Coinbase, Bitpanda).
 
 ### Backlog (unscheduled)
 - [ ] Optional OIDC / reverse-proxy forward-auth SSO.

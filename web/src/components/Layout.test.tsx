@@ -23,6 +23,9 @@ let mockAuthState = {
   activeWorkspace: { id: 'w1', name: 'Personal', kind: 'personal', default_currency: 'EUR', created_at: '2026-01-01' },
   setActiveWorkspaceId: vi.fn(),
   logout: vi.fn(),
+  persons: [{ id: 'p1', name: 'Alex', is_shared: false }],
+  personFilter: '',
+  setPersonFilter: vi.fn(),
 };
 
 vi.mock('../lib/auth', () => ({
@@ -68,5 +71,23 @@ describe('Layout demo badge visibility', () => {
       </MemoryRouter>
     );
     expect(screen.queryByText('DEMO')).not.toBeInTheDocument();
+  });
+});
+
+describe('Layout sidebar and person filter', () => {
+  it('collapses the sidebar to an icon rail and offers the global person filter', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    render(
+      <ThemeProvider>
+        <I18nProvider>
+          <MemoryRouter>
+            <Layout />
+          </MemoryRouter>
+        </I18nProvider>
+      </ThemeProvider>
+    );
+    expect(screen.getByLabelText('Person')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ActionMenu, InfoTip, Select } from './ui';
+import { ActionMenu, InfoTip, PersonBadge, personShortLabel, Select } from './ui';
 
 describe('InfoTip', () => {
   it('opens and closes accessible popover on click and Escape', () => {
@@ -49,5 +49,20 @@ describe('Select', () => {
     const select = screen.getByLabelText('Workspace') as HTMLSelectElement;
     expect(select.className).toContain('appearance-none');
     expect(select.options).toHaveLength(2);
+  });
+});
+
+describe('personShortLabel & PersonBadge', () => {
+  it('derives initials when shortName is empty and respects custom shortName', () => {
+    expect(personShortLabel('Alex')).toBe('A');
+    expect(personShortLabel('Hans Otto')).toBe('HO');
+    expect(personShortLabel('Sam-Lee')).toBe('SL');
+    expect(personShortLabel('Sam-Lee', 'Sam')).toBe('Sam');
+  });
+
+  it('renders compact badge with full name tooltip', () => {
+    render(<PersonBadge name="Sam-Lee" shortName="Sam" compact />);
+    const badge = screen.getByText('Sam');
+    expect(badge.closest('span')?.getAttribute('title')).toBe('Sam-Lee');
   });
 });

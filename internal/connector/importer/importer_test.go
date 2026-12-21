@@ -102,3 +102,54 @@ func TestParseFinanzguruXLSXSynthetic(t *testing.T) {
 		t.Fatalf("expected contract hint Stream Plus, got %+v", parsed.ContractHints)
 	}
 }
+
+func TestPayPalEmailIdentityInImporters(t *testing.T) {
+	csvData := "Date,Counterparty,Amount,Currency\n2026-02-01,Online Shop,-24.90,EUR\n"
+	csvRes, err := ParseCSV(strings.NewReader(csvData), CSVOptions{
+		AccountExternalID: "pp-csv",
+		AccountName:       "PayPal (Demo@Omerta.Local)",
+		DefaultCurrency:   "EUR",
+	})
+	if err != nil {
+		t.Fatalf("ParseCSV PayPal: %v", err)
+	}
+	if csvRes.Accounts[0].IBAN != "" || csvRes.Accounts[0].Identity != "email:demo@omerta.local" {
+		t.Fatalf("unexpected CSV PayPal account identity: %+v", csvRes.Accounts[0])
+	}
+
+	f := excelize.NewFile()
+	defer f.Close()
+	sheet := f.GetSheetName(0)
+	headers := []string{"Buchungstag", "Referenzkonto", "IBAN Referenzkonto", "Betrag", "Währung", "Begünstigter/Auftraggeber"}
+	for col, h := range headers {
+		ref, _ := excelize.CoordinatesToCellName(col+1, 1)
+		_ = f.SetCellValue(sheet, ref, h)
+	}
+	rows := [][]string{
+		{"05.02.2026", "PayPal", "demo@omerta.local", "-12,50", "EUR", "Synthetic Merchant"},
+		{"06.02.2026", "PayPal (second@omerta.local)", "", "-5,00", "EUR", "Synthetic Cafe"},
+	}
+	for rIdx, row := range rows {
+		for cIdx, val := range row {
+			ref, _ := excelize.CoordinatesToCellName(cIdx+1, rIdx+2)
+			_ = f.SetCellValue(sheet, ref, val)
+		}
+	}
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("excelize write: %v", err)
+	}
+	parsed, err := ParseFinanzguruXLSX(&buf, "EUR")
+	if err != nil {
+		t.Fatalf("ParseFinanzguruXLSX PayPal: %v", err)
+	}
+	if len(parsed.SyncResult.Accounts) != 2 {
+		t.Fatalf("expected 2 PayPal accounts, got %d", len(parsed.SyncResult.Accounts))
+	}
+	if parsed.SyncResult.Accounts[0].IBAN != "" || parsed.SyncResult.Accounts[0].Identity != "email:demo@omerta.local" {
+		t.Fatalf("expected email identity from IBAN column, got %+v", parsed.SyncResult.Accounts[0])
+	}
+	if parsed.SyncResult.Accounts[1].IBAN != "" || parsed.SyncResult.Accounts[1].Identity != "email:second@omerta.local" {
+		t.Fatalf("expected email identity from account label, got %+v", parsed.SyncResult.Accounts[1])
+	}
+}

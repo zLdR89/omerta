@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom';
 import React, { useEffect, useRef, useState } from 'react';
-import { Briefcase, ChevronDown, Home, Info, MoreHorizontal, User, Users, X } from 'lucide-react';
+import { Briefcase, ChevronDown, Home, Info, User, Users, X } from 'lucide-react';
 import type { WorkspaceKind } from '../lib/api';
 
 export function cn(...parts: Array<string | false | null | undefined>): string {
@@ -14,7 +15,7 @@ export function GlassPanel({ variant = 'default', className, children, ...rest }
   return (
     <div
       className={cn(
-        'rounded-lg border border-border bg-card text-card-foreground elevation-1 dark:glass-surface',
+        'min-w-0 rounded-lg border border-border bg-card text-card-foreground elevation-1 dark:glass-surface',
         variant === 'default' && 'p-5',
         variant === 'compact' && 'p-3.5',
         variant === 'highlight' && 'p-5 border-l-[3px] border-l-primary',
@@ -106,6 +107,7 @@ export function StatCard({
   infoTip,
   tone = 'default',
   featured = false,
+  to,
 }: {
   label: string;
   value: React.ReactNode;
@@ -114,9 +116,14 @@ export function StatCard({
   infoTip?: string;
   tone?: 'default' | 'positive' | 'warning' | 'critical';
   featured?: boolean;
+  /** Where the number comes from; the whole card links there. */
+  to?: string;
 }) {
-  return (
-    <GlassPanel variant={featured ? 'featured' : 'default'} className="flex flex-col gap-2">
+  const card = (
+    <GlassPanel
+      variant={featured ? 'featured' : 'default'}
+      className={cn('flex h-full flex-col gap-2', to && 'transition-colors group-hover:border-primary/50')}
+    >
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <span>{label}</span>
@@ -136,6 +143,15 @@ export function StatCard({
       </div>
       {subtext && <div className="text-xs text-muted-foreground">{subtext}</div>}
     </GlassPanel>
+  );
+  if (!to) return card;
+  return (
+    <Link
+      to={to}
+      className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {card}
+    </Link>
   );
 }
 
@@ -328,9 +344,13 @@ export function ActionMenu({ items, label = 'Actions' }: { items: ActionMenuItem
         aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="h-8 w-8 px-0"
+        className="h-9 w-9 min-w-[36px] px-0 text-foreground"
       >
-        <MoreHorizontal className="h-4 w-4" />
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="12" r="2.5" />
+          <circle cx="12" cy="12" r="2.5" />
+          <circle cx="19" cy="12" r="2.5" />
+        </svg>
       </Button>
       {open && (
         <div
@@ -412,11 +432,39 @@ export function WorkspaceKindBadge({ kind, label }: { kind: WorkspaceKind; label
   );
 }
 
-export function PersonBadge({ name, isShared }: { name: string; isShared?: boolean }) {
+/** Compact label for a person badge: explicit shortName if set, otherwise initials (e.g. "Alex" -> "A", "Hans Otto" -> "HO", "Sam-Lee" -> "SL"). */
+export function personShortLabel(name: string, shortName?: string): string {
+  const custom = (shortName || '').trim();
+  if (custom) return custom;
+  const parts = name
+    .trim()
+    .split(/[\s-]+/)
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  if (parts.length === 1) {
+    return parts[0][0].toUpperCase();
+  }
+  return '?';
+}
+
+export function PersonBadge({
+  name,
+  shortName,
+  isShared,
+  compact = false,
+}: {
+  name: string;
+  shortName?: string;
+  isShared?: boolean;
+  compact?: boolean;
+}) {
+  const label = compact ? personShortLabel(name, shortName) : name;
   return (
     <StatusPill tone={isShared ? 'info' : 'neutral'}>
       {isShared ? <Users className="h-3 w-3" /> : <User className="h-3 w-3" />}
-      <span>{name}</span>
+      <span title={compact ? name : undefined}>{label}</span>
     </StatusPill>
   );
 }

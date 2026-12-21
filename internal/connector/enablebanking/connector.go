@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zLdR89/omerta/internal/connector"
+	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
 )
 
@@ -27,6 +29,45 @@ type Config struct {
 // Connector implements connector.Connector for Enable Banking read-only AIS.
 type Connector struct {
 	httpClient *http.Client
+
+	logoMu    sync.Mutex
+	logoCache map[string]logoCacheEntry // country -> bank name -> logo URL
+}
+
+type logoCacheEntry struct {
+	logos   map[string]string
+	fetched time.Time
+}
+
+// logoURL returns the provider's logo URL for the session's bank and the logos of all
+// banks of its country. The bank list is fetched at most once a day per country; errors
+// only mean "no logo".
+func (c *Connector) logoURL(ctx context.Context, client *Client, ref ASPSPRef) (string, map[string]string) {
+	name := strings.TrimSpace(ref.Name)
+	country := strings.ToUpper(strings.TrimSpace(ref.Country))
+	if name == "" || country == "" {
+		return "", nil
+	}
+	c.logoMu.Lock()
+	defer c.logoMu.Unlock()
+	entry, ok := c.logoCache[country]
+	if !ok || time.Since(entry.fetched) > 24*time.Hour {
+		list, err := client.ListASPSPs(ctx, country)
+		if err != nil {
+			return "", nil
+		}
+		entry = logoCacheEntry{logos: map[string]string{}, fetched: time.Now()}
+		for _, a := range list {
+			if a.Logo != "" {
+				entry.logos[strings.ToLower(strings.TrimSpace(a.Name))] = a.Logo
+			}
+		}
+		if c.logoCache == nil {
+			c.logoCache = map[string]logoCacheEntry{}
+		}
+		c.logoCache[country] = entry
+	}
+	return entry.logos[strings.ToLower(name)], entry.logos
 }
 
 // NewConnector constructs an Enable Banking connector adapter.
@@ -78,8 +119,11 @@ func (c *Connector) Sync(ctx context.Context, cfgJSON []byte, since *time.Time) 
 		dateFrom = &t
 	}
 
+	logo, known := c.logoURL(ctx, client, sess.ASPSP)
 	res := &connector.SyncResult{
 		ConsentExpiresAt: consentExpires,
+		BankLogoURL:      logo,
+		KnownBankLogos:   known,
 	}
 
 	now := time.Now().UTC()
@@ -94,6 +138,9 @@ func (c *Connector) Sync(ctx context.Context, cfgJSON []byte, since *time.Time) 
 		if name == "" {
 			name = strings.TrimSpace(acc.Product)
 		}
+		if name == "" && acc.AccountID.Other != nil && strings.TrimSpace(acc.AccountID.Other.Identification) != "" {
+			name = strings.TrimSpace(acc.AccountID.Other.Identification)
+		}
 		if name == "" {
 			name = "Bank Account " + acc.UID
 		}
@@ -102,10 +149,12 @@ func (c *Connector) Sync(ctx context.Context, cfgJSON []byte, since *time.Time) 
 			ExternalID:       acc.UID,
 			Name:             name,
 			IBAN:             acc.AccountID.IBAN,
+			Identity:         extractAccountIdentity(acc),
 			AccountType:      mapCashAccountType(acc.CashAccountType),
 			Currency:         balCur,
 			BalanceMinor:     balMinor,
 			BalanceUpdatedAt: &balUpdated,
+			Product:          strings.TrimSpace(acc.Product),
 		})
 
 		rawTxs, err := client.GetTransactions(ctx, acc.UID, dateFrom)
@@ -159,10 +208,48 @@ func mergeSessionAccounts(live, cached []SessionAccount) []SessionAccount {
 			if strings.TrimSpace(a.AccountID.IBAN) == "" {
 				a.AccountID.IBAN = prev.AccountID.IBAN
 			}
+			if a.AccountID.Other == nil && prev.AccountID.Other != nil {
+				copied := *prev.AccountID.Other
+				a.AccountID.Other = &copied
+			}
+			if strings.TrimSpace(a.IdentificationHash) == "" {
+				a.IdentificationHash = prev.IdentificationHash
+			}
+			if len(a.IdentificationHashes) == 0 && len(prev.IdentificationHashes) > 0 {
+				a.IdentificationHashes = append([]string(nil), prev.IdentificationHashes...)
+			}
 		}
 		merged = append(merged, a)
 	}
 	return merged
+}
+
+// extractAccountIdentity derives a canonical non-IBAN identity key for providers such as
+// PayPal that report an account e-mail or provider identification_hash instead of an IBAN.
+func extractAccountIdentity(acc SessionAccount) string {
+	if acc.AccountID.Other != nil {
+		if raw := strings.TrimSpace(acc.AccountID.Other.Identification); raw != "" {
+			if email := crypto.ExtractEmail(raw); email != "" {
+				return "email:" + email
+			}
+			return "other:" + strings.ToLower(raw)
+		}
+	}
+	if email := crypto.ExtractEmail(acc.Name); email != "" {
+		return "email:" + email
+	}
+	if email := crypto.ExtractEmail(acc.Product); email != "" {
+		return "email:" + email
+	}
+	if h := strings.TrimSpace(acc.IdentificationHash); h != "" {
+		return "eb_hash:" + h
+	}
+	for _, h := range acc.IdentificationHashes {
+		if trimmed := strings.TrimSpace(h); trimmed != "" {
+			return "eb_hash:" + trimmed
+		}
+	}
+	return ""
 }
 
 func selectPreferredBalance(balances []Balance, fallbackCurrency string, fallbackTime time.Time) (int64, string, time.Time) {

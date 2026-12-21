@@ -13,7 +13,7 @@ Maintainer-specific local policies may apply in addition.
 1. **Read-Only Banking (AIS only):** Never implement payment initiation (PIS) or store bank passwords/PINs.
 2. **Encryption at Rest:** All connector keys, OAuth/session tokens, and AI API keys must be encrypted with **AES-256-GCM** via `OMERTA_MASTER_KEY`. Never log secrets or return them in API responses.
 3. **Money Types:** Never use `float32`/`float64` for monetary amounts. Always use `int64` minor units (e.g., cents) paired with ISO-4217 currency codes.
-4. **Scoped Auth & Least Privilege:** Default HTTP bind is `127.0.0.1:8080`. All endpoints except `/healthz`, `/readyz`, `/api/v1/auth/status`, and demo-only `/api/v1/auth/demo-login` require authentication. MCP/AI tokens are strictly **read-only** and cannot access connector secrets or admin routes.
+4. **Scoped Auth & Least Privilege:** Default HTTP bind is `127.0.0.1:8080`. All endpoints except `/healthz`, `/readyz`, `/api/v1/auth/status`, rate-limited device pairing redemption `/api/v1/devices/pair` ([ADR-0009](docs/adr/0009-mobile-device-auth-and-elevation.md)), and demo-only `/api/v1/auth/demo-login` require authentication. MCP/AI tokens are strictly **read-only** and cannot access connector secrets or admin routes.
 5. **AI PII Redaction:** All outbound LLM/MCP payloads must pass through the PII redaction layer (`strict` default for external providers, `full` optional for local endpoints). Never bypass redaction silently.
 6. **Synthetic Data Only:** Tests and fixtures must use synthetic dummy data only (e.g. `DE89370400440532013000`). Never commit `.xlsx`, `.pem`, `.db`, `.env`, or real `.csv` files (only allowlisted synthetic fixtures under `docs/demo/` and `testdata/fixtures/`).
 

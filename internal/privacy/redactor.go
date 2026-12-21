@@ -78,16 +78,16 @@ type RedactedAccount struct {
 
 // RedactedTransaction is the privacy-filtered transaction representation safe for MCP/LLM consumption.
 type RedactedTransaction struct {
-	ID                 string    `json:"id"`
-	AccountID          string    `json:"account_id"`
-	BookingDate        time.Time `json:"booking_date"`
-	AmountMinor        int64     `json:"amount_minor"`
-	Currency           string    `json:"currency"`
-	CounterpartyLabel  string    `json:"counterparty_label"`
-	CategoryName       string    `json:"category_name,omitempty"`
-	RemittanceSanitized string   `json:"remittance_sanitized,omitempty"`
-	Status             string    `json:"status"`
-	IsInternalTransfer bool      `json:"is_internal_transfer"`
+	ID                  string    `json:"id"`
+	AccountID           string    `json:"account_id"`
+	BookingDate         time.Time `json:"booking_date"`
+	AmountMinor         int64     `json:"amount_minor"`
+	Currency            string    `json:"currency"`
+	CounterpartyLabel   string    `json:"counterparty_label"`
+	CategoryName        string    `json:"category_name,omitempty"`
+	RemittanceSanitized string    `json:"remittance_sanitized,omitempty"`
+	Status              string    `json:"status"`
+	IsInternalTransfer  bool      `json:"is_internal_transfer"`
 }
 
 // RedactAccount applies the specified PII redaction mode to an Account.

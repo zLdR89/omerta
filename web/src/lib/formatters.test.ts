@@ -22,7 +22,7 @@ describe('formatters (categories, accounts, micro-shares)', () => {
         account_type: 'checking',
         currency: 'EUR',
       })
-    ).toBe('Girokonto · ···3000 (EUR)');
+    ).toBe('Girokonto ••3000 (EUR)');
     expect(
       formatAccountLabel({
         name: 'Cash Wallet',
@@ -30,7 +30,13 @@ describe('formatters (categories, accounts, micro-shares)', () => {
         account_type: 'cash',
         currency: 'EUR',
       })
-    ).toBe('Cash Wallet · cash (EUR)');
+    ).toBe('Cash Wallet (EUR)');
+    expect(
+      formatAccountLabel(
+        { name: 'Holder Name', bank_name: 'ING', iban_masked: 'DE89 **** **** **** 3000', account_type: 'checking', currency: 'EUR' },
+        { checking: 'Girokonto' }
+      )
+    ).toBe('ING Girokonto ••3000 (EUR)');
   });
 
   it('formats and parses micro-shares using pure integer arithmetic', () => {

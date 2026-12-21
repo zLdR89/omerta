@@ -12,11 +12,11 @@ import (
 
 // MT940Statement represents a parsed read-only MT940 statement strictly in int64 minor units.
 type MT940Statement struct {
-	AccountID        string
-	Currency         string
-	ClosingBalance   int64
-	ClosingDate      *time.Time
-	Transactions     []connector.TransactionSnapshot
+	AccountID      string
+	Currency       string
+	ClosingBalance int64
+	ClosingDate    *time.Time
+	Transactions   []connector.TransactionSnapshot
 }
 
 var (

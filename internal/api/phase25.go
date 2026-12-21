@@ -38,8 +38,7 @@ func (s *Server) SetFinTSHTTPClient(cli *http.Client) {
 
 func (s *Server) handleListAllAccounts(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "global account overview requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAny) {
 		return
 	}
 	accts, err := s.store.ListAllAccountsForUser(r.Context(), p.UserID)
@@ -55,8 +54,7 @@ func (s *Server) handleListAllAccounts(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListGlobalTokens(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "global token listing requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAny) {
 		return
 	}
 	list, err := s.store.ListAPITokensForUser(r.Context(), p.UserID)
@@ -72,8 +70,7 @@ func (s *Server) handleListGlobalTokens(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleCreateGlobalToken(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "global token creation requires user session")
+	if !s.allowUserPrincipal(w, r, p, userCritical) {
 		return
 	}
 	var req struct {
@@ -133,8 +130,7 @@ func (s *Server) handleCreateGlobalToken(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleRevokeGlobalToken(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "token revocation requires user session")
+	if !s.allowUserPrincipal(w, r, p, userCritical) {
 		return
 	}
 	if err := s.store.RevokeAPITokenForUser(r.Context(), p.UserID, r.PathValue("tokenId")); err != nil {
@@ -152,8 +148,7 @@ func (s *Server) handleRevokeGlobalToken(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleListNotificationChannels(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "notification management requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAny) {
 		return
 	}
 	list, err := s.store.ListNotificationChannelsForUser(r.Context(), p.UserID)
@@ -169,8 +164,7 @@ func (s *Server) handleListNotificationChannels(w http.ResponseWriter, r *http.R
 
 func (s *Server) handleCreateNotificationChannel(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "notification management requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	if s.vault == nil {
@@ -249,8 +243,7 @@ func (s *Server) handleCreateNotificationChannel(w http.ResponseWriter, r *http.
 
 func (s *Server) handleUpdateNotificationChannel(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "notification management requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	chID := r.PathValue("channelId")
@@ -326,8 +319,7 @@ func (s *Server) handleUpdateNotificationChannel(w http.ResponseWriter, r *http.
 
 func (s *Server) handleDeleteNotificationChannel(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "notification management requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	if err := s.store.DeleteNotificationChannel(r.Context(), p.UserID, r.PathValue("channelId")); err != nil {
@@ -343,8 +335,7 @@ func (s *Server) handleDeleteNotificationChannel(w http.ResponseWriter, r *http.
 
 func (s *Server) handleTestNotificationChannel(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "notification test requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	ch, err := s.store.GetNotificationChannel(r.Context(), p.UserID, r.PathValue("channelId"))
@@ -377,8 +368,7 @@ func (s *Server) handleTestNotificationChannel(w http.ResponseWriter, r *http.Re
 
 func (s *Server) handleListNotificationDeliveries(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "notification history requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAny) {
 		return
 	}
 	chID := r.PathValue("channelId")

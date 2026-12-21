@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { syncDemoTheme } from './demoPhone';
 
 export type Theme = 'dark' | 'light';
 
@@ -31,6 +32,7 @@ export function applyTheme(theme: Theme, persist: boolean): void {
 
   const toggle = document.getElementById('theme-toggle');
   toggle?.setAttribute('aria-label', theme === 'dark' ? t('toLight') : t('toDark'));
+  syncDemoTheme(theme);
 
   if (persist) {
     try {

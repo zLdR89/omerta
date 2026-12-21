@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/zLdR89/omerta/internal/merchants"
 	"io"
 	"log/slog"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"github.com/zLdR89/omerta/internal/connector"
 	"github.com/zLdR89/omerta/internal/connector/enablebanking"
 	"github.com/zLdR89/omerta/internal/connector/fints"
+	"github.com/zLdR89/omerta/internal/connector/openbankpay"
 	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/demo"
 	"github.com/zLdR89/omerta/internal/domain"
@@ -238,6 +240,31 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 		return err
 	}
 
+	// Older imports kept raw IBANs/card numbers as account names; repair them once.
+	if n, err := st.BackfillAccountLabels(ctx, vault.HashIBAN); err != nil {
+		return fmt.Errorf("repair imported account labels: %w", err)
+	} else if n > 0 {
+		logger.Info("repaired imported account labels", "accounts", n)
+	}
+	// Compute keyed identity hashes for existing non-IBAN accounts (e.g. PayPal e-mail).
+	if n, err := st.BackfillAccountIdentities(ctx, vault.HashIdentity); err != nil {
+		return fmt.Errorf("backfill account identities: %w", err)
+	} else if n > 0 {
+		logger.Info("backfilled account identities", "accounts", n)
+	}
+	// Older imports keyed accounts by the raw label (full IBAN, card number, e-mail).
+	importKey := func(label string) string { return connector.ImportAccountKey(vault, label) }
+	if n, err := st.ProtectImportAccountKeys(ctx, importKey, connector.ImportAccountKeyPrefix); err != nil {
+		return fmt.Errorf("protect import account keys: %w", err)
+	} else if n > 0 {
+		logger.Info("protected import account keys", "accounts", n)
+	}
+	if n, err := st.BackfillBankNames(ctx); err != nil {
+		return fmt.Errorf("derive account bank names: %w", err)
+	} else if n > 0 {
+		logger.Info("derived account bank names", "accounts", n)
+	}
+
 	if cfg.DemoMode {
 		summary, err := demo.Seed(ctx, st, vault, demo.SeedOptions{
 			DBDSN:               cfg.DBDSN,
@@ -254,16 +281,43 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 		)
 	}
 
+	// Recover reusable Enable Banking app credentials from existing connections created
+	// before saved Enable Banking apps existed, so users never have to re-upload their PEM.
+	if n, err := backfillEnableBankingApps(ctx, st, vault); err != nil {
+		logger.Warn("backfill enable banking apps failed", "error", err)
+	} else if n > 0 {
+		logger.Info("recovered reusable Enable Banking app credentials", "apps", n)
+	}
+
+	// Link accounts that are one real account and hide bookings two sources hold, so data
+	// from before this feature is cleaned up without a new import.
+	if err := st.RefreshAllLinks(ctx); err != nil {
+		logger.Warn("linking accounts failed", "error", err)
+	}
+
+	// Booking listings link stored website icons; fetch missing ones in the background.
+	if _, err := st.MerchantLogoStates(ctx); err != nil {
+		logger.Warn("loading merchant logos failed", "error", err)
+	}
+	if cfg.MerchantIconFetch {
+		go refreshMerchantIcons(ctx, st, logger)
+	}
+
 	authSvc := auth.NewService(st, cfg.CookieSecure, cfg.SessionTTL)
 	authSvc.SetDisableRegistration(cfg.DisableRegistration)
 
 	reg := connector.NewRegistry()
+	var portalSyncCli *openbankpay.Client
 	if cfg.DemoMode || cfg.DemoSandbox {
 		reg.Register(demo.NewSandboxConnector(enablebanking.ProviderName))
 		reg.Register(demo.NewSandboxConnector(fints.ProviderName))
 	} else {
 		reg.Register(enablebanking.NewConnector(nil))
 		reg.Register(fints.NewConnector())
+		if cfg.PortalSyncURL != "" {
+			portalSyncCli = openbankpay.NewClient(cfg.PortalSyncURL, cfg.PortalSyncSecret, nil)
+			reg.Register(openbankpay.NewConnector(portalSyncCli))
+		}
 	}
 
 	var notifyHTTP *http.Client
@@ -323,6 +377,9 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 	}
 	apiSrv.SetNotifier(notifier)
 	apiSrv.SetFXService(fxSvc)
+	if portalSyncCli != nil {
+		apiSrv.SetPortalSyncClient(portalSyncCli)
+	}
 	apiSrv.SetSystemInfo(api.SystemInfo{
 		Version:       version,
 		AIPII:         aiPII,
@@ -347,7 +404,7 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 		Handler:           apiSrv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
+		WriteTimeout:      120 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
 
@@ -578,4 +635,118 @@ Commands:
   mcp stdio --token <omrt_...>        Run the read-only MCP server over stdio
   version                             Print version information
 `, version)
+}
+
+// backfillEnableBankingApps recovers reusable Enable Banking app credentials (app_id +
+// private_key_pem) from existing enable_banking connections when no enable_banking_apps
+// entry with that app_id exists yet, so users who configured PEM keys manually never have
+// to redo setup.
+func backfillEnableBankingApps(ctx context.Context, st *store.Store, vault *crypto.Vault) (int, error) {
+	if vault == nil {
+		return 0, nil
+	}
+	conns, err := st.ListAllEnableBankingConnections(ctx)
+	if err != nil {
+		return 0, err
+	}
+	seenAppIDs := make(map[string]bool)
+	checkedWS := make(map[string]bool)
+	created := 0
+	for _, conn := range conns {
+		if !checkedWS[conn.WorkspaceID] {
+			checkedWS[conn.WorkspaceID] = true
+			existing, err := st.ListEnableBankingApps(ctx, conn.WorkspaceID)
+			if err != nil {
+				return created, err
+			}
+			for _, a := range existing {
+				if id := strings.TrimSpace(a.AppID); id != "" {
+					seenAppIDs[id] = true
+				}
+			}
+		}
+		plain, err := vault.DecryptString(conn.EncryptedConfig, connector.ConnectionAAD(conn.WorkspaceID, conn.ID))
+		if err != nil {
+			continue
+		}
+		var cfg enablebanking.Config
+		if err := json.Unmarshal([]byte(plain), &cfg); err != nil {
+			continue
+		}
+		appID := strings.TrimSpace(cfg.AppID)
+		privPEM := strings.TrimSpace(cfg.PrivateKeyPEM)
+		if appID == "" || privPEM == "" || seenAppIDs[appID] {
+			continue
+		}
+		newID := uuid.NewString()
+		encKey, err := vault.EncryptString(privPEM, api.EnableBankingAppAAD(conn.WorkspaceID, newID))
+		if err != nil {
+			return created, err
+		}
+		app := &domain.EnableBankingApp{
+			ID:                  newID,
+			WorkspaceID:         conn.WorkspaceID,
+			Name:                "Enable Banking App",
+			AppID:               appID,
+			EncryptedPrivateKey: encKey,
+		}
+		if err := st.CreateEnableBankingApp(ctx, app); err != nil {
+			return created, err
+		}
+		seenAppIDs[appID] = true
+		created++
+	}
+	return created, nil
+}
+
+// refreshMerchantIcons fetches the website icons of catalog brands without an embedded
+// brand mark: missing ones at once, failed ones after a week, stored ones every 90 days.
+// It contacts only the catalog's brand domains, one at a time, and repeats daily.
+func refreshMerchantIcons(ctx context.Context, st *store.Store, logger *slog.Logger) {
+	client := merchants.NewFetchClient()
+	for {
+		states, err := st.MerchantLogoStates(ctx)
+		if err != nil {
+			logger.Warn("listing merchant logos failed", "error", err)
+		}
+		stored := 0
+		for _, m := range merchants.All() {
+			if ctx.Err() != nil {
+				return
+			}
+			if m.Icon != "" || m.Domain == "" {
+				continue
+			}
+			if state, ok := states[m.Key]; ok {
+				age := time.Since(state.FetchedAt)
+				if (state.HasIcon && age < 90*24*time.Hour) || (!state.HasIcon && age < 7*24*time.Hour) {
+					continue
+				}
+			}
+			fctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			ct, data, src, err := merchants.FetchIcon(fctx, client, m.Domain)
+			cancel()
+			if err != nil {
+				data = nil
+			}
+			if err := st.PutMerchantLogo(ctx, m.Key, ct, data, src); err != nil {
+				logger.Warn("storing merchant logo failed", "merchant", m.Key, "error", err)
+			} else if data != nil {
+				stored++
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+		}
+		if stored > 0 {
+			logger.Info("merchant website icons stored", "count", stored)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(24 * time.Hour):
+		}
+	}
 }

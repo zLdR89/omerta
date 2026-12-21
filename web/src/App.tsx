@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { I18nProvider, useI18n } from './i18n/context';
 import { ThemeProvider } from './lib/theme';
 import { Layout } from './components/Layout';
+import { BrandSpinner } from './components/BrandSpinner';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { TransactionsPage } from './pages/TransactionsPage';
@@ -17,6 +18,7 @@ import { PersonsTab } from './pages/settings/PersonsTab';
 import { RulesCategoriesTab } from './pages/settings/RulesCategoriesTab';
 import { NotificationsTab } from './pages/settings/NotificationsTab';
 import { AIMCPTab } from './pages/settings/AIMCPTab';
+import { DevicesTab } from './pages/settings/DevicesTab';
 
 function AppRoutes() {
   const { loading, principal } = useAuth();
@@ -24,8 +26,9 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
-        <div className="text-sm font-medium text-muted-foreground">{t.app.loading}</div>
+      <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center gap-4">
+        <BrandSpinner size={52} />
+        <div className="text-xs font-medium tracking-wider uppercase text-muted-foreground">{t.app.loading}</div>
       </div>
     );
   }
@@ -48,6 +51,7 @@ function AppRoutes() {
           <Route path="workspaces" element={<WorkspacesPersonsTab />} />
           <Route path="notifications" element={<NotificationsTab />} />
           <Route path="ai" element={<AIMCPTab />} />
+          <Route path="devices" element={<DevicesTab />} />
           <Route path="connections" element={<ConnectionsTab />} />
           <Route path="persons" element={<PersonsTab />} />
           <Route path="rules" element={<RulesCategoriesTab />} />

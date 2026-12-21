@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/zLdR89/omerta/internal/auth"
 	"github.com/zLdR89/omerta/internal/connector"
 	"github.com/zLdR89/omerta/internal/connector/importer"
+	"github.com/zLdR89/omerta/internal/connector/openbankpay"
 	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/fx"
@@ -43,10 +45,12 @@ type Server struct {
 	ebHTTPClient    *http.Client
 	ebRSAKeyBits    int
 	fintsHTTPClient *http.Client
+	portalSync      *openbankpay.Client
 	frontendFS      fs.FS
 	sysInfo         SystemInfo
 	authLimiter     *authRateLimiter
 	trustedProxies  []netip.Prefix
+	routePatterns   []string
 }
 
 // NewServer creates an initialized HTTP API + MCP server.
@@ -84,6 +88,11 @@ func (s *Server) SetEnableBankingClientOptions(baseURL string, httpClient *http.
 	s.ebHTTPClient = httpClient
 }
 
+// SetPortalSyncClient wires the optional local omerta-portal-sync sidecar client.
+func (s *Server) SetPortalSyncClient(client *openbankpay.Client) {
+	s.portalSync = client
+}
+
 // Handler returns the root HTTP handler wrapped with security headers and CSRF origin checks.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -110,133 +119,159 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) routes() {
 	// Unauthenticated health probes & non-sensitive auth status only (per SECURITY.md / AGENTS.md).
-	s.mux.HandleFunc("GET /healthz", s.handleHealthz)
-	s.mux.HandleFunc("GET /readyz", s.handleReadyz)
-	s.mux.HandleFunc("GET /api/v1/auth/status", s.handleAuthStatus)
+	s.handle("GET /healthz", s.handleHealthz)
+	s.handle("GET /readyz", s.handleReadyz)
+	s.handle("GET /api/v1/auth/status", s.handleAuthStatus)
 
 	// Local auth bootstrap endpoints (rate-limited against brute-force / Argon2id CPU exhaustion).
-	s.mux.HandleFunc("POST /api/v1/auth/register", s.rateLimitAuth(s.handleRegister))
-	s.mux.HandleFunc("POST /api/v1/auth/login", s.rateLimitAuth(s.handleLogin))
-	s.mux.HandleFunc("POST /api/v1/auth/demo-login", s.rateLimitAuth(s.handleDemoLogin))
-	s.mux.HandleFunc("POST /api/v1/auth/logout", s.requireAuth(s.handleLogout))
-	s.mux.HandleFunc("GET /api/v1/auth/me", s.requireAuth(s.handleMe))
-	s.mux.HandleFunc("GET /api/v1/system/status", s.requireAuth(s.handleSystemStatus))
+	s.handle("POST /api/v1/auth/register", s.rateLimitAuth(s.handleRegister))
+	s.handle("POST /api/v1/auth/login", s.rateLimitAuth(s.handleLogin))
+	s.handle("POST /api/v1/auth/demo-login", s.rateLimitAuth(s.handleDemoLogin))
+	s.handle("POST /api/v1/auth/logout", s.requireAuth(s.handleLogout))
+	s.handle("GET /api/v1/auth/me", s.requireAuth(s.handleMe))
+	s.handle("GET /api/v1/auth/me/preferences", s.requireAuth(s.handleGetPreferences))
+	s.handle("PUT /api/v1/auth/me/preferences", s.requireAuth(s.handlePutPreferences))
+	s.handle("GET /api/v1/system/status", s.requireAuth(s.handleSystemStatus))
+
+	// Mobile device pairing, per-device tokens, biometric admin elevation & audit log (ADR-0009)
+	s.handle("POST /api/v1/devices/pair", s.rateLimitAuth(s.handleRedeemPairing))
+	s.handle("POST /api/v1/devices/pairings", s.requireAuth(s.handleCreatePairing))
+	s.handle("GET /api/v1/devices/pairings/{pairingId}", s.requireAuth(s.handleGetPairing))
+	s.handle("GET /api/v1/devices", s.requireAuth(s.handleListDevices))
+	s.handle("PATCH /api/v1/devices/{deviceId}", s.requireAuth(s.handleRenameDevice))
+	s.handle("DELETE /api/v1/devices/{deviceId}", s.requireAuth(s.handleRevokeDevice))
+	s.handle("POST /api/v1/devices/current/elevation/challenge", s.requireAuth(s.handleElevationChallenge))
+	s.handle("POST /api/v1/devices/current/elevation", s.requireAuth(s.handleCompleteElevation))
+	s.handle("DELETE /api/v1/devices/current/elevation", s.requireAuth(s.handleDropElevation))
+	s.handle("GET /api/v1/audit-events", s.requireAuth(s.handleListAuditEvents))
 
 	// Workspaces & Global User Views (cross-workspace)
-	s.mux.HandleFunc("GET /api/v1/workspaces", s.requireAuth(s.handleListWorkspaces))
-	s.mux.HandleFunc("POST /api/v1/workspaces", s.requireAuth(s.handleCreateWorkspace))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateWorkspace))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteWorkspace))
-	s.mux.HandleFunc("GET /api/v1/accounts", s.requireAuth(s.handleListAllAccounts))
-	s.mux.HandleFunc("GET /api/v1/tokens", s.requireAuth(s.handleListGlobalTokens))
-	s.mux.HandleFunc("POST /api/v1/tokens", s.requireAuth(s.handleCreateGlobalToken))
-	s.mux.HandleFunc("DELETE /api/v1/tokens/{tokenId}", s.requireAuth(s.handleRevokeGlobalToken))
-	s.mux.HandleFunc("GET /api/v1/notifications/channels", s.requireAuth(s.handleListNotificationChannels))
-	s.mux.HandleFunc("POST /api/v1/notifications/channels", s.requireAuth(s.handleCreateNotificationChannel))
-	s.mux.HandleFunc("PUT /api/v1/notifications/channels/{channelId}", s.requireAuth(s.handleUpdateNotificationChannel))
-	s.mux.HandleFunc("DELETE /api/v1/notifications/channels/{channelId}", s.requireAuth(s.handleDeleteNotificationChannel))
-	s.mux.HandleFunc("POST /api/v1/notifications/channels/{channelId}/test", s.requireAuth(s.handleTestNotificationChannel))
-	s.mux.HandleFunc("GET /api/v1/notifications/channels/{channelId}/deliveries", s.requireAuth(s.handleListNotificationDeliveries))
-	s.mux.HandleFunc("GET /api/v1/connectors/fints/banks", s.requireAuth(s.handleFinTSBankDirectory))
-	s.mux.HandleFunc("GET /api/v1/fx/rates", s.requireAuth(s.handleListFXRates))
-	s.mux.HandleFunc("POST /api/v1/fx/refresh", s.requireAuth(s.handleRefreshFXRates))
+	s.handle("GET /api/v1/workspaces", s.requireAuth(s.handleListWorkspaces))
+	s.handle("POST /api/v1/workspaces", s.requireAuth(s.handleCreateWorkspace))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateWorkspace))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleDeleteWorkspace))
+	s.handle("GET /api/v1/accounts", s.requireAuth(s.handleListAllAccounts))
+	s.handle("GET /api/v1/tokens", s.requireAuth(s.handleListGlobalTokens))
+	s.handle("POST /api/v1/tokens", s.requireAuth(s.handleCreateGlobalToken))
+	s.handle("DELETE /api/v1/tokens/{tokenId}", s.requireAuth(s.handleRevokeGlobalToken))
+	s.handle("GET /api/v1/notifications/channels", s.requireAuth(s.handleListNotificationChannels))
+	s.handle("POST /api/v1/notifications/channels", s.requireAuth(s.handleCreateNotificationChannel))
+	s.handle("PUT /api/v1/notifications/channels/{channelId}", s.requireAuth(s.handleUpdateNotificationChannel))
+	s.handle("DELETE /api/v1/notifications/channels/{channelId}", s.requireAuth(s.handleDeleteNotificationChannel))
+	s.handle("POST /api/v1/notifications/channels/{channelId}/test", s.requireAuth(s.handleTestNotificationChannel))
+	s.handle("GET /api/v1/notifications/channels/{channelId}/deliveries", s.requireAuth(s.handleListNotificationDeliveries))
+	s.handle("GET /api/v1/connectors/fints/banks", s.requireAuth(s.handleFinTSBankDirectory))
+	s.handle("GET /api/v1/bank-logos/{key}", s.requireAuth(s.handleBankLogo))
+	s.handle("GET /api/v1/merchant-logos/{key}", s.requireAuth(s.handleMerchantLogo))
+	s.handle("GET /api/v1/fx/rates", s.requireAuth(s.handleListFXRates))
+	s.handle("POST /api/v1/fx/refresh", s.requireAuth(s.handleRefreshFXRates))
 
 	// Persons (workspace-scoped owner/household attribution)
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListPersons))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreatePerson))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdatePerson))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeletePerson))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListPersons))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreatePerson))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdatePerson))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeletePerson))
 
 	// Accounts, Merge & Cross-Workspace Move
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/accounts", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListAccounts))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/accounts/merge-suggestions", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleAccountMergeSuggestions))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/accounts/merge", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMergeAccounts))
-	s.mux.HandleFunc("PATCH /api/v1/workspaces/{workspaceId}/accounts/{accountId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handlePatchAccount))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMoveAccount))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/accounts", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListAccounts))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/accounts/merge-suggestions", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleAccountMergeSuggestions))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/order", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleReorderAccounts))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/merge", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMergeAccounts))
+	s.handle("PATCH /api/v1/workspaces/{workspaceId}/accounts/{accountId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handlePatchAccount))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMoveAccount))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/unlink", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUnlinkAccount))
 
 	// Transactions
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/transactions", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListTransactions))
-	s.mux.HandleFunc("PATCH /api/v1/workspaces/{workspaceId}/transactions/{transactionId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handlePatchTransaction))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/transactions", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListTransactions))
+	s.handle("PATCH /api/v1/workspaces/{workspaceId}/transactions/{transactionId}", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handlePatchTransaction))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/duplicate", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleTransactionDuplicate))
 
 	// Categories
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListCategories))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateCategory))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListCategories))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleCreateCategory))
 
 	// Rules
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/rules", s.requireWorkspaceScope(auth.ScopeReadRules, s.handleListRules))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/rules", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateRule))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/rules/{ruleId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateRule))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/rules/{ruleId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteRule))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/rules/apply", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleApplyRules))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/rules", s.requireWorkspaceScope(auth.ScopeReadRules, s.handleListRules))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/rules", s.requireWorkspaceScope(auth.ScopeWriteRules, s.handleCreateRule))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/rules/{ruleId}", s.requireWorkspaceScope(auth.ScopeWriteRules, s.handleUpdateRule))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/rules/{ruleId}", s.requireWorkspaceScope(auth.ScopeWriteRules, s.handleDeleteRule))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/rules/apply", s.requireWorkspaceScope(auth.ScopeWriteRules, s.handleApplyRules))
 
 	// Contracts
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeReadContracts, s.handleListContracts))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateContract))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateContract))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteContract))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/contracts/detect", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDetectContracts))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeReadContracts, s.handleListContracts))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateContract))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateContract))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteContract))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts/detect", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDetectContracts))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts/from-transactions", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleContractFromTransactions))
 
 	// Analytics & Net Worth
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/analytics/spending", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleSpendingSummary))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/analytics/forecast", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleCashflowForecast))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/analytics/price-increases", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handlePriceIncreases))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/analytics/cashflow", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleCashflowAnalytics))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/analytics/net-worth", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleNetWorth))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/spending", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleSpendingSummary))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/forecast", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleCashflowForecast))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/price-increases", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handlePriceIncreases))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/cashflow", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleCashflowAnalytics))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/net-worth", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleNetWorth))
 
 	// Budgets
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/budgets", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleListBudgets))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/budgets/status", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleBudgetStatus))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/budgets", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateBudget))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/budgets/{budgetId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateBudget))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/budgets/{budgetId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteBudget))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/budgets", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleListBudgets))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/budgets/status", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleBudgetStatus))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/budgets", s.requireWorkspaceScope(auth.ScopeWriteBudgets, s.handleCreateBudget))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/budgets/{budgetId}", s.requireWorkspaceScope(auth.ScopeWriteBudgets, s.handleUpdateBudget))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/budgets/{budgetId}", s.requireWorkspaceScope(auth.ScopeWriteBudgets, s.handleDeleteBudget))
 
 	// Investments / Portfolio (Depot)
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/securities", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListSecurities))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/securities", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpsertSecurity))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/securities/{securityId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteSecurity))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/holdings", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListHoldings))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/holdings", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateHolding))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/holdings/{holdingId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateHolding))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/holdings/{holdingId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteHolding))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/securities", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListSecurities))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/securities", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpsertSecurity))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/securities/{securityId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteSecurity))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/holdings", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListHoldings))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/holdings", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateHolding))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/holdings/{holdingId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateHolding))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/holdings/{holdingId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteHolding))
 
 	// Connections, Enable Banking Wizard, FinTS Read-Only & Sync (secrets encrypted at rest, never returned)
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/connections", s.requireWorkspaceScope(auth.ScopeReadConnections, s.handleListConnections))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateConnection))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/fints", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateFinTSConnection))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleFinTSSync))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/tan-submit", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleFinTSTANSubmit))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/generate-key", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleEnableBankingGenerateKey))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListEnableBankingApps))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateEnableBankingApp))
-	s.mux.HandleFunc("PUT /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps/{appRef}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateEnableBankingApp))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps/{appRef}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteEnableBankingApp))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/aspsps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleEnableBankingListASPSPs))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/authorize", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleEnableBankingAuthorize))
-	s.mux.HandleFunc("GET /api/v1/connections/enable-banking/callback", s.handleEnableBankingCallback)
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMoveConnection))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/connections/{connectionId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteConnection))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleTriggerSync))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync-runs", s.requireWorkspaceScope(auth.ScopeReadConnections, s.handleListSyncRuns))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/connections", s.requireWorkspaceScope(auth.ScopeReadConnections, s.handleListConnections))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateConnection))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateFinTSConnection))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleFinTSSync))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/tan-submit", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleFinTSTANSubmit))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/generate-key", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleEnableBankingGenerateKey))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListEnableBankingApps))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateEnableBankingApp))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps/{appRef}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleUpdateEnableBankingApp))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps/{appRef}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleDeleteEnableBankingApp))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/aspsps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleEnableBankingListASPSPs))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/authorize", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleEnableBankingAuthorize))
+	s.handle("GET /api/v1/connections/enable-banking/callback", s.handleEnableBankingCallback)
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/complete", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleEnableBankingComplete))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMoveConnection))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/connections/{connectionId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleDeleteConnection))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleTriggerSync))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync-runs", s.requireWorkspaceScope(auth.ScopeReadConnections, s.handleListSyncRuns))
 
 	// File Imports (CSV, Finanzguru .xlsx & Portfolio CSV)
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/imports/csv", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportCSV))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/imports/finanzguru-xlsx", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportFinanzguruXLSX))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/imports/portfolio-csv", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportPortfolioCSV))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/csv", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportCSV))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/finanzguru-xlsx", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportFinanzguruXLSX))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/portfolio-csv", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportPortfolioCSV))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/openbankpay-json", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportOpenbankPayJSON))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/openbankpay/status", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleOpenbankPayStatus))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/configure", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleConfigureOpenbankPay))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/sync", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleSyncOpenbankPay))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/2fa", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleSubmitOpenbankPay2FA))
 
 	// Zero Lock-In Data Exports & Backup Restore
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/export/transactions.csv", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleExportTransactionsCSV))
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/export/backup.json", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleExportWorkspaceBackupJSON))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/import/backup.json", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportWorkspaceBackupJSON))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/notifications/digest", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleWorkspaceDigest))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/export/transactions.csv", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleExportTransactionsCSV))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/export/backup.json", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleExportWorkspaceBackupJSON))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/import/backup.json", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleImportWorkspaceBackupJSON))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/notifications/digest", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleWorkspaceDigest))
 
 	// Scoped API / MCP Token Management (admin only)
-	s.mux.HandleFunc("GET /api/v1/workspaces/{workspaceId}/tokens", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListTokens))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/tokens", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateToken))
-	s.mux.HandleFunc("DELETE /api/v1/workspaces/{workspaceId}/tokens/{tokenId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleRevokeToken))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/tokens", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListTokens))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/tokens", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateToken))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/tokens/{tokenId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleRevokeToken))
 
 	// Optional AI categorization suggestion (strictly PII-gated)
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/suggest-category", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleSuggestCategory))
-	s.mux.HandleFunc("POST /api/v1/workspaces/{workspaceId}/transactions/suggest-categories", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleSuggestCategoriesBatch))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/suggest-category", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleSuggestCategory))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/transactions/suggest-categories", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleSuggestCategoriesBatch))
 
 	// Built-in Read-Only MCP Server
 	if s.mcpSrv != nil {
@@ -244,7 +279,18 @@ func (s *Server) routes() {
 	}
 
 	// Embedded Web UI / PWA (SPA fallback; never intercepts /api/*, /mcp, /healthz, /readyz)
-	s.mux.HandleFunc("/", s.handleSPA)
+	s.mux.HandleFunc("/", s.handleSPA) // not an API route
+}
+
+// handle registers an API route and records its pattern for the OpenAPI <-> routes contract test.
+func (s *Server) handle(pattern string, h http.HandlerFunc) {
+	s.routePatterns = append(s.routePatterns, pattern)
+	s.mux.HandleFunc(pattern, h)
+}
+
+// RoutePatterns returns all registered "METHOD /path" API route patterns.
+func (s *Server) RoutePatterns() []string {
+	return append([]string(nil), s.routePatterns...)
 }
 
 func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
@@ -263,8 +309,15 @@ func (s *Server) requireWorkspaceScope(scope string, next http.HandlerFunc) http
 		p, _ := auth.PrincipalFromContext(r.Context())
 		wsID := r.PathValue("workspaceId")
 		if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, wsID, scope); err != nil {
+			if errors.Is(err, auth.ErrElevationRequired) {
+				writeError(w, http.StatusForbidden, elevationRequiredMsg)
+				return
+			}
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
+		}
+		if auth.IsAdminScope(scope) {
+			s.auditAdminAction(r, p, wsID)
 		}
 		next(w, r)
 	})
@@ -339,13 +392,15 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"kind":         p.Kind,
-		"user_id":      p.UserID,
-		"email":        p.Email,
-		"role":         p.UserRole,
-		"workspace_id": p.WorkspaceID,
-		"scopes":       p.Scopes,
-		"pii_mode":     p.PIIMode,
+		"kind":           p.Kind,
+		"user_id":        p.UserID,
+		"email":          p.Email,
+		"role":           p.UserRole,
+		"workspace_id":   p.WorkspaceID,
+		"scopes":         p.Scopes,
+		"pii_mode":       p.PIIMode,
+		"device_id":      p.DeviceID,
+		"elevated_until": p.ElevatedUntil,
 	})
 }
 
@@ -364,8 +419,7 @@ func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "workspace creation requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	var req struct {
@@ -429,6 +483,9 @@ func (s *Server) handleListTransactions(w http.ResponseWriter, r *http.Request) 
 		Search:                  q.Get("search"),
 		Status:                  q.Get("status"),
 		ExcludeInternalTransfer: q.Get("exclude_transfers") == "true",
+		Flow:                    q.Get("flow"),
+		IncludeDuplicates:       q.Get("duplicates") == "include",
+		OnlyDuplicates:          q.Get("duplicates") == "only",
 		Limit:                   200,
 	}
 	if v := q.Get("from"); v != "" {
@@ -666,6 +723,10 @@ func (s *Server) handleListContracts(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []domain.Contract{}
 	}
+	now := time.Now().UTC()
+	for i := range list {
+		list[i].Lapsed = intel.ContractLapsed(list[i], now)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"contracts": list})
 }
 
@@ -709,6 +770,19 @@ func (s *Server) handleUpdateContract(w http.ResponseWriter, r *http.Request) {
 	}
 	c.ID = r.PathValue("contractId")
 	c.WorkspaceID = r.PathValue("workspaceId")
+	if prev, err := s.store.GetContract(r.Context(), c.WorkspaceID, c.ID); err == nil {
+		if strings.TrimSpace(c.Name) == "" {
+			// Status-only update (e.g. dismissing or pausing from a forecast row): preserve existing fields.
+			status := c.Status
+			c = *prev
+			if strings.TrimSpace(status) != "" {
+				c.Status = strings.TrimSpace(status)
+			}
+		} else if c.Kind == "" {
+			// Older clients send the contract without its kind; keep what is stored.
+			c.Kind = prev.Kind
+		}
+	}
 	if c.PersonID != nil && strings.TrimSpace(*c.PersonID) != "" {
 		if _, err := s.store.GetPerson(r.Context(), c.WorkspaceID, strings.TrimSpace(*c.PersonID)); err != nil {
 			writeError(w, http.StatusBadRequest, "person_id does not belong to workspace")
@@ -723,7 +797,64 @@ func (s *Server) handleUpdateContract(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to update contract")
 		return
 	}
+	c.Lapsed = intel.ContractLapsed(c, time.Now().UTC())
 	writeJSON(w, http.StatusOK, c)
+}
+
+// handleContractFromTransactions creates a contract from bookings the user picked
+// (interval from their gaps) and links those bookings to it.
+func (s *Server) handleContractFromTransactions(w http.ResponseWriter, r *http.Request) {
+	wsID := r.PathValue("workspaceId")
+	var req struct {
+		TransactionIDs []string `json:"transaction_ids"`
+		Name           string   `json:"name"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(req.TransactionIDs) == 0 || len(req.TransactionIDs) > 200 {
+		writeError(w, http.StatusBadRequest, "transaction_ids must list 1 to 200 transactions")
+		return
+	}
+	txs := make([]domain.Transaction, 0, len(req.TransactionIDs))
+	seen := map[string]bool{}
+	for _, id := range req.TransactionIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		tx, err := s.store.GetTransaction(r.Context(), wsID, id)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "transaction not found in workspace")
+			return
+		}
+		txs = append(txs, *tx)
+	}
+	c, err := intel.InferContract(wsID, txs)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if n := strings.TrimSpace(req.Name); n != "" {
+		if len([]rune(n)) > 80 {
+			n = string([]rune(n)[:80])
+		}
+		c.Name = n
+	}
+	if err := s.store.CreateContract(r.Context(), &c); err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to create contract")
+		return
+	}
+	for _, tx := range txs {
+		cid := c.ID
+		if err := s.store.UpdateTransactionPatch(r.Context(), wsID, tx.ID, store.TransactionPatch{ContractID: &cid}); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to link transactions")
+			return
+		}
+	}
+	c.Lapsed = intel.ContractLapsed(c, time.Now().UTC())
+	writeJSON(w, http.StatusCreated, map[string]any{"contract": c, "transactions_linked": len(txs)})
 }
 
 func (s *Server) handleDeleteContract(w http.ResponseWriter, r *http.Request) {
@@ -754,18 +885,58 @@ func (s *Server) handleDetectContracts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to load contracts")
 		return
 	}
-	existingProviders := make(map[string]bool, len(existing))
+	contractKey := func(c domain.Contract) string {
+		kind := c.Kind
+		if kind == "" {
+			kind = domain.ContractKindExpense
+		}
+		return strings.ToLower(c.ProviderName) + "|" + c.Currency + "|" + kind
+	}
+	existingByKey := make(map[string]domain.Contract, len(existing))
 	for _, c := range existing {
-		existingProviders[strings.ToLower(c.ProviderName)+"|"+c.Currency] = true
+		existingByKey[contractKey(c)] = c
 	}
 
 	detected, alerts := intel.DetectRecurringContracts(wsID, txs)
 	saved := make([]domain.Contract, 0, len(detected))
+	refreshed := 0
 	for i := range detected {
-		key := strings.ToLower(detected[i].ProviderName) + "|" + detected[i].Currency
-		if !existingProviders[key] {
+		prev, ok := existingByKey[contractKey(detected[i])]
+		if !ok {
 			if err := s.store.CreateContract(r.Context(), &detected[i]); err == nil {
 				saved = append(saved, detected[i])
+			}
+			continue
+		}
+		if prev.Status == "dismissed" {
+			continue
+		}
+		// Keep known contracts current: the next due date moves with new bookings;
+		// amount and interval follow the bookings unless the user set them.
+		changed := false
+		if detected[i].NextDueDate != nil && (prev.NextDueDate == nil || detected[i].NextDueDate.After(*prev.NextDueDate)) {
+			prev.NextDueDate = detected[i].NextDueDate
+			changed = true
+		}
+		if prev.DetectionSource == "heuristic" {
+			if prev.AmountMinor != detected[i].AmountMinor {
+				old := prev.AmountMinor
+				prev.PreviousAmountMinor = &old
+				prev.AmountMinor = detected[i].AmountMinor
+				changed = true
+			}
+			if prev.Interval != detected[i].Interval || prev.IntervalDays != detected[i].IntervalDays {
+				prev.Interval, prev.IntervalDays = detected[i].Interval, detected[i].IntervalDays
+				changed = true
+			}
+			if prev.ConfidenceScore != detected[i].ConfidenceScore {
+				prev.ConfidenceScore = detected[i].ConfidenceScore
+				changed = true
+			}
+		}
+		if changed {
+			if err := s.store.UpdateContract(r.Context(), &prev); err == nil {
+				refreshed++
 			}
 		}
 	}
@@ -785,6 +956,7 @@ func (s *Server) handleDetectContracts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"detected":            detected,
 		"newly_saved":         saved,
+		"refreshed":           refreshed,
 		"price_increases":     alerts,
 		"transactions_linked": linkedTxs,
 	})
@@ -950,6 +1122,10 @@ func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 	wsID := r.PathValue("workspaceId")
 	connID := r.PathValue("connectionId")
+	if conn, err := s.store.GetConnection(r.Context(), wsID, connID); err == nil && conn.Provider == openbankPayProviderName && s.portalSync == nil {
+		writeError(w, http.StatusBadRequest, "Openbank Pay connections sync interactively via the portal capture flow (or enable OMERTA_PORTAL_SYNC_URL)")
+		return
+	}
 	run, err := s.syncSvc.SyncConnection(r.Context(), wsID, connID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -1017,13 +1193,8 @@ func (s *Server) handleImportCSV(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn := &domain.Connection{
-		WorkspaceID: wsID,
-		Provider:    "manual_import",
-		Name:        "CSV Import",
-		Status:      "active",
-	}
-	if err := s.store.CreateConnection(r.Context(), conn); err != nil {
+	conn, err := s.importConnection(r.Context(), wsID, "CSV Import")
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create import connection")
 		return
 	}
@@ -1040,6 +1211,26 @@ func (s *Server) handleImportCSV(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// importConnection returns the workspace's import source of that name, creating it on the
+// first import. Every later import of the same kind lands in the same source, so its
+// accounts are found again instead of being created twice.
+func (s *Server) importConnection(ctx context.Context, wsID, name string) (*domain.Connection, error) {
+	conns, err := s.store.ListConnections(ctx, wsID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range conns {
+		if conns[i].Provider == "manual_import" && conns[i].Name == name {
+			return &conns[i], nil
+		}
+	}
+	conn := &domain.Connection{WorkspaceID: wsID, Provider: "manual_import", Name: name, Status: "active"}
+	if err := s.store.CreateConnection(ctx, conn); err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
 func (s *Server) handleImportFinanzguruXLSX(w http.ResponseWriter, r *http.Request) {
 	wsID := r.PathValue("workspaceId")
 	rawBody, err := io.ReadAll(io.LimitReader(r.Body, 50<<20))
@@ -1053,13 +1244,8 @@ func (s *Server) handleImportFinanzguruXLSX(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	conn := &domain.Connection{
-		WorkspaceID: wsID,
-		Provider:    "manual_import",
-		Name:        "Finanzguru XLSX Import",
-		Status:      "active",
-	}
-	if err := s.store.CreateConnection(r.Context(), conn); err != nil {
+	conn, err := s.importConnection(r.Context(), wsID, "Finanzguru XLSX Import")
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create import connection")
 		return
 	}

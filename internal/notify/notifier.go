@@ -39,13 +39,13 @@ const (
 // ChannelConfig holds the encrypted destination configuration for a notification channel.
 // Never returned in API responses or logs.
 type ChannelConfig struct {
-	URL          string `json:"url"`
-	Token        string `json:"token,omitempty"`
-	Topic        string `json:"topic,omitempty"`          // ntfy topic
-	RoomID       string `json:"room_id,omitempty"`        // Matrix room ID (!room:server)
-	Service      string `json:"service,omitempty"`        // Home Assistant notify service (e.g. "notify.mobile_app_phone")
-	HeaderName   string `json:"header_name,omitempty"`    // custom webhook auth header
-	HeaderValue  string `json:"header_value,omitempty"`   // custom webhook auth header value
+	URL         string `json:"url"`
+	Token       string `json:"token,omitempty"`
+	Topic       string `json:"topic,omitempty"`        // ntfy topic
+	RoomID      string `json:"room_id,omitempty"`      // Matrix room ID (!room:server)
+	Service     string `json:"service,omitempty"`      // Home Assistant notify service (e.g. "notify.mobile_app_phone")
+	HeaderName  string `json:"header_name,omitempty"`  // custom webhook auth header
+	HeaderValue string `json:"header_value,omitempty"` // custom webhook auth header value
 }
 
 // AlertEvent represents a single PII-safe alert message ready for delivery.

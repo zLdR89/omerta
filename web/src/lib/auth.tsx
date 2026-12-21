@@ -7,6 +7,8 @@ import {
   type SystemStatus,
   type Workspace,
 } from './api';
+import { loadPreferences, resetPreferences } from './preferences';
+import { usePersistentState } from './usePersistentState';
 
 interface AuthContextValue {
   loading: boolean;
@@ -16,6 +18,9 @@ interface AuthContextValue {
   workspaces: Workspace[];
   activeWorkspace: Workspace | null;
   persons: Person[];
+  /** Global person filter for the active workspace ('' = everyone). */
+  personFilter: string;
+  setPersonFilter: (id: string) => void;
   setActiveWorkspaceId: (id: string) => void;
   refreshSession: () => Promise<void>;
   refreshWorkspaces: () => Promise<void>;
@@ -67,14 +72,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     setLoading(true);
+    let demo = false;
     try {
       const status = await api.authStatus();
       setAuthStatus(status);
+      demo = Boolean(status.demo_mode);
     } catch {
       setAuthStatus({ initialized: true, registration_enabled: false });
     }
     try {
       const me = await api.me();
+      // The demo account is shared by every visitor: keep its preferences in this browser.
+      await loadPreferences({ remote: !demo });
       setPrincipal(me);
       const [wsRes, sysRes] = await Promise.all([
         api.listWorkspaces(),
@@ -112,6 +121,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [workspaces, activeWorkspaceId]
   );
 
+  const [storedPerson, setStoredPerson] = usePersistentState<string>(`person.${activeWorkspace?.id ?? ''}`, '');
+  const personFilter = persons.some((p) => p.id === storedPerson) ? storedPerson : '';
+  const setPersonFilter = useCallback((id: string) => setStoredPerson(id), [setStoredPerson]);
+
   const refreshPersons = useCallback(async () => {
     if (!principal || !activeWorkspace) {
       setPersons([]);
@@ -133,6 +146,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await api.logout();
     } finally {
+      resetPreferences();
       setPrincipal(null);
       setWorkspaces([]);
       setPersons([]);
@@ -149,6 +163,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       workspaces,
       activeWorkspace,
       persons,
+      personFilter,
+      setPersonFilter,
       setActiveWorkspaceId,
       refreshSession,
       refreshWorkspaces,
@@ -163,6 +179,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       workspaces,
       activeWorkspace,
       persons,
+      personFilter,
+      setPersonFilter,
       setActiveWorkspaceId,
       refreshSession,
       refreshWorkspaces,

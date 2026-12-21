@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -74,10 +72,11 @@ func (s *Store) CreatePerson(ctx context.Context, p *domain.Person) error {
 		p.CreatedAt = time.Now().UTC()
 	}
 	p.Name = strings.TrimSpace(p.Name)
+	p.ShortName = strings.TrimSpace(p.ShortName)
 	_, err := s.db.ExecContext(ctx, s.rebind(`
-		INSERT INTO persons (id, workspace_id, name, color, is_shared, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)
-	`), p.ID, p.WorkspaceID, p.Name, p.Color, p.IsShared, formatTime(p.CreatedAt))
+		INSERT INTO persons (id, workspace_id, name, short_name, color, is_shared, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`), p.ID, p.WorkspaceID, p.Name, p.ShortName, p.Color, p.IsShared, formatTime(p.CreatedAt))
 	return err
 }
 
@@ -85,10 +84,10 @@ func (s *Store) GetPerson(ctx context.Context, workspaceID, id string) (*domain.
 	var p domain.Person
 	var createdAt string
 	err := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT id, workspace_id, name, color, is_shared, created_at
+		SELECT id, workspace_id, name, short_name, color, is_shared, created_at
 		FROM persons
 		WHERE workspace_id = ? AND id = ?
-	`), workspaceID, id).Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.Color, &p.IsShared, &createdAt)
+	`), workspaceID, id).Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.ShortName, &p.Color, &p.IsShared, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -101,7 +100,7 @@ func (s *Store) GetPerson(ctx context.Context, workspaceID, id string) (*domain.
 
 func (s *Store) ListPersons(ctx context.Context, workspaceID string) ([]domain.Person, error) {
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
-		SELECT id, workspace_id, name, color, is_shared, created_at
+		SELECT id, workspace_id, name, short_name, color, is_shared, created_at
 		FROM persons
 		WHERE workspace_id = ?
 		ORDER BY is_shared ASC, name ASC
@@ -115,7 +114,7 @@ func (s *Store) ListPersons(ctx context.Context, workspaceID string) ([]domain.P
 	for rows.Next() {
 		var p domain.Person
 		var createdAt string
-		if err := rows.Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.Color, &p.IsShared, &createdAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.ShortName, &p.Color, &p.IsShared, &createdAt); err != nil {
 			return nil, err
 		}
 		if p.CreatedAt, err = parseTime(createdAt); err != nil {
@@ -128,11 +127,12 @@ func (s *Store) ListPersons(ctx context.Context, workspaceID string) ([]domain.P
 
 func (s *Store) UpdatePerson(ctx context.Context, p *domain.Person) error {
 	p.Name = strings.TrimSpace(p.Name)
+	p.ShortName = strings.TrimSpace(p.ShortName)
 	res, err := s.db.ExecContext(ctx, s.rebind(`
 		UPDATE persons
-		SET name = ?, color = ?, is_shared = ?
+		SET name = ?, short_name = ?, color = ?, is_shared = ?
 		WHERE workspace_id = ? AND id = ?
-	`), p.Name, p.Color, p.IsShared, p.WorkspaceID, p.ID)
+	`), p.Name, p.ShortName, p.Color, p.IsShared, p.WorkspaceID, p.ID)
 	if err != nil {
 		return err
 	}
@@ -157,27 +157,49 @@ func (s *Store) DeletePerson(ctx context.Context, workspaceID, id string) error 
 
 // ---------------- Filtered Accounts, Contracts & Transaction Patch ----------------
 
+// ListAccountsFiltered lists the workspace's accounts as users see them: accounts linked
+// into a primary are left out (their history shows under the primary).
 func (s *Store) ListAccountsFiltered(ctx context.Context, workspaceID, personID string) ([]domain.Account, error) {
+	out, err := s.listAccounts(ctx, workspaceID, personID, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.fillAccountLinks(ctx, workspaceID, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListAccountsWithLinked lists every account of the workspace, linked sources included.
+func (s *Store) ListAccountsWithLinked(ctx context.Context, workspaceID string) ([]domain.Account, error) {
+	return s.listAccounts(ctx, workspaceID, "", true)
+}
+
+func (s *Store) listAccounts(ctx context.Context, workspaceID, personID string, includeLinked bool) ([]domain.Account, error) {
 	var rows *sql.Rows
 	var err error
 	if strings.TrimSpace(personID) != "" {
 		rows, err = s.db.QueryContext(ctx, s.rebind(`
 			SELECT id, workspace_id, connection_id, external_id, name,
-			       iban_masked, iban_hash, account_type, currency,
-			       balance_minor, balance_updated_at, person_id, created_at, updated_at
+			       iban_masked, iban_hash, identity_hash, account_type, currency,
+			       balance_minor, balance_updated_at, person_id, created_at, updated_at,
+			       bank_name, product, nickname, hidden, sort_order, group_name,
+			       linked_account_id, link_locked
 			FROM accounts
-			WHERE workspace_id = ? AND person_id = ?
-			ORDER BY created_at ASC, name ASC
+			WHERE workspace_id = ? AND person_id = ? AND linked_account_id IS NULL
+			ORDER BY sort_order ASC, created_at ASC, name ASC
 		`), workspaceID, strings.TrimSpace(personID))
 	} else {
 		rows, err = s.db.QueryContext(ctx, s.rebind(`
 			SELECT id, workspace_id, connection_id, external_id, name,
-			       iban_masked, iban_hash, account_type, currency,
-			       balance_minor, balance_updated_at, person_id, created_at, updated_at
+			       iban_masked, iban_hash, identity_hash, account_type, currency,
+			       balance_minor, balance_updated_at, person_id, created_at, updated_at,
+			       bank_name, product, nickname, hidden, sort_order, group_name,
+			       linked_account_id, link_locked
 			FROM accounts
-			WHERE workspace_id = ?
-			ORDER BY created_at ASC, name ASC
-		`), workspaceID)
+			WHERE workspace_id = ? AND (linked_account_id IS NULL OR ? = TRUE)
+			ORDER BY sort_order ASC, created_at ASC, name ASC
+		`), workspaceID, includeLinked)
 	}
 	if err != nil {
 		return nil, err
@@ -192,36 +214,95 @@ func (s *Store) ListAccountsFiltered(ctx context.Context, workspaceID, personID 
 		}
 		out = append(out, *a)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	_ = rows.Close()
+	if err := s.fillLastTransactionDates(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.fillBankLogos(ctx, out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
-func (s *Store) UpdateAccountMetadata(ctx context.Context, workspaceID, accountID string, name, accountType, personID *string) error {
+// AccountPatch lists the user-editable account fields; nil fields stay unchanged.
+type AccountPatch struct {
+	Name        *string
+	Nickname    *string // empty string clears the nickname
+	AccountType *string
+	PersonID    *string // empty string clears the assignment
+	Hidden      *bool
+	GroupName   *string // empty string returns the account to its derived group
+}
+
+func (s *Store) UpdateAccountMetadata(ctx context.Context, workspaceID, accountID string, patch AccountPatch) error {
 	existing, err := s.GetAccount(ctx, workspaceID, accountID)
 	if err != nil {
 		return err
 	}
-	if name != nil && strings.TrimSpace(*name) != "" {
-		existing.Name = strings.TrimSpace(*name)
+	if patch.Name != nil && strings.TrimSpace(*patch.Name) != "" {
+		existing.Name = strings.TrimSpace(*patch.Name)
 	}
-	if accountType != nil && strings.TrimSpace(*accountType) != "" {
-		existing.AccountType = strings.TrimSpace(*accountType)
+	if patch.Nickname != nil {
+		existing.Nickname = strings.TrimSpace(*patch.Nickname)
 	}
-	if personID != nil {
-		if strings.TrimSpace(*personID) == "" {
+	if patch.AccountType != nil && strings.TrimSpace(*patch.AccountType) != "" {
+		existing.AccountType = strings.TrimSpace(*patch.AccountType)
+	}
+	if patch.PersonID != nil {
+		if strings.TrimSpace(*patch.PersonID) == "" {
 			existing.PersonID = nil
 		} else {
-			v := strings.TrimSpace(*personID)
+			v := strings.TrimSpace(*patch.PersonID)
 			existing.PersonID = &v
 		}
+	}
+	if patch.Hidden != nil {
+		existing.Hidden = *patch.Hidden
+	}
+	if patch.GroupName != nil {
+		g := strings.TrimSpace(*patch.GroupName)
+		if len([]rune(g)) > 40 {
+			g = string([]rune(g)[:40])
+		}
+		existing.GroupName = g
 	}
 	existing.UpdatedAt = time.Now().UTC()
 
 	_, err = s.db.ExecContext(ctx, s.rebind(`
 		UPDATE accounts
-		SET name = ?, account_type = ?, person_id = ?, updated_at = ?
+		SET name = ?, nickname = ?, account_type = ?, person_id = ?, hidden = ?, group_name = ?, updated_at = ?
 		WHERE workspace_id = ? AND id = ?
-	`), existing.Name, existing.AccountType, nullStringPtr(existing.PersonID), formatTime(existing.UpdatedAt), workspaceID, accountID)
+	`), existing.Name, existing.Nickname, existing.AccountType, nullStringPtr(existing.PersonID), existing.Hidden, existing.GroupName,
+		formatTime(existing.UpdatedAt), workspaceID, accountID)
 	return err
+}
+
+// ReorderAccounts stores the user's manual account order: accountIDs[i] gets sort_order i.
+// Accounts of the workspace that are not listed keep their order after the listed ones.
+func (s *Store) ReorderAccounts(ctx context.Context, workspaceID string, accountIDs []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, s.rebind(`UPDATE accounts SET sort_order = ? WHERE workspace_id = ?`),
+		len(accountIDs), workspaceID); err != nil {
+		return err
+	}
+	for i, id := range accountIDs {
+		res, err := tx.ExecContext(ctx, s.rebind(`UPDATE accounts SET sort_order = ? WHERE workspace_id = ? AND id = ?`),
+			i, workspaceID, id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) ListContractsFiltered(ctx context.Context, workspaceID, personID string) ([]domain.Contract, error) {
@@ -232,7 +313,7 @@ func (s *Store) ListContractsFiltered(ctx context.Context, workspaceID, personID
 			SELECT id, workspace_id, name, provider_name, category_id, person_id,
 			       amount_minor, previous_amount_minor, currency, interval, interval_days,
 			       next_due_date, cancellation_notice_days, renewal_date,
-			       confidence_score, detection_source, status, created_at, updated_at
+			       confidence_score, detection_source, status, created_at, updated_at, kind
 			FROM contracts
 			WHERE workspace_id = ? AND person_id = ?
 			ORDER BY status ASC, name ASC
@@ -242,7 +323,7 @@ func (s *Store) ListContractsFiltered(ctx context.Context, workspaceID, personID
 			SELECT id, workspace_id, name, provider_name, category_id, person_id,
 			       amount_minor, previous_amount_minor, currency, interval, interval_days,
 			       next_due_date, cancellation_notice_days, renewal_date,
-			       confidence_score, detection_source, status, created_at, updated_at
+			       confidence_score, detection_source, status, created_at, updated_at, kind
 			FROM contracts
 			WHERE workspace_id = ?
 			ORDER BY status ASC, name ASC
@@ -369,6 +450,79 @@ func (s *Store) ListEnableBankingApps(ctx context.Context, workspaceID string) (
 	return out, rows.Err()
 }
 
+// GetEnableBankingAppForUser loads an Enable Banking app by ID if userID belongs to its owning workspace.
+func (s *Store) GetEnableBankingAppForUser(ctx context.Context, userID, id string) (*domain.EnableBankingApp, error) {
+	row := s.db.QueryRowContext(ctx, s.rebind(`
+		SELECT a.id, a.workspace_id, a.name, a.app_id, a.certificate_pem,
+		       a.encrypted_private_key, a.redirect_url, a.created_at, a.updated_at
+		FROM enable_banking_apps a
+		INNER JOIN workspace_members m ON m.workspace_id = a.workspace_id
+		WHERE m.user_id = ? AND a.id = ?
+	`), userID, id)
+	return scanEnableBankingApp(row)
+}
+
+// ListEnableBankingAppsForUser lists all Enable Banking apps across workspaces that userID belongs to,
+// ordering apps from preferredWorkspaceID first so a single setup can be reused across workspaces.
+func (s *Store) ListEnableBankingAppsForUser(ctx context.Context, userID, preferredWorkspaceID string) ([]domain.EnableBankingApp, error) {
+	rows, err := s.db.QueryContext(ctx, s.rebind(`
+		SELECT a.id, a.workspace_id, a.name, a.app_id, a.certificate_pem,
+		       a.encrypted_private_key, a.redirect_url, a.created_at, a.updated_at
+		FROM enable_banking_apps a
+		INNER JOIN workspace_members m ON m.workspace_id = a.workspace_id
+		WHERE m.user_id = ?
+		ORDER BY CASE WHEN a.workspace_id = ? THEN 0 ELSE 1 END ASC,
+		         a.updated_at DESC, a.created_at DESC
+	`), userID, preferredWorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []domain.EnableBankingApp
+	seenAppID := make(map[string]bool)
+	for rows.Next() {
+		app, err := scanEnableBankingApp(rows)
+		if err != nil {
+			return nil, err
+		}
+		key := strings.TrimSpace(app.AppID)
+		if key != "" && seenAppID[key] {
+			continue
+		}
+		if key != "" {
+			seenAppID[key] = true
+		}
+		out = append(out, *app)
+	}
+	return out, rows.Err()
+}
+
+// ListAllEnableBankingConnections returns all enable_banking connections across workspaces (for startup backfill).
+func (s *Store) ListAllEnableBankingConnections(ctx context.Context) ([]domain.Connection, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, workspace_id, provider, name, status,
+		       consent_expires_at, encrypted_config, last_sync_at, created_at, updated_at
+		FROM connections
+		WHERE provider = 'enable_banking' AND encrypted_config <> ''
+		ORDER BY created_at ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []domain.Connection
+	for rows.Next() {
+		c, err := scanConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) UpdateEnableBankingApp(ctx context.Context, app *domain.EnableBankingApp) error {
 	app.UpdatedAt = time.Now().UTC()
 	app.HasPrivateKey = app.EncryptedPrivateKey != ""
@@ -436,8 +590,10 @@ func (s *Store) ListAccountMergeSuggestions(ctx context.Context, workspaceID str
 		return nil, err
 	}
 	connProvider := make(map[string]string, len(conns))
+	connName := make(map[string]string, len(conns))
 	for _, c := range conns {
 		connProvider[c.ID] = c.Provider
+		connName[c.ID] = c.Name
 	}
 
 	txCounts := make(map[string]int, len(accts))
@@ -463,32 +619,25 @@ func (s *Store) ListAccountMergeSuggestions(ctx context.Context, workspaceID str
 		return nil, err
 	}
 
-	byIBAN := make(map[string][]domain.Account)
-	for _, a := range accts {
-		if strings.TrimSpace(a.IBANHash) == "" {
-			continue
-		}
-		byIBAN[a.IBANHash] = append(byIBAN[a.IBANHash], a)
-	}
-
 	var suggestions []domain.AccountMergeSuggestion
-	for _, group := range byIBAN {
+	suggestedPairs := make(map[string]bool)
+	suggestedAcct := make(map[string]bool)
+
+	appendGroup := func(group []domain.Account, reason string) {
 		if len(group) < 2 {
-			continue
+			return
 		}
-		// Pick the live bank account (non-import) as target; fall back to newest account.
 		targetIdx := 0
 		foundLive := false
 		for i, a := range group {
 			prov := connProvider[a.ConnectionID]
-			if prov != "" && prov != "manual_import" && prov != "finanzguru_xlsx" && prov != "csv_import" {
+			if prov != "" && !importProviders[prov] {
 				targetIdx = i
 				foundLive = true
 				break
 			}
 		}
 		if !foundLive {
-			// Pick the account with the latest update timestamp as target.
 			for i := 1; i < len(group); i++ {
 				if group[i].UpdatedAt.After(group[targetIdx].UpdatedAt) {
 					targetIdx = i
@@ -500,6 +649,14 @@ func (s *Store) ListAccountMergeSuggestions(ctx context.Context, workspaceID str
 			if i == targetIdx {
 				continue
 			}
+			pairKey := src.ID + "->" + target.ID
+			revKey := target.ID + "->" + src.ID
+			if suggestedPairs[pairKey] || suggestedPairs[revKey] {
+				continue
+			}
+			suggestedPairs[pairKey] = true
+			suggestedAcct[src.ID] = true
+			suggestedAcct[target.ID] = true
 			suggestions = append(suggestions, domain.AccountMergeSuggestion{
 				SourceAccount:  src,
 				TargetAccount:  target,
@@ -507,240 +664,100 @@ func (s *Store) ListAccountMergeSuggestions(ctx context.Context, workspaceID str
 				TargetProvider: connProvider[target.ConnectionID],
 				SourceTxCount:  txCounts[src.ID],
 				TargetTxCount:  txCounts[target.ID],
-				MatchReason:    "iban_hash",
+				MatchReason:    reason,
 			})
 		}
 	}
-	return suggestions, nil
-}
 
-// MergeAccounts transfers transactions from sourceAccountID into targetAccountID atomically,
-// deduplicating exact dedup_hash matches and overlapping date+amount+counterparty entries,
-// preserving the target account's live balance, and deleting the emptied source account.
-func (s *Store) MergeAccounts(
-	ctx context.Context,
-	workspaceID, sourceAccountID, targetAccountID string,
-	dryRun bool,
-	reencrypt ReencryptFunc,
-) (*domain.AccountMergeResult, error) {
-	if sourceAccountID == "" || targetAccountID == "" {
-		return nil, errors.New("source_account_id and target_account_id are required")
-	}
-	if sourceAccountID == targetAccountID {
-		return nil, errors.New("source and target accounts must be different")
-	}
-
-	srcAcct, err := s.GetAccount(ctx, workspaceID, sourceAccountID)
-	if err != nil {
-		return nil, fmt.Errorf("source account: %w", err)
-	}
-	dstAcct, err := s.GetAccount(ctx, workspaceID, targetAccountID)
-	if err != nil {
-		return nil, fmt.Errorf("target account: %w", err)
-	}
-	if srcAcct.Currency != "" && dstAcct.Currency != "" && !strings.EqualFold(srcAcct.Currency, dstAcct.Currency) {
-		return nil, fmt.Errorf("cannot merge accounts with different currencies (%s vs %s)", srcAcct.Currency, dstAcct.Currency)
-	}
-
-	srcTxs, err := s.ListTransactions(ctx, domain.TransactionFilter{
-		WorkspaceID: workspaceID,
-		AccountID:   sourceAccountID,
-		Unlimited:   true,
-	})
-	if err != nil {
-		return nil, err
-	}
-	dstTxs, err := s.ListTransactions(ctx, domain.TransactionFilter{
-		WorkspaceID: workspaceID,
-		AccountID:   targetAccountID,
-		Unlimited:   true,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	dstDedupSet := make(map[string]int, len(dstTxs))
-	dstExtSet := make(map[string]int, len(dstTxs))
-	dstUsed := make([]bool, len(dstTxs))
-	for i, dt := range dstTxs {
-		dstDedupSet[dt.DedupHash] = i
-		if ext := strings.TrimSpace(dt.ExternalID); ext != "" {
-			dstExtSet[ext] = i
+	// 1. Match accounts sharing the same HMAC-hashed IBAN + currency.
+	byIBAN := make(map[string][]domain.Account)
+	for _, a := range accts {
+		if strings.TrimSpace(a.IBANHash) == "" || a.LinkLocked {
+			continue
 		}
+		key := a.IBANHash + "|" + strings.ToUpper(a.Currency)
+		byIBAN[key] = append(byIBAN[key], a)
+	}
+	for _, group := range byIBAN {
+		appendGroup(group, "iban_hash")
 	}
 
-	type mergeAction struct {
-		srcTx      domain.Transaction
-		dupTarget  *domain.Transaction
-		newDedup   string
-		newRawEnc  string
+	// 2. Match non-IBAN accounts sharing the same HMAC-hashed identity + currency (e.g. PayPal e-mail).
+	byIdentity := make(map[string][]domain.Account)
+	for _, a := range accts {
+		if strings.TrimSpace(a.IdentityHash) == "" || a.LinkLocked {
+			continue
+		}
+		key := a.IdentityHash + "|" + strings.ToUpper(a.Currency)
+		byIdentity[key] = append(byIdentity[key], a)
 	}
-	var actions []mergeAction
-	moved := 0
-	deduped := 0
+	for _, group := range byIdentity {
+		appendGroup(group, "identity_hash")
+	}
 
-	oldRawAAD := fmt.Sprintf("workspace:%s:account:%s", workspaceID, sourceAccountID)
-	newRawAAD := fmt.Sprintf("workspace:%s:account:%s", workspaceID, targetAccountID)
-
-	for _, stx := range srcTxs {
-		matchIdx := -1
-		if idx, ok := dstDedupSet[stx.DedupHash]; ok && !dstUsed[idx] {
-			matchIdx = idx
-		} else if ext := strings.TrimSpace(stx.ExternalID); ext != "" {
-			if idx, ok := dstExtSet[ext]; ok && !dstUsed[idx] {
-				matchIdx = idx
-			}
+	// 3. PayPal fallback: when a workspace has one unmatched PayPal import and one unmatched
+	// live PayPal account in the same currency, suggest linking for user confirmation.
+	paypalImportsByCur := make(map[string][]domain.Account)
+	paypalLiveByCur := make(map[string][]domain.Account)
+	for _, a := range accts {
+		if suggestedAcct[a.ID] || a.LinkLocked || strings.TrimSpace(a.IBANHash) != "" {
+			continue
+		}
+		isPayPal := strings.Contains(strings.ToLower(a.Name), "paypal") ||
+			strings.Contains(strings.ToLower(a.BankName), "paypal") ||
+			strings.Contains(strings.ToLower(connName[a.ConnectionID]), "paypal")
+		if !isPayPal {
+			continue
+		}
+		cur := strings.ToUpper(strings.TrimSpace(a.Currency))
+		prov := connProvider[a.ConnectionID]
+		if prov == "" || importProviders[prov] {
+			paypalImportsByCur[cur] = append(paypalImportsByCur[cur], a)
 		} else {
-			// Overlap matching: same booking date (day), exact minor amount, currency, and compatible counterparty.
-			srcDay := stx.BookingDate.UTC().Format("2006-01-02")
-			srcCP := normalizeMergeText(stx.CounterpartyName)
-			for i, dt := range dstTxs {
-				if dstUsed[i] {
-					continue
-				}
-				if dt.AmountMinor != stx.AmountMinor || !strings.EqualFold(dt.Currency, stx.Currency) {
-					continue
-				}
-				if dt.BookingDate.UTC().Format("2006-01-02") != srcDay {
-					continue
-				}
-				dstCP := normalizeMergeText(dt.CounterpartyName)
-				if counterpartiesCompatible(srcCP, dstCP) {
-					matchIdx = i
-					break
-				}
-			}
+			paypalLiveByCur[cur] = append(paypalLiveByCur[cur], a)
 		}
+	}
+	for cur, imports := range paypalImportsByCur {
+		lives := paypalLiveByCur[cur]
+		if len(imports) == 1 && len(lives) == 1 {
+			appendGroup([]domain.Account{imports[0], lives[0]}, "paypal_provider")
+		}
+	}
 
-		if matchIdx >= 0 {
-			dstUsed[matchIdx] = true
-			deduped++
-			dt := dstTxs[matchIdx]
-			actions = append(actions, mergeAction{srcTx: stx, dupTarget: &dt})
+	// 4. Amazon Visa (Openbank Pay / Zinia) fallback: when a workspace has one unmatched
+	// historical Amazon Visa import and one unmatched live openbankpay account in the same
+	// currency, suggest linking for user confirmation.
+	amzImportsByCur := make(map[string][]domain.Account)
+	amzLiveByCur := make(map[string][]domain.Account)
+	for _, a := range accts {
+		if suggestedAcct[a.ID] || a.LinkLocked || strings.TrimSpace(a.IBANHash) != "" {
 			continue
 		}
-
-		moved++
-		newHash := stx.DedupHash
-		if _, exists := dstDedupSet[newHash]; exists {
-			h := sha256.Sum256([]byte("merged|" + targetAccountID + "|" + stx.ID + "|" + stx.DedupHash))
-			newHash = hex.EncodeToString(h[:])
-		}
-		dstDedupSet[newHash] = -1
-
-		newRaw := stx.RawPayloadEncrypted
-		if newRaw != "" && reencrypt != nil {
-			reenc, err := reencrypt(newRaw, oldRawAAD, newRawAAD)
-			if err != nil {
-				return nil, fmt.Errorf("re-encrypt transaction payload: %w", err)
-			}
-			newRaw = reenc
-		}
-		actions = append(actions, mergeAction{
-			srcTx:     stx,
-			newDedup:  newHash,
-			newRawEnc: newRaw,
-		})
-	}
-
-	res := &domain.AccountMergeResult{
-		SourceAccountID:          sourceAccountID,
-		TargetAccountID:          targetAccountID,
-		TransactionsMoved:        moved,
-		TransactionsDeduplicated: deduped,
-		SourceDeleted:            !dryRun,
-		DryRun:                   dryRun,
-	}
-	if dryRun {
-		return res, nil
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	nowStr := formatTime(time.Now().UTC())
-
-	for _, act := range actions {
-		if act.dupTarget != nil {
-			// Preserve user classification from historical import when target lacks it.
-			needUpdate := false
-			catID := act.dupTarget.CategoryID
-			if catID == nil && act.srcTx.CategoryID != nil {
-				catID = act.srcTx.CategoryID
-				needUpdate = true
-			}
-			contractID := act.dupTarget.ContractID
-			if contractID == nil && act.srcTx.ContractID != nil {
-				contractID = act.srcTx.ContractID
-				needUpdate = true
-			}
-			personID := act.dupTarget.PersonID
-			if personID == nil && act.srcTx.PersonID != nil {
-				personID = act.srcTx.PersonID
-				needUpdate = true
-			}
-			if needUpdate {
-				if _, err := tx.ExecContext(ctx, s.rebind(`
-					UPDATE transactions
-					SET category_id = ?, contract_id = ?, person_id = ?, updated_at = ?
-					WHERE workspace_id = ? AND id = ?
-				`), nullStringPtr(catID), nullStringPtr(contractID), nullStringPtr(personID), nowStr, workspaceID, act.dupTarget.ID); err != nil {
-					_ = tx.Rollback()
-					return nil, err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, s.rebind(`
-				DELETE FROM transactions WHERE workspace_id = ? AND id = ?
-			`), workspaceID, act.srcTx.ID); err != nil {
-				_ = tx.Rollback()
-				return nil, err
-			}
+		prov := connProvider[a.ConnectionID]
+		combined := strings.ToLower(a.Name + " " + a.BankName + " " + connName[a.ConnectionID])
+		isAmazonVisa := prov == "openbankpay" ||
+			strings.Contains(combined, "amazon visa") ||
+			strings.Contains(combined, "openbank pay") ||
+			strings.Contains(combined, "openbankpay") ||
+			strings.Contains(combined, "zinia")
+		if !isAmazonVisa {
 			continue
 		}
-
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE transactions
-			SET account_id = ?, dedup_hash = ?, raw_payload_encrypted = ?, updated_at = ?
-			WHERE workspace_id = ? AND id = ?
-		`), targetAccountID, act.newDedup, act.newRawEnc, nowStr, workspaceID, act.srcTx.ID); err != nil {
-			_ = tx.Rollback()
-			return nil, err
+		cur := strings.ToUpper(strings.TrimSpace(a.Currency))
+		if prov == "" || importProviders[prov] {
+			amzImportsByCur[cur] = append(amzImportsByCur[cur], a)
+		} else {
+			amzLiveByCur[cur] = append(amzLiveByCur[cur], a)
+		}
+	}
+	for cur, imports := range amzImportsByCur {
+		lives := amzLiveByCur[cur]
+		if len(imports) == 1 && len(lives) == 1 {
+			appendGroup([]domain.Account{imports[0], lives[0]}, "amazon_visa_provider")
 		}
 	}
 
-	// Inherit person assignment on target account if target doesn't have one yet.
-	if dstAcct.PersonID == nil && srcAcct.PersonID != nil {
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE accounts SET person_id = ?, updated_at = ? WHERE workspace_id = ? AND id = ?
-		`), nullStringPtr(srcAcct.PersonID), nowStr, workspaceID, targetAccountID); err != nil {
-			_ = tx.Rollback()
-			return nil, err
-		}
-	}
-
-	// Delete the emptied source account atomically.
-	if _, err := tx.ExecContext(ctx, s.rebind(`
-		DELETE FROM accounts WHERE workspace_id = ? AND id = ?
-	`), workspaceID, sourceAccountID); err != nil {
-		_ = tx.Rollback()
-		return nil, err
-	}
-
-	// Clean up orphaned manual_import connection if it has zero remaining accounts.
-	var remaining int
-	if err := tx.QueryRowContext(ctx, s.rebind(`
-		SELECT COUNT(*) FROM accounts WHERE connection_id = ?
-	`), srcAcct.ConnectionID).Scan(&remaining); err == nil && remaining == 0 {
-		_, _ = tx.ExecContext(ctx, s.rebind(`
-			DELETE FROM connections WHERE workspace_id = ? AND id = ? AND provider = 'manual_import'
-		`), workspaceID, srcAcct.ConnectionID)
-	}
-
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-	return res, nil
+	return suggestions, nil
 }
 
 func normalizeMergeText(s string) string {
@@ -795,7 +812,7 @@ func (s *Store) MoveConnectionToWorkspace(
 	}
 
 	// Preload accounts and any transactions with encrypted raw payloads for AAD re-encryption.
-	allAccts, err := s.ListAccounts(ctx, srcWorkspaceID)
+	allAccts, err := s.ListAccountsWithLinked(ctx, srcWorkspaceID)
 	if err != nil {
 		return err
 	}
@@ -806,6 +823,11 @@ func (s *Store) MoveConnectionToWorkspace(
 		}
 	}
 
+	// Links and duplicate marks never span workspaces: split them before the move.
+	if err := s.DetachLinks(ctx, srcWorkspaceID, acctIDs); err != nil {
+		return err
+	}
+
 	type rawReenc struct {
 		txID   string
 		newEnc string
@@ -813,9 +835,11 @@ func (s *Store) MoveConnectionToWorkspace(
 	var rawUpdates []rawReenc
 	for _, acctID := range acctIDs {
 		txs, err := s.ListTransactions(ctx, domain.TransactionFilter{
-			WorkspaceID: srcWorkspaceID,
-			AccountID:   acctID,
-			Unlimited:   true,
+			WorkspaceID:       srcWorkspaceID,
+			AccountID:         acctID,
+			ExactAccount:      true,
+			IncludeDuplicates: true,
+			Unlimited:         true,
 		})
 		if err != nil {
 			return err
@@ -888,7 +912,10 @@ func (s *Store) MoveConnectionToWorkspace(
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.RefreshLinks(ctx, srcWorkspaceID, dstWorkspaceID)
 }
 
 // MoveAccountToWorkspace moves a single account (and its transactions) into dstWorkspaceID
@@ -905,6 +932,10 @@ func (s *Store) MoveAccountToWorkspace(
 	}
 	acct, err := s.GetAccount(ctx, srcWorkspaceID, accountID)
 	if err != nil {
+		return err
+	}
+	// Links and duplicate marks never span workspaces: split them before the move.
+	if err := s.DetachLinks(ctx, srcWorkspaceID, []string{accountID}); err != nil {
 		return err
 	}
 
@@ -946,9 +977,11 @@ func (s *Store) MoveAccountToWorkspace(
 
 	// Re-encrypt transaction raw payloads if present.
 	txs, err := s.ListTransactions(ctx, domain.TransactionFilter{
-		WorkspaceID: srcWorkspaceID,
-		AccountID:   accountID,
-		Unlimited:   true,
+		WorkspaceID:       srcWorkspaceID,
+		AccountID:         accountID,
+		ExactAccount:      true,
+		IncludeDuplicates: true,
+		Unlimited:         true,
 	})
 	if err != nil {
 		return err
@@ -1024,5 +1057,23 @@ func (s *Store) MoveAccountToWorkspace(
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return s.RefreshLinks(ctx, srcWorkspaceID, dstWorkspaceID)
+}
+
+// SetAccountBalance overwrites the stored balance of one account; the demo seed
+// uses it to line balances up with the bookings it generated.
+func (s *Store) SetAccountBalance(ctx context.Context, workspaceID, accountID string, balanceMinor int64) error {
+	res, err := s.db.ExecContext(ctx, s.rebind(`
+		UPDATE accounts SET balance_minor = ?, updated_at = ? WHERE workspace_id = ? AND id = ?
+	`), balanceMinor, formatTime(time.Now().UTC()), workspaceID, accountID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

@@ -76,7 +76,7 @@ func TestStorePostgresParity(t *testing.T) {
 	// Clean tables for isolated parity run.
 	for _, tbl := range []string{
 		"holdings", "securities", "budgets", "notification_deliveries", "notification_channels",
-		"enable_banking_apps", "oauth_states", "sync_runs", "api_tokens", "rules", "transactions", "contracts",
+		"enable_banking_apps", "oauth_states", "sync_runs", "api_tokens", "audit_events", "device_pairings", "devices", "rules", "transactions", "contracts",
 		"categories", "accounts", "persons", "connections", "workspace_members",
 		"workspaces", "sessions", "users", "fx_rates", "instance_metadata",
 	} {
@@ -104,6 +104,19 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 	gotUser, err := st.GetUserByEmail(ctx, "ALICE@example.test")
 	if err != nil || gotUser.ID != user.ID {
 		t.Fatalf("GetUserByEmail: got=%v err=%v", gotUser, err)
+	}
+
+	// Per-user UI preferences: empty document first, then upsert twice.
+	if prefs, err := st.GetUserPreferences(ctx, user.ID); err != nil || prefs != "{}" {
+		t.Fatalf("GetUserPreferences empty: got=%q err=%v", prefs, err)
+	}
+	for _, doc := range []string{`{"sidebar":"rail"}`, `{"analytics.period":3}`} {
+		if err := st.SetUserPreferences(ctx, user.ID, doc); err != nil {
+			t.Fatalf("SetUserPreferences: %v", err)
+		}
+		if prefs, err := st.GetUserPreferences(ctx, user.ID); err != nil || prefs != doc {
+			t.Fatalf("GetUserPreferences: got=%q want=%q err=%v", prefs, doc, err)
+		}
 	}
 	sess := &domain.Session{
 		UserID:    user.ID,
@@ -376,7 +389,7 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 	if err != nil || len(persons) != 2 {
 		t.Fatalf("ListPersons: len=%d err=%v", len(persons), err)
 	}
-	if err := st.UpdateAccountMetadata(ctx, wsPersonal.ID, acct.ID, nil, nil, &personA.ID); err != nil {
+	if err := st.UpdateAccountMetadata(ctx, wsPersonal.ID, acct.ID, AccountPatch{PersonID: &personA.ID}); err != nil {
 		t.Fatalf("UpdateAccountMetadata person: %v", err)
 	}
 	filteredAccts, err := st.ListAccountsFiltered(ctx, wsPersonal.ID, personA.ID)
@@ -465,25 +478,67 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 	if err != nil || len(suggestions) != 1 || suggestions[0].SourceAccount.ID != impAcct.ID || suggestions[0].TargetAccount.ID != acct.ID {
 		t.Fatalf("ListAccountMergeSuggestions: %+v err=%v", suggestions, err)
 	}
-	dryRes, err := st.MergeAccounts(ctx, wsPersonal.ID, impAcct.ID, acct.ID, true, nil)
+	dryRes, err := st.MergeAccounts(ctx, wsPersonal.ID, impAcct.ID, acct.ID, true)
 	if err != nil || !dryRes.DryRun || dryRes.TransactionsMoved != 1 || dryRes.TransactionsDeduplicated != 1 || dryRes.SourceDeleted {
 		t.Fatalf("MergeAccounts dry-run: %+v err=%v", dryRes, err)
 	}
-	mergeRes, err := st.MergeAccounts(ctx, wsPersonal.ID, impAcct.ID, acct.ID, false, nil)
-	if err != nil || mergeRes.TransactionsMoved != 1 || mergeRes.TransactionsDeduplicated != 1 || !mergeRes.SourceDeleted {
+	mergeRes, err := st.MergeAccounts(ctx, wsPersonal.ID, impAcct.ID, acct.ID, false)
+	if err != nil || mergeRes.TransactionsMoved != 1 || mergeRes.TransactionsDeduplicated != 1 || mergeRes.SourceDeleted {
 		t.Fatalf("MergeAccounts execute: %+v err=%v", mergeRes, err)
 	}
-	if _, err := st.GetAccount(ctx, wsPersonal.ID, impAcct.ID); err != ErrNotFound {
-		t.Fatalf("expected merged source account to be deleted, got %v", err)
+	// Merging links: the source stays stored, but is listed only under its primary.
+	linkedSrc, err := st.GetAccount(ctx, wsPersonal.ID, impAcct.ID)
+	if err != nil || linkedSrc.LinkedAccountID == nil || *linkedSrc.LinkedAccountID != acct.ID {
+		t.Fatalf("expected the source linked into the target, got %+v err=%v", linkedSrc, err)
+	}
+	listed, err := st.ListAccounts(ctx, wsPersonal.ID)
+	if err != nil {
+		t.Fatalf("ListAccounts: %v", err)
+	}
+	for _, a := range listed {
+		if a.ID == impAcct.ID {
+			t.Fatalf("linked source must not be listed")
+		}
+		if a.ID == acct.ID && (len(a.LinkedSources) != 1 || a.LinkedSources[0].HiddenDuplicates != 1) {
+			t.Fatalf("expected one linked source with one hidden duplicate, got %+v", a.LinkedSources)
+		}
 	}
 	mergedTxs, err := st.ListTransactions(ctx, domain.TransactionFilter{WorkspaceID: wsPersonal.ID, AccountID: acct.ID})
 	if err != nil || len(mergedTxs) != 2 {
 		t.Fatalf("expected 2 deduplicated transactions on target account, got %d err=%v", len(mergedTxs), err)
 	}
+	for _, mt := range mergedTxs {
+		if mt.AccountID != acct.ID {
+			t.Fatalf("linked bookings must show under the primary account, got %s", mt.AccountID)
+		}
+	}
+	if n, err := st.CountTransactions(ctx, domain.TransactionFilter{WorkspaceID: wsPersonal.ID, AccountID: acct.ID}); err != nil || n != 2 {
+		t.Fatalf("CountTransactions must skip hidden duplicates: %d err=%v", n, err)
+	}
 	// Live target balance must remain intact.
 	reloadedTarget, err := st.GetAccount(ctx, wsPersonal.ID, acct.ID)
 	if err != nil || reloadedTarget.BalanceMinor != 260075 {
 		t.Fatalf("expected live target balance 260075 preserved, got %+v err=%v", reloadedTarget, err)
+	}
+	// Unlinking splits the accounts again, brings the hidden copy back and stays split.
+	if err := st.UnlinkAccount(ctx, wsPersonal.ID, impAcct.ID); err != nil {
+		t.Fatalf("UnlinkAccount: %v", err)
+	}
+	if all, err := st.ListTransactions(ctx, domain.TransactionFilter{WorkspaceID: wsPersonal.ID}); err != nil || len(all) != 3 {
+		t.Fatalf("expected 3 visible bookings after unlinking, got %d err=%v", len(all), err)
+	}
+	if err := st.RefreshLinks(ctx, wsPersonal.ID); err != nil {
+		t.Fatalf("RefreshLinks: %v", err)
+	}
+	if again, _ := st.GetAccount(ctx, wsPersonal.ID, impAcct.ID); again.LinkedAccountID != nil {
+		t.Fatalf("a split link must not be restored automatically")
+	}
+	if sug, _ := st.ListAccountMergeSuggestions(ctx, wsPersonal.ID); len(sug) != 0 {
+		t.Fatalf("a split link must not be suggested again, got %d", len(sug))
+	}
+	// Delete the import again so the move test below sees the live account alone.
+	if err := st.DeleteConnection(ctx, wsPersonal.ID, impConn.ID); err != nil {
+		t.Fatalf("DeleteConnection import: %v", err)
 	}
 
 	// 13. Phase 2: Move Connection Between Workspaces with AAD Re-Encryption
@@ -507,8 +562,8 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 		t.Fatalf("expected moved account in business workspace with cleared person_id, got %+v err=%v", bizAccts, err)
 	}
 	bizMovedTxs, err := st.ListTransactions(ctx, domain.TransactionFilter{WorkspaceID: wsBusiness.ID})
-	if err != nil || len(bizMovedTxs) != 2 {
-		t.Fatalf("expected 2 moved transactions in business workspace, got %d err=%v", len(bizMovedTxs), err)
+	if err != nil || len(bizMovedTxs) != 1 {
+		t.Fatalf("expected 1 moved transaction in business workspace, got %d err=%v", len(bizMovedTxs), err)
 	}
 
 	// 14. Phase 2.5: Multi-Workspace API Tokens, Notification Channels, Budgets, Securities & Holdings
@@ -603,4 +658,12 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 	if err != nil || len(details) != 1 || details[0].CostBasisMinor != 100000 || details[0].UnrealizedGainMinor != 25000 || details[0].UnrealizedGainBps != 2500 {
 		t.Fatalf("ListHoldingDetails: %+v err=%v", details, err)
 	}
+
+	runDeviceParitySuite(t, st, user.ID)
+	runAccountLabelParitySuite(t, st, wsBusiness.ID)
+	presWS := &domain.Workspace{Name: "Presentation", DefaultCurrency: "EUR"}
+	if err := st.CreateWorkspace(context.Background(), presWS, user.ID); err != nil {
+		t.Fatalf("CreateWorkspace presentation: %v", err)
+	}
+	runAccountPresentationParitySuite(t, st, presWS.ID)
 }

@@ -44,8 +44,7 @@ func (s *Server) handleListFXRates(w http.ResponseWriter, r *http.Request) {
 // handleRefreshFXRates fetches and stores the latest ECB daily reference rates (simulated in demo/sandbox mode).
 func (s *Server) handleRefreshFXRates(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p == nil || p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "FX rate refresh requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	rates, err := s.effectiveFXService().RefreshECB(r.Context())
@@ -66,8 +65,7 @@ func (s *Server) handleRefreshFXRates(w http.ResponseWriter, r *http.Request) {
 // handleWorkspaceDigest previews or dispatches an on-demand weekly/monthly PII-free financial digest.
 func (s *Server) handleWorkspaceDigest(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p == nil || p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "financial digest dispatch requires user session")
+	if !s.allowUserPrincipal(w, r, p, userAdmin) {
 		return
 	}
 	wsID := r.PathValue("workspaceId")

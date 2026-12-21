@@ -13,5 +13,8 @@ Every contributor and AI coding agent must respect active ADRs alongside [AGENTS
 | [ADR-0006](./0006-sqlite-postgresql-parity.md) | SQLite (WAL) Default with PostgreSQL Parity | Accepted | 2026-12-18 |
 | [ADR-0007](./0007-ai-and-mcp-least-privilege-pii-redaction.md) | AI & MCP Access — Read-Only Scoped Tokens and Mandatory PII Redaction | Accepted | 2026-12-18 |
 | [ADR-0008](./0008-connector-abstraction-and-dedup.md) | Provider-Agnostic Connector Interface with Deterministic Deduplication | Accepted | 2026-12-18 |
+| [ADR-0009](./0009-mobile-device-auth-and-elevation.md) | Mobile Device Pairing, Per-Device Tokens, and Biometric Admin Elevation | Accepted | 2026-12-18 |
+| [ADR-0010](./0010-linked-accounts-and-duplicate-bookings.md) | Linked Accounts and Duplicate Bookings Across Sources | Accepted | 2026-12-19 |
+| [ADR-0011](./0011-optional-portal-sync-sidecar.md) | Optional Portal-Sync Sidecar for Non-PSD2 Card Issuers | Accepted | 2026-12-20 |
 
 ADRs 0002–0008 record decisions that were already in effect since `v0.1.0`; they were written down retroactively before the public launch.

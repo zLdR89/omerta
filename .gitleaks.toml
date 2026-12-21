@@ -3,6 +3,15 @@ title = "Omerta Secret & Financial PII Guardrails"
 [extend]
 useDefault = true
 
+# API token prefixes (omrt_ + 7 hex chars) are display-only, never usable secrets;
+# captured demo fixtures list them for the synthetic demo tokens.
+[allowlist]
+description = "Display-only API token prefixes"
+regexTarget = "line"
+regexes = [
+  '''"token_prefix": "omrt_[0-9a-f]{7}"''',
+]
+
 [[rules]]
 id = "omerta-iban-leak"
 description = "Potential real IBAN detected in repository"

@@ -18,6 +18,7 @@ import (
 	"github.com/zLdR89/omerta/internal/connector"
 	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
+	"github.com/zLdR89/omerta/internal/intel"
 	"github.com/zLdR89/omerta/internal/notify"
 	"github.com/zLdR89/omerta/internal/store"
 )
@@ -107,6 +108,8 @@ type SeedSummary struct {
 	Tokens              int
 	NotificationChans   int
 	Deliveries          int
+	Devices             int
+	AuditEvents         int
 	MCPToken            string
 }
 
@@ -193,8 +196,19 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 	}
 
 	var preservedSessions []store.SessionSnapshot
+	var preservedDevices []domain.Device
 	if opts.PreserveSessions && isDemoDB {
 		preservedSessions, _ = st.ListActiveSessionsForUser(ctx, DemoUserID(), now)
+		// Keep visitor-paired mobile app devices alive across scheduled resets (ADR-0009);
+		// the seeded showcase device is recreated below.
+		if devs, err := st.ListDevicesForUser(ctx, DemoUserID()); err == nil {
+			for _, d := range devs {
+				if d.ID != demoID("device:showcase-phone") {
+					d.ElevatedUntil, d.ChallengeHash, d.ChallengeExpiresAt = nil, "", nil
+					preservedDevices = append(preservedDevices, d)
+				}
+			}
+		}
 	}
 
 	if !isEmpty {
@@ -238,6 +252,9 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 	for _, snap := range preservedSessions {
 		_ = st.RestoreSessionSnapshot(ctx, snap)
 	}
+	for i := range preservedDevices {
+		_ = st.CreateDevice(ctx, &preservedDevices[i])
+	}
 
 	// 2. Workspace 1 — Personal (EUR)
 	wsPersonal := &domain.Workspace{
@@ -258,7 +275,7 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 	// Persons (3)
 	alex := &domain.Person{ID: demoID("person:alex"), WorkspaceID: wsPersonal.ID, Name: "Alex", Color: "#10b981", IsShared: false, CreatedAt: today.AddDate(0, -12, 0)}
 	sam := &domain.Person{ID: demoID("person:sam"), WorkspaceID: wsPersonal.ID, Name: "Sam", Color: "#3b82f6", IsShared: false, CreatedAt: today.AddDate(0, -12, 0)}
-	household := &domain.Person{ID: demoID("person:household"), WorkspaceID: wsPersonal.ID, Name: "Household", Color: "#f59e0b", IsShared: true, CreatedAt: today.AddDate(0, -12, 0)}
+	household := &domain.Person{ID: demoID("person:household"), WorkspaceID: wsPersonal.ID, Name: "Household", ShortName: "HH", Color: "#f59e0b", IsShared: true, CreatedAt: today.AddDate(0, -12, 0)}
 	for _, p := range []*domain.Person{alex, sam, household} {
 		if err := st.CreatePerson(ctx, p); err != nil {
 			return nil, fmt.Errorf("create person %s: %w", p.Name, err)
@@ -370,6 +387,8 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		ConnectionID:     connC24.ID,
 		ExternalID:       "c24-smart-giro",
 		Name:             "C24 Smart Giro",
+		BankName:         "C24",
+		Product:          "Smart Giro",
 		IBANMasked:       primaryIBANMasked,
 		IBANHash:         primaryIBANHash,
 		AccountType:      "checking",
@@ -385,6 +404,8 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		ConnectionID:     connC24.ID,
 		ExternalID:       "c24-household-pocket",
 		Name:             "C24 Household Pocket",
+		BankName:         "C24",
+		Product:          "Pocket",
 		IBANMasked:       "•••• 4931",
 		IBANHash:         vault.HashIBAN("OMERTA-DEMO-POCKET-4931"),
 		AccountType:      "checking",
@@ -400,6 +421,8 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		ConnectionID:     connING.ID,
 		ExternalID:       "ing-extra-konto",
 		Name:             "ING Extra-Konto",
+		BankName:         "ING",
+		Product:          "Extra-Konto",
 		IBANMasked:       "•••• 2051",
 		IBANHash:         vault.HashIBAN("OMERTA-DEMO-SAVINGS-2051"),
 		AccountType:      "savings",
@@ -415,6 +438,8 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		ConnectionID:     connC24.ID,
 		ExternalID:       "visa-everyday-card",
 		Name:             "Visa Everyday Card",
+		BankName:         "C24",
+		Product:          "Visa Card",
 		IBANMasked:       "•••• 4821",
 		IBANHash:         vault.HashIBAN("OMERTA-DEMO-VISA-4821"),
 		AccountType:      "card",
@@ -431,6 +456,8 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		ConnectionID:     connXLSX.ID,
 		ExternalID:       "finanzguru-c24-giro-hist",
 		Name:             "C24 Giro (XLSX Import)",
+		BankName:         "C24",
+		Product:          "Smart Giro",
 		IBANMasked:       primaryIBANMasked,
 		IBANHash:         primaryIBANHash,
 		AccountType:      "checking",
@@ -617,6 +644,22 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 	summary.NotificationChans += chCount
 	summary.Deliveries += delivCount
 
+	// 5b. Paired mobile device + security audit log showcase (ADR-0009)
+	devCount, auditCount, err := seedDemoDevices(ctx, st, demoUser.ID, wsPersonal.ID, today)
+	if err != nil {
+		return nil, err
+	}
+	summary.Devices += devCount
+	summary.AuditEvents += auditCount
+
+	// 5c. Generated bookings and fixed balances do not add up on their own; lift
+	// balances so the history walked back from today stays plausible.
+	for _, ws := range []string{wsPersonal.ID, wsBusiness.ID} {
+		if err := settleDemoBalances(ctx, st, ws, today); err != nil {
+			return nil, err
+		}
+	}
+
 	// 6. Cached Synthetic ECB Reference FX Rates (exact int64 micro-scaled, zero floats)
 	fxDate := today.Format("2006-01-02")
 	demoRates := []domain.FXRate{
@@ -633,6 +676,12 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		if err := st.UpsertFXRate(ctx, &demoRates[i]); err != nil {
 			return nil, fmt.Errorf("seed demo FX rate %s: %w", demoRates[i].QuoteCurrency, err)
 		}
+	}
+
+	// 7. Link the historical import into its live account and hide the overlap, as a real
+	// import would.
+	if err := st.RefreshAllLinks(ctx); err != nil {
+		return nil, fmt.Errorf("link demo accounts: %w", err)
 	}
 
 	return summary, nil
@@ -685,8 +734,8 @@ func seedPersonalContracts(
 	alexID, samID, householdID string,
 	today time.Time,
 ) (map[string]*domain.Contract, error) {
-	prevStream := int64(1564) // +15.02% -> 1799
-	prevFit := int64(4000)    // +12.00% -> 4480
+	prevStream := int64(1564)             // +15.02% -> 1799
+	prevFit := int64(4000)                // +12.00% -> 4480
 	fitRenewal := today.AddDate(0, 0, 42) // 30d notice -> cancellation deadline in 12 days!
 
 	defs := []struct {
@@ -743,6 +792,48 @@ func seedPersonalContracts(
 		}
 		out[d.key] = c
 	}
+
+	// Recurring income, a quarterly fee and a subscription that stopped: real data has
+	// all of them, so the demo shows how they are grouped and left out of totals.
+	nextMonth := func(day int) time.Time {
+		return time.Date(today.Year(), today.Month()+1, day, 12, 0, 0, 0, time.UTC)
+	}
+	extras := []struct {
+		key, name, provider, category, personID, interval, kind string
+		amount                                                  int64
+		intervalDays, confidence                                int
+		due                                                     time.Time
+	}{
+		{"salary_alex", "Salary Alex", "Helios Software Systems GmbH", "Income", alexID, "monthly", domain.ContractKindIncome, 425000, 30, 97, nextMonth(1)},
+		{"salary_sam", "Salary Sam", "Vektor Design Lab GmbH", "Income", samID, "monthly", domain.ContractKindIncome, 315000, 30, 97, nextMonth(2)},
+		{"broadcast", "Broadcast Fee", "Rundfunk Beitragsservice", "Taxes & Fees", householdID, "quarterly", domain.ContractKindExpense, 5508, 90, 90, anchoredMonthDate(today, 2, 15).AddDate(0, 3, 0)},
+		{"oldgym", "IronWorks Membership", "IronWorks Gym", "Health", samID, "monthly", domain.ContractKindExpense, 2990, 30, 88, anchoredMonthDate(today, 3, 20).AddDate(0, 1, 0)},
+	}
+	for _, d := range extras {
+		due := d.due
+		c := &domain.Contract{
+			ID:              demoID("contract:personal:" + d.key),
+			WorkspaceID:     wsID,
+			Name:            d.name,
+			ProviderName:    d.provider,
+			CategoryID:      strPtr(cats[d.category]),
+			PersonID:        strPtr(d.personID),
+			AmountMinor:     d.amount,
+			Currency:        "EUR",
+			Interval:        d.interval,
+			IntervalDays:    d.intervalDays,
+			NextDueDate:     &due,
+			ConfidenceScore: d.confidence,
+			DetectionSource: "heuristic",
+			Status:          "active",
+			Kind:            d.kind,
+			CreatedAt:       today.AddDate(0, -6, 0),
+		}
+		if err := st.CreateContract(ctx, c); err != nil {
+			return nil, fmt.Errorf("create contract %s: %w", d.name, err)
+		}
+		out[d.key] = c
+	}
 	return out, nil
 }
 
@@ -787,6 +878,33 @@ func seedPersonalTransactions(
 	}
 	var overlaps []overlapSample
 
+	// Quarterly broadcast fee and a gym membership that ended three months ago.
+	for _, b := range []struct {
+		key       string
+		monthsAgo int
+		day       int
+		acct      *domain.Account
+	}{
+		{"broadcast", 5, 15, acctPocket}, {"broadcast", 2, 15, acctPocket},
+		{"oldgym", 5, 20, acctGiro}, {"oldgym", 4, 20, acctGiro}, {"oldgym", 3, 20, acctGiro},
+	} {
+		c := contracts[b.key]
+		if err := insertTx(&domain.Transaction{
+			WorkspaceID:      wsID,
+			AccountID:        b.acct.ID,
+			ExternalID:       fmt.Sprintf("c24-contract-%s-%d", b.key, b.monthsAgo),
+			BookingDate:      anchoredMonthDate(today, b.monthsAgo, b.day),
+			AmountMinor:      -c.AmountMinor,
+			CounterpartyName: c.ProviderName,
+			RemittanceInfo:   c.Name,
+			CategoryID:       c.CategoryID,
+			ContractID:       strPtr(c.ID),
+			PersonID:         c.PersonID,
+		}); err != nil {
+			return txSeq, err
+		}
+	}
+
 	// A. 6 months of salary, contracts, and internal transfers (monthsAgo = 5..0)
 	for monthsAgo := 5; monthsAgo >= 0; monthsAgo-- {
 		// Salaries (Income)
@@ -801,6 +919,7 @@ func seedPersonalTransactions(
 			RemittanceInfo:   fmt.Sprintf("Monthly Salary %s", salAlexDate.Format("2006-01")),
 			CategoryID:       strPtr(cats["Income"]),
 			PersonID:         strPtr(alexID),
+			ContractID:       strPtr(contracts["salary_alex"].ID),
 		}); err != nil {
 			return txSeq, err
 		}
@@ -816,6 +935,7 @@ func seedPersonalTransactions(
 			RemittanceInfo:   fmt.Sprintf("Monthly Salary %s", salSamDate.Format("2006-01")),
 			CategoryID:       strPtr(cats["Income"]),
 			PersonID:         strPtr(samID),
+			ContractID:       strPtr(contracts["salary_sam"].ID),
 		}); err != nil {
 			return txSeq, err
 		}
@@ -1303,6 +1423,8 @@ func seedBusinessWorkspace(
 		ConnectionID:     connRev.ID,
 		ExternalID:       "revolut-biz-eur",
 		Name:             "Revolut Business EUR",
+		BankName:         "Revolut",
+		Product:          "Business",
 		IBANMasked:       "•••• 7104",
 		IBANHash:         vault.HashIBAN("OMERTA-DEMO-BIZ-EUR-7104"),
 		AccountType:      "checking",
@@ -1312,16 +1434,36 @@ func seedBusinessWorkspace(
 		CreatedAt:        today.AddDate(0, -10, 0),
 	}
 	acctUSD := &domain.Account{
-		ID:               demoID("acct:biz:rev-usd"),
-		WorkspaceID:      wsID,
-		ConnectionID:     connRev.ID,
-		ExternalID:       "revolut-biz-usd",
-		Name:             "Revolut Business USD",
-		IBANMasked:       "•••• 7109",
-		IBANHash:         vault.HashIBAN("OMERTA-DEMO-BIZ-USD-7109"),
+		ID:           demoID("acct:biz:rev-usd"),
+		WorkspaceID:  wsID,
+		ConnectionID: connRev.ID,
+		ExternalID:   "revolut-biz-usd",
+		Name:         "Revolut Business USD",
+		BankName:     "Revolut",
+		Product:      "Business",
+		// Multi-currency pocket: same IBAN as the EUR account (like real Revolut pockets);
+		// merge suggestions must not pair them.
+		IBANMasked:       "•••• 7104",
+		IBANHash:         vault.HashIBAN("OMERTA-DEMO-BIZ-EUR-7104"),
 		AccountType:      "checking",
 		Currency:         "USD",
 		BalanceMinor:     1285000,
+		BalanceUpdatedAt: &lastSync1h,
+		CreatedAt:        today.AddDate(0, -10, 0),
+	}
+	// An empty pocket in a third currency: listed under the EUR account, folded away.
+	acctGBP := &domain.Account{
+		ID:               demoID("acct:biz:rev-gbp"),
+		WorkspaceID:      wsID,
+		ConnectionID:     connRev.ID,
+		ExternalID:       "revolut-biz-gbp",
+		Name:             "Revolut Business GBP",
+		BankName:         "Revolut",
+		Product:          "Business",
+		IBANMasked:       "•••• 7104",
+		IBANHash:         vault.HashIBAN("OMERTA-DEMO-BIZ-EUR-7104"),
+		AccountType:      "checking",
+		Currency:         "GBP",
 		BalanceUpdatedAt: &lastSync1h,
 		CreatedAt:        today.AddDate(0, -10, 0),
 	}
@@ -1331,6 +1473,8 @@ func seedBusinessWorkspace(
 		ConnectionID:     connRev.ID,
 		ExternalID:       "revolut-tax-vault",
 		Name:             "Tax Reserve Vault",
+		BankName:         "Revolut",
+		Product:          "Savings Vault",
 		IBANMasked:       "•••• 7120",
 		IBANHash:         vault.HashIBAN("OMERTA-DEMO-BIZ-TAX-7120"),
 		AccountType:      "savings",
@@ -1339,7 +1483,7 @@ func seedBusinessWorkspace(
 		BalanceUpdatedAt: &lastSync1h,
 		CreatedAt:        today.AddDate(0, -10, 0),
 	}
-	for _, a := range []*domain.Account{acctEUR, acctUSD, acctTax} {
+	for _, a := range []*domain.Account{acctEUR, acctUSD, acctGBP, acctTax} {
 		if err := st.UpsertAccount(ctx, a); err != nil {
 			return connCount, acctCount, 0, 0, fmt.Errorf("upsert business account %s: %w", a.Name, err)
 		}
@@ -1785,4 +1929,86 @@ func demoDedupHash(accountID, key string) string {
 func strPtr(s string) *string {
 	v := s
 	return &v
+}
+
+// DemoDeviceToken returns the deterministic bearer token of the seeded showcase mobile device.
+func DemoDeviceToken() string {
+	sum := sha256.Sum256([]byte("omerta-demo-showcase-device-token-v1"))
+	return "omrd_" + hex.EncodeToString(sum[:20])
+}
+
+// seedDemoDevices creates one paired showcase phone (no biometric key, so it can never be elevated)
+// and a short, date-relative audit trail.
+func seedDemoDevices(ctx context.Context, st *store.Store, userID, personalWSID string, today time.Time) (int, int, error) {
+	raw := DemoDeviceToken()
+	lastSeen := today.Add(-2 * time.Hour)
+	dev := &domain.Device{
+		ID:          demoID("device:showcase-phone"),
+		UserID:      userID,
+		Name:        "Demo Phone",
+		Platform:    "ios",
+		Model:       "iPhone",
+		AppVersion:  "0.4.0",
+		TokenHash:   auth.HashToken(raw),
+		TokenPrefix: raw[:12],
+		LastSeenAt:  &lastSeen,
+		CreatedAt:   today.AddDate(0, 0, -14),
+	}
+	if err := st.CreateDevice(ctx, dev); err != nil {
+		return 0, 0, fmt.Errorf("create demo device: %w", err)
+	}
+	devID := dev.ID
+	ws := personalWSID
+	events := []domain.AuditEvent{
+		{ID: demoID("audit:1"), ActorKind: "session", Action: "device.pairing_created", CreatedAt: today.AddDate(0, 0, -14)},
+		{ID: demoID("audit:2"), ActorKind: "device", DeviceID: &devID, Action: "device.paired", Detail: "Demo Phone (ios)", CreatedAt: today.AddDate(0, 0, -14).Add(time.Minute)},
+		{ID: demoID("audit:3"), ActorKind: "device", DeviceID: &devID, Action: "device.elevated", Detail: "biometric confirmation", CreatedAt: today.AddDate(0, 0, -3)},
+		{ID: demoID("audit:4"), ActorKind: "device", DeviceID: &devID, WorkspaceID: &ws, Action: "admin.action", Detail: "POST /api/v1/workspaces/{workspaceId}/contracts/detect", CreatedAt: today.AddDate(0, 0, -3).Add(time.Minute)},
+		{ID: demoID("audit:5"), ActorKind: "session", Action: "device.renamed", Detail: devID, CreatedAt: today.AddDate(0, 0, -1)},
+	}
+	for i := range events {
+		events[i].UserID = userID
+		if err := st.CreateAuditEvent(ctx, &events[i]); err != nil {
+			return 0, 0, fmt.Errorf("create demo audit event: %w", err)
+		}
+	}
+	return 1, len(events), nil
+}
+
+// settleDemoBalances raises an account's balance just enough (rounded up to 500.00)
+// that no month end in the last 14 months, walked back from today, is below zero.
+// Cards keep their balance: a negative card balance is normal.
+func settleDemoBalances(ctx context.Context, st *store.Store, wsID string, today time.Time) error {
+	accts, err := st.ListAccounts(ctx, wsID)
+	if err != nil {
+		return fmt.Errorf("list demo accounts: %w", err)
+	}
+	txs, err := st.ListTransactions(ctx, domain.TransactionFilter{WorkspaceID: wsID, Unlimited: true})
+	if err != nil {
+		return fmt.Errorf("list demo transactions: %w", err)
+	}
+	const step = 50000
+	for _, a := range accts {
+		var last time.Time
+		for _, tx := range txs {
+			if tx.AccountID == a.ID && tx.BookingDate.After(last) {
+				last = tx.BookingDate
+			}
+		}
+		if a.AccountType == "card" || !intel.BalanceKnown(a, last, today) {
+			continue
+		}
+		var lowest int64
+		for _, m := range intel.ComputeBalanceHistory([]domain.Account{a}, txs, 14, today) {
+			lowest = min(lowest, m.BalanceMinor)
+		}
+		if lowest >= 0 {
+			continue
+		}
+		lift := (-lowest + step - 1) / step * step
+		if err := st.SetAccountBalance(ctx, wsID, a.ID, a.BalanceMinor+lift); err != nil {
+			return fmt.Errorf("settle demo balance: %w", err)
+		}
+	}
+	return nil
 }

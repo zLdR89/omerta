@@ -53,6 +53,7 @@ type Person struct {
 	ID          string    `json:"id"`
 	WorkspaceID string    `json:"workspace_id"`
 	Name        string    `json:"name"`
+	ShortName   string    `json:"short_name,omitempty"`
 	Color       string    `json:"color,omitempty"`
 	IsShared    bool      `json:"is_shared"`
 	CreatedAt   time.Time `json:"created_at"`
@@ -92,13 +93,53 @@ type Account struct {
 	Name             string     `json:"name"`
 	IBANMasked       string     `json:"iban_masked,omitempty"`
 	IBANHash         string     `json:"-"`
+	IdentityHash     string     `json:"-"`
 	AccountType      string     `json:"account_type"` // "checking", "savings", "card", "cash", "brokerage_cash"
 	Currency         string     `json:"currency"`
 	BalanceMinor     int64      `json:"balance_minor"`
 	BalanceUpdatedAt *time.Time `json:"balance_updated_at,omitempty"`
 	PersonID         *string    `json:"person_id,omitempty"`
-	CreatedAt        time.Time  `json:"created_at"`
-	UpdatedAt        time.Time  `json:"updated_at"`
+	// BankName is the institution for display (from the connection or the IBAN's bank code).
+	BankName string `json:"bank_name,omitempty"`
+	// Product is the bank's product name of the account (e.g. a giro account brand).
+	Product string `json:"product,omitempty"`
+	// Nickname is the user's own label; it wins over every derived name and survives syncs.
+	Nickname string `json:"nickname,omitempty"`
+	// GroupName is a user-defined group; empty means derived from the account type.
+	GroupName string `json:"group_name,omitempty"`
+	// BankLogo is the server path of the bank's stored logo, if Omerta has one.
+	BankLogo string `json:"bank_logo,omitempty"`
+	// Hidden accounts are folded away in overviews but keep syncing and stay in analytics.
+	Hidden bool `json:"hidden"`
+	// SortOrder is the user's manual order (ascending).
+	SortOrder int `json:"sort_order"`
+	// LastTransactionAt is the newest booking date (read-only, filled by account listings).
+	LastTransactionAt *time.Time `json:"last_transaction_at,omitempty"`
+	// LinkedAccountID points at the primary account when this account holds the same real
+	// account's data from another source (an import beside the live account). Listings
+	// show only the primary, with the history of both.
+	LinkedAccountID *string `json:"linked_account_id,omitempty"`
+	// LinkLocked means the user split a link; automatic linking leaves the account alone.
+	LinkLocked bool `json:"-"`
+	// LinkedSources lists the accounts linked into this primary (read-only, filled by listings).
+	LinkedSources []LinkedSource `json:"linked_sources,omitempty"`
+	// CurrencyParentID groups currency pockets of one bank account (same IBAN, same
+	// connection, other currency) under the main pocket (read-only, filled by listings).
+	CurrencyParentID *string   `json:"currency_parent_id,omitempty"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// LinkedSource describes one account linked into a primary account.
+type LinkedSource struct {
+	AccountID string `json:"account_id"`
+	Name      string `json:"name"`
+	// Provider is the source's connection provider, e.g. manual_import or enable_banking.
+	Provider string `json:"provider"`
+	// TransactionCount counts the source's own bookings; HiddenDuplicates those of them
+	// hidden because another source holds the same booking.
+	TransactionCount int `json:"transaction_count"`
+	HiddenDuplicates int `json:"hidden_duplicates"`
 }
 
 // Transaction represents a single normalized financial transaction.
@@ -115,16 +156,35 @@ type Transaction struct {
 	Currency               string     `json:"currency"`
 	CounterpartyName       string     `json:"counterparty_name,omitempty"`
 	CounterpartyIBANMasked string     `json:"counterparty_iban_masked,omitempty"`
-	RemittanceInfo         string     `json:"remittance_info,omitempty"`
-	Status                 string     `json:"status"` // "booked", "pending"
-	CategoryID             *string    `json:"category_id,omitempty"`
-	ContractID             *string    `json:"contract_id,omitempty"`
-	PersonID               *string    `json:"person_id,omitempty"`
-	IsInternalTransfer     bool       `json:"is_internal_transfer"`
-	RawPayloadEncrypted    string     `json:"-"`
-	CreatedAt              time.Time  `json:"created_at"`
-	UpdatedAt              time.Time  `json:"updated_at"`
+	// MerchantLogo is the API path of the recognised merchant's logo, if any.
+	MerchantLogo       string  `json:"merchant_logo,omitempty"`
+	RemittanceInfo     string  `json:"remittance_info,omitempty"`
+	Status             string  `json:"status"` // "booked", "pending"
+	CategoryID         *string `json:"category_id,omitempty"`
+	ContractID         *string `json:"contract_id,omitempty"`
+	PersonID           *string `json:"person_id,omitempty"`
+	IsInternalTransfer bool    `json:"is_internal_transfer"`
+	// DuplicateOf names the booking another source already holds: hidden, unless
+	// DuplicateState is "suspect" (visible until the user decides).
+	DuplicateOf *string `json:"duplicate_of,omitempty"`
+	// DuplicateState is "" (automatic), "suspect", "confirmed" or "kept".
+	DuplicateState string `json:"duplicate_state,omitempty"`
+	// SourceAccountID is the account the row is stored under; AccountID shows the primary
+	// account when the source is linked into one.
+	SourceAccountID     string    `json:"-"`
+	BatchID             string    `json:"-"`
+	RawPayloadEncrypted string    `json:"-"`
+	CreatedAt           time.Time `json:"created_at"`
+	UpdatedAt           time.Time `json:"updated_at"`
 }
+
+// Duplicate states of a transaction.
+const (
+	DuplicateAuto      = ""
+	DuplicateSuspect   = "suspect"
+	DuplicateConfirmed = "confirmed"
+	DuplicateKept      = "kept"
+)
 
 // Category classifies transactions inside a workspace.
 type Category struct {
@@ -152,10 +212,10 @@ type RuleCondition struct {
 
 // RuleAction defines mutations applied when a rule matches a transaction.
 type RuleAction struct {
-	AssignCategoryID       *string `json:"assign_category_id,omitempty"`
-	RenameCounterparty     string  `json:"rename_counterparty,omitempty"`
-	MarkInternalTransfer   *bool   `json:"mark_internal_transfer,omitempty"`
-	AssignContractID       *string `json:"assign_contract_id,omitempty"`
+	AssignCategoryID     *string `json:"assign_category_id,omitempty"`
+	RenameCounterparty   string  `json:"rename_counterparty,omitempty"`
+	MarkInternalTransfer *bool   `json:"mark_internal_transfer,omitempty"`
+	AssignContractID     *string `json:"assign_contract_id,omitempty"`
 }
 
 // Rule is a workspace-scoped deterministic categorization/enrichment rule.
@@ -178,6 +238,7 @@ type Contract struct {
 	WorkspaceID            string     `json:"workspace_id"`
 	Name                   string     `json:"name"`
 	ProviderName           string     `json:"provider_name"`
+	MerchantLogo           string     `json:"merchant_logo,omitempty"`
 	CategoryID             *string    `json:"category_id,omitempty"`
 	PersonID               *string    `json:"person_id,omitempty"`
 	AmountMinor            int64      `json:"amount_minor"`
@@ -190,10 +251,21 @@ type Contract struct {
 	RenewalDate            *time.Time `json:"renewal_date,omitempty"`
 	ConfidenceScore        int        `json:"confidence_score"` // 0..100
 	DetectionSource        string     `json:"detection_source"` // "heuristic", "ai", "manual"
-	Status                 string     `json:"status"`           // "active", "paused", "cancelled"
-	CreatedAt              time.Time  `json:"created_at"`
-	UpdatedAt              time.Time  `json:"updated_at"`
+	Status                 string     `json:"status"`           // "active", "paused", "cancelled", "dismissed"
+	// Kind is "expense" (default) or "income" (salary, pension); AmountMinor stays positive.
+	Kind string `json:"kind"`
+	// Lapsed is computed on read: an active contract whose payment is long overdue
+	// (probably ended). It is left out of totals and forecasts.
+	Lapsed    bool      `json:"lapsed,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// Contract kinds.
+const (
+	ContractKindExpense = "expense"
+	ContractKindIncome  = "income"
+)
 
 // APIToken represents a scoped personal or MCP access token.
 // TokenHash is SHA-256 of the raw bearer token and never returned.
@@ -214,6 +286,52 @@ type APIToken struct {
 	LastUsedAt    *time.Time `json:"last_used_at,omitempty"`
 	RevokedAt     *time.Time `json:"revoked_at,omitempty"`
 	CreatedAt     time.Time  `json:"created_at"`
+}
+
+// Device is a paired mobile app installation with its own revocable bearer token (ADR-0009).
+// TokenHash, PublicKey and challenge state are never exposed in JSON.
+type Device struct {
+	ID                 string     `json:"id"`
+	UserID             string     `json:"user_id"`
+	Name               string     `json:"name"`
+	Platform           string     `json:"platform"` // "ios", "android", "other"
+	Model              string     `json:"model"`
+	AppVersion         string     `json:"app_version"`
+	TokenHash          string     `json:"-"`
+	TokenPrefix        string     `json:"token_prefix"`
+	PublicKey          string     `json:"-"`
+	HasBiometricKey    bool       `json:"has_biometric_key"`
+	ChallengeHash      string     `json:"-"`
+	ChallengeExpiresAt *time.Time `json:"-"`
+	ElevatedUntil      *time.Time `json:"elevated_until,omitempty"`
+	LastSeenAt         *time.Time `json:"last_seen_at,omitempty"`
+	RevokedAt          *time.Time `json:"revoked_at,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+}
+
+// DevicePairing is a single-use, short-lived pairing offer (QR secret + short code).
+type DevicePairing struct {
+	ID         string     `json:"id"`
+	UserID     string     `json:"user_id"`
+	CodeHash   string     `json:"-"`
+	SecretHash string     `json:"-"`
+	DeviceID   *string    `json:"device_id,omitempty"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	UsedAt     *time.Time `json:"used_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// AuditEvent is an append-only record of a security-relevant action (pairing, revocation, elevation, admin action).
+// Detail never contains secrets.
+type AuditEvent struct {
+	ID          string    `json:"id"`
+	UserID      string    `json:"user_id"`
+	ActorKind   string    `json:"actor_kind"` // "session", "device", "system"
+	DeviceID    *string   `json:"device_id,omitempty"`
+	WorkspaceID *string   `json:"workspace_id,omitempty"`
+	Action      string    `json:"action"`
+	Detail      string    `json:"detail"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // NotificationChannel configures a proactive alert destination (Home Assistant, ntfy, Matrix, Custom).
@@ -318,6 +436,7 @@ type OAuthState struct {
 	State        string    `json:"state"`
 	WorkspaceID  string    `json:"workspace_id"`
 	ConnectionID string    `json:"connection_id"`
+	DeviceID     *string   `json:"device_id,omitempty"` // set when a paired device initiated the consent (ADR-0009)
 	ExpiresAt    time.Time `json:"expires_at"`
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -381,7 +500,15 @@ type TransactionFilter struct {
 	Search                  string
 	Status                  string
 	ExcludeInternalTransfer bool
-	Limit                   int
-	Offset                  int
-	Unlimited               bool
+	// Flow limits to incoming ("income", amount > 0) or outgoing ("expenses") bookings.
+	Flow string
+	// IncludeDuplicates also returns hidden duplicate bookings (flagged via DuplicateOf).
+	IncludeDuplicates bool
+	// OnlyDuplicates returns only hidden duplicates and open suspects.
+	OnlyDuplicates bool
+	// ExactAccount matches AccountID against the stored account only, not linked sources.
+	ExactAccount bool
+	Limit        int
+	Offset       int
+	Unlimited    bool
 }

@@ -82,7 +82,7 @@ func TestEnableBankingClientAndConnectorMockedHTTP(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/aspsps":
 			_ = json.NewEncoder(w).Encode(ASPSPListResponse{
-				ASPSPs: []ASPSP{{Name: "Demo Bank DE", Country: "DE", MaximumConsentValidity: 7776000}},
+				ASPSPs: []ASPSP{{Name: "Demo Bank DE", Country: "DE", MaximumConsentValidity: 7776000, Logo: "https://enablebanking.com/brands/DE/Demo/"}},
 			})
 
 		case r.Method == http.MethodPost && r.URL.Path == "/auth":
@@ -119,6 +119,7 @@ func TestEnableBankingClientAndConnectorMockedHTTP(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"session_id": "sess-001",
 				"status":     "AUTHORIZED",
+				"aspsp":      map[string]string{"name": "Demo Bank DE", "country": "DE"},
 				"access":     map[string]string{"valid_until": validUntil.Format(time.RFC3339Nano)},
 				"accounts":   []string{"acct-uid-1"},
 				"accounts_data": []SessionAccount{{
@@ -223,6 +224,9 @@ func TestEnableBankingClientAndConnectorMockedHTTP(t *testing.T) {
 	if syncRes.Transactions[1].AmountMinor != 320000 || syncRes.Transactions[1].CounterpartyName != "Synthetic Employer AG" {
 		t.Fatalf("unexpected credit transaction: %+v", syncRes.Transactions[1])
 	}
+	if syncRes.BankLogoURL != "https://enablebanking.com/brands/DE/Demo/" {
+		t.Fatalf("expected the bank logo from the ASPSP list, got %q", syncRes.BankLogoURL)
+	}
 	if syncRes.ConsentExpiresAt == nil || !syncRes.ConsentExpiresAt.Equal(validUntil) {
 		t.Fatalf("expected consent expiry %v, got %v", validUntil, syncRes.ConsentExpiresAt)
 	}
@@ -250,5 +254,53 @@ func TestSessionResponseUnmarshalUIDStringsAndMerge(t *testing.T) {
 	merged := mergeSessionAccounts(resp.Accounts, cached)
 	if len(merged) != 2 || merged[0].Name != "Primary Giro" || merged[0].AccountID.IBAN != "DE89370400440532013000" {
 		t.Fatalf("mergeSessionAccounts failed to preserve cached metadata: %+v", merged)
+	}
+}
+
+func TestEnableBankingPayPalNonIBANIdentity(t *testing.T) {
+	raw := []byte(`{
+		"session_id": "sess-pp-1",
+		"status": "AUTHORIZED",
+		"accounts": [
+			{
+				"uid": "pp-uid-1",
+				"account_id": {"other": {"identification": "Demo@Omerta.Local", "scheme_name": "EMAL"}},
+				"identification_hash": "eb-hash-abc",
+				"name": "PayPal EUR",
+				"currency": "EUR",
+				"cash_account_type": "CASH"
+			},
+			{
+				"uid": "pp-uid-2",
+				"account_id": {},
+				"identification_hashes": ["eb-hash-xyz"],
+				"name": "PayPal USD",
+				"currency": "USD",
+				"cash_account_type": "CASH"
+			}
+		],
+		"access": {"valid_until": "2027-03-16T20:25:17Z"}
+	}`)
+	var resp SessionResponse
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		t.Fatalf("Unmarshal PayPal session: %v", err)
+	}
+	if len(resp.Accounts) != 2 {
+		t.Fatalf("expected 2 accounts, got %d", len(resp.Accounts))
+	}
+	if got := extractAccountIdentity(resp.Accounts[0]); got != "email:demo@omerta.local" {
+		t.Fatalf("expected email identity, got %q", got)
+	}
+	if got := extractAccountIdentity(resp.Accounts[1]); got != "eb_hash:eb-hash-xyz" {
+		t.Fatalf("expected eb_hash identity, got %q", got)
+	}
+
+	liveOnlyUIDs := []SessionAccount{{UID: "pp-uid-1"}, {UID: "pp-uid-2"}}
+	merged := mergeSessionAccounts(liveOnlyUIDs, resp.Accounts)
+	if got := extractAccountIdentity(merged[0]); got != "email:demo@omerta.local" {
+		t.Fatalf("expected preserved email identity after merge, got %q", got)
+	}
+	if got := extractAccountIdentity(merged[1]); got != "eb_hash:eb-hash-xyz" {
+		t.Fatalf("expected preserved eb_hash after merge, got %q", got)
 	}
 }

@@ -15,7 +15,28 @@ const (
 	ScopeReadAll          = "read:*"
 	ScopeSyncTrigger      = "sync:trigger"
 	ScopeAdmin            = "admin"
+	// ScopeAdminCritical marks admin actions that a paired device may only perform with a
+	// fresh biometric elevation (ADR-0009): bank connections, API tokens, backups, pairing
+	// and revoking other devices, deleting workspaces. It is never grantable to tokens;
+	// browser sessions treat it like ScopeAdmin.
+	ScopeAdminCritical = "admin:critical"
+
+	// Write scopes are granted only to paired mobile devices (ADR-0009), never to API/MCP tokens.
+	ScopeWriteTransactions = "write:transactions"
+	ScopeWriteRules        = "write:rules"
+	ScopeWriteBudgets      = "write:budgets"
 )
+
+// DeviceScopes is the fixed scope set of a paired mobile device. A device acts with its
+// user's workspace role like a browser session; only ScopeAdminCritical routes additionally
+// require a short-lived, biometric-confirmed elevation (see Principal.Elevated).
+var DeviceScopes = []string{
+	ScopeReadAll,
+	ScopeSyncTrigger,
+	ScopeWriteTransactions,
+	ScopeWriteRules,
+	ScopeWriteBudgets,
+}
 
 var validScopes = map[string]bool{
 	ScopeReadAccounts:     true,
@@ -47,6 +68,11 @@ func ValidateScopes(scopes []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// IsAdminScope reports whether a scope needs the admin (owner) role.
+func IsAdminScope(scope string) bool {
+	return scope == ScopeAdmin || scope == ScopeAdminCritical
 }
 
 // IsReadScope returns true if a scope is strictly read-only.

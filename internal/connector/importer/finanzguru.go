@@ -12,6 +12,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/zLdR89/omerta/internal/connector"
+	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
 )
 
@@ -112,11 +113,35 @@ func ParseFinanzguruXLSX(r io.Reader, defaultCurrency string) (*FinanzguruResult
 
 		if !seenAccounts[acctExt] {
 			seenAccounts[acctExt] = true
+			// Exports without an IBAN column put the raw IBAN or card number into the account
+			// label: recognise it (so merge suggestions find the bank account) and never keep
+			// the full number as display name. The external ID above stays label-based.
+			name, iban := acctName, acctIBAN
+			identity := ""
+			if iban != "" {
+				if email := crypto.ExtractEmail(iban); email != "" {
+					identity = "email:" + email
+					iban = ""
+				}
+			}
+			acctType := "checking"
+			if iban == "" {
+				name, iban = crypto.AccountLabelIdentity(acctName)
+				if identity == "" {
+					if email := crypto.ExtractEmail(acctName); email != "" {
+						identity = "email:" + email
+					} else if last4 := crypto.ExtractMaskedCardLast4(name); last4 != "" {
+						identity = "card_last4:" + last4
+						acctType = "credit_card"
+					}
+				}
+			}
 			syncRes.Accounts = append(syncRes.Accounts, connector.AccountSnapshot{
 				ExternalID:  acctExt,
-				Name:        acctName,
-				IBAN:        acctIBAN,
-				AccountType: "checking",
+				Name:        name,
+				IBAN:        iban,
+				Identity:    identity,
+				AccountType: acctType,
 				Currency:    cur,
 			})
 		}

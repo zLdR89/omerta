@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/zLdR89/omerta/internal/connector"
+	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
 )
 
@@ -83,11 +84,23 @@ func ParseCSV(r io.Reader, opts CSVOptions) (*connector.SyncResult, error) {
 		acctName = "Imported Account"
 	}
 
+	acctIBAN := strings.TrimSpace(opts.AccountIBAN)
+	acctIdentity := ""
+	if email := crypto.ExtractEmail(acctIBAN); email != "" {
+		acctIdentity = "email:" + email
+		acctIBAN = ""
+	} else if acctIBAN == "" {
+		if email := crypto.ExtractEmail(acctName); email != "" {
+			acctIdentity = "email:" + email
+		}
+	}
+
 	res := &connector.SyncResult{
 		Accounts: []connector.AccountSnapshot{{
 			ExternalID:  acctExt,
 			Name:        acctName,
-			IBAN:        opts.AccountIBAN,
+			IBAN:        acctIBAN,
+			Identity:    acctIdentity,
 			AccountType: "checking",
 			Currency:    curDefault,
 		}},

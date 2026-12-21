@@ -60,7 +60,7 @@ func TestBackupExportAndRestoreRoundTripIdempotent(t *testing.T) {
 	}
 	var dryRes RestoreResult
 	_ = json.Unmarshal(dryRec.Body.Bytes(), &dryRes)
-	if !dryRes.DryRun || dryRes.AccountsRestored != 5 || dryRes.ContractsRestored != 9 || dryRes.BudgetsRestored != 5 || dryRes.HoldingsRestored != 5 || dryRes.TransactionsAdded < 250 {
+	if !dryRes.DryRun || dryRes.AccountsRestored != 4 || dryRes.ContractsRestored != 13 || dryRes.BudgetsRestored != 5 || dryRes.HoldingsRestored != 5 || dryRes.TransactionsAdded < 250 {
 		t.Fatalf("unexpected dry-run restore result: %+v", dryRes)
 	}
 	acctsBefore, _ := st.ListAccounts(ctx, targetWS.ID)
@@ -75,7 +75,7 @@ func TestBackupExportAndRestoreRoundTripIdempotent(t *testing.T) {
 	}
 	var res1 RestoreResult
 	_ = json.Unmarshal(resRec.Body.Bytes(), &res1)
-	if res1.DryRun || res1.AccountsRestored != 5 || res1.ContractsRestored != 9 || res1.BudgetsRestored != 5 || res1.HoldingsRestored != 5 || res1.TransactionsAdded < 250 {
+	if res1.DryRun || res1.AccountsRestored != 4 || res1.ContractsRestored != 13 || res1.BudgetsRestored != 5 || res1.HoldingsRestored != 5 || res1.TransactionsAdded < 250 {
 		t.Fatalf("unexpected restore result: %+v", res1)
 	}
 
@@ -83,7 +83,7 @@ func TestBackupExportAndRestoreRoundTripIdempotent(t *testing.T) {
 	restoredAccts, _ := st.ListAccounts(ctx, targetWS.ID)
 	restoredBudgets, _ := st.ListBudgets(ctx, targetWS.ID, "")
 	restoredHoldings, _ := st.ListHoldingDetails(ctx, targetWS.ID, "")
-	if len(restoredAccts) != 5 || len(restoredBudgets) != 5 || len(restoredHoldings) != 5 {
+	if len(restoredAccts) != 4 || len(restoredBudgets) != 5 || len(restoredHoldings) != 5 {
 		t.Fatalf("restored counts mismatch: accts=%d budgets=%d holdings=%d", len(restoredAccts), len(restoredBudgets), len(restoredHoldings))
 	}
 
@@ -203,7 +203,7 @@ func TestFinancialDigestPreviewSendAndFXConsolidatedNetWorth(t *testing.T) {
 		t.Fatalf("GET consolidated net-worth failed: %d %s", nwRec.Code, nwRec.Body.String())
 	}
 	var nwResp struct {
-		NetWorth     []map[string]any       `json:"net_worth"`
+		NetWorth     []map[string]any        `json:"net_worth"`
 		Consolidated fx.ConsolidatedNetWorth `json:"consolidated"`
 	}
 	_ = json.Unmarshal(nwRec.Body.Bytes(), &nwResp)

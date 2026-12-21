@@ -16,6 +16,7 @@ import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { formatMinor } from '../lib/money';
 import { formatAccountLabel } from '../lib/formatters';
+import { OpenbankPayCard } from '../components/OpenbankPayCard';
 import {
   Button,
   GlassPanel,
@@ -133,7 +134,7 @@ export function ImportMergePage() {
       });
       setPreviewResult(null);
       setMessage(
-        `${t.importMerge.mergeDone}: ${res.transactions_moved} moved, ${res.transactions_deduplicated} deduplicated.`
+        `${t.importMerge.mergeDone}: +${res.transactions_moved} · ${res.transactions_deduplicated} ${t.importMerge.willDedup}.`
       );
       await loadData();
     } catch (err) {
@@ -271,6 +272,9 @@ export function ImportMergePage() {
         </GlassPanel>
       </div>
 
+      {/* Amazon Visa (Openbank Pay) Portal JSON Sync */}
+      <OpenbankPayCard onSynced={() => void loadData()} />
+
       {/* Account Merge Assistant */}
       <GlassPanel variant="featured" className="space-y-5">
         <div className="flex items-start gap-3">
@@ -341,7 +345,7 @@ export function ImportMergePage() {
                   <option value="">—</option>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {formatAccountLabel(a)}
+                      {formatAccountLabel(a, t.accountTypes)}
                     </option>
                   ))}
                 </Select>
@@ -355,7 +359,7 @@ export function ImportMergePage() {
                     .filter((a) => a.id !== sourceId)
                     .map((a) => (
                       <option key={a.id} value={a.id}>
-                        {formatAccountLabel(a)} — {formatMinor(a.balance_minor, a.currency, locale)}
+                        {formatAccountLabel(a, t.accountTypes)} — {formatMinor(a.balance_minor, a.currency, locale)}
                       </option>
                     ))}
                 </Select>

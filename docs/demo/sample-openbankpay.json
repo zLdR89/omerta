@@ -1,0 +1,81 @@
+{
+  "source": "openbankpay-portal",
+  "captured_at": "2026-12-18T10:15:00Z",
+  "responses": [
+    {
+      "url": "https://kunden.openbankpay.com/api/cards/overview",
+      "body": {
+        "cardId": "demo-card-4242",
+        "maskedPan": "4546 **** **** 4242",
+        "currency": "EUR",
+        "currentBalance": -184.50,
+        "currentAmountAuthorized": 219.40,
+        "availableAmount": 1780.60,
+        "limit": 2000.00,
+        "composeData": {
+          "currentBalance": -999.99,
+          "limit": 2000.00
+        }
+      }
+    },
+    {
+      "url": "https://kunden.openbankpay.com/api/cards/transactions",
+      "body": {
+        "transactions": [
+          {
+            "transactionId": "obp-demo-tx-001",
+            "bookingDate": "2026-12-16",
+            "valueDate": "2026-12-16",
+            "merchantName": "AMAZON.DE MARKETPLACE",
+            "merchantCity": "LUXEMBOURG",
+            "transactionStatusCode": "LIQUIDATED",
+            "amounts": [
+              {
+                "currency": "EUR",
+                "totalAmount": -64.90
+              }
+            ]
+          },
+          {
+            "transactionId": "obp-demo-tx-002",
+            "bookingDate": "2026-12-14",
+            "merchantName": "DM-DROGERIE MARKT",
+            "merchantCity": "BERLIN",
+            "transactionStatusCode": "LIQUIDATED",
+            "amounts": [
+              {
+                "currency": "EUR",
+                "totalAmount": -29.60
+              }
+            ]
+          },
+          {
+            "transactionId": "obp-demo-tx-003",
+            "bookingDate": "2026-12-10",
+            "merchantName": "LASTSCHRIFT AUSGLEICH",
+            "description": "Monthly direct debit settlement",
+            "transactionStatusCode": "LIQUIDATED",
+            "amounts": [
+              {
+                "currency": "EUR",
+                "totalAmount": 250.00
+              }
+            ]
+          },
+          {
+            "transactionId": "obp-demo-tx-004",
+            "bookingDate": "2026-12-18",
+            "merchantName": "AMZN DIGITAL SERVICES",
+            "transactionStatusCode": "AUTHORIZED",
+            "amounts": [
+              {
+                "currency": "EUR",
+                "totalAmount": -34.90
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

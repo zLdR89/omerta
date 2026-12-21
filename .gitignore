@@ -46,3 +46,11 @@ web/dist/*
 .idea/
 .vscode/
 *.swp
+
+# Local demo build and its database
+/omerta-dev
+/demo-dev.db*
+
+# Python bytecode
+__pycache__/
+*.pyc

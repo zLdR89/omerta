@@ -22,14 +22,16 @@ const (
 )
 
 var (
-	ErrUnauthorized     = errors.New("unauthorized")
-	ErrForbidden        = errors.New("forbidden")
-	ErrInvalidCreds     = errors.New("invalid email or password")
+	ErrUnauthorized         = errors.New("unauthorized")
+	ErrForbidden            = errors.New("forbidden")
+	ErrInvalidCreds         = errors.New("invalid email or password")
 	ErrEmailExists          = errors.New("email already registered")
 	ErrRegistrationDisabled = errors.New("registration is disabled")
 	ErrTokenRevoked         = errors.New("token has been revoked")
-	ErrTokenExpired     = errors.New("token has expired")
-	ErrSessionExpired   = errors.New("session has expired")
+	ErrTokenExpired         = errors.New("token has expired")
+	ErrSessionExpired       = errors.New("session has expired")
+	// ErrElevationRequired is returned when a paired device calls an admin route without an active elevation.
+	ErrElevationRequired = errors.New("elevation_required")
 )
 
 // Principal represents an authenticated caller (either cookie session or scoped API token).
@@ -38,12 +40,25 @@ type Principal struct {
 	UserID        string
 	Email         string
 	UserRole      string
-	WorkspaceID   string   // primary workspace for API tokens
-	WorkspaceIDs  []string // optional multi-workspace allowlist for API tokens
-	AllWorkspaces bool     // optional access to all user-owned workspaces for API tokens
-	TokenID       string   // non-empty for API tokens
-	Scopes        []string // populated for API tokens
-	PIIMode       string   // "strict", "balanced", "full"
+	WorkspaceID   string     // primary workspace for API tokens
+	WorkspaceIDs  []string   // optional multi-workspace allowlist for API tokens
+	AllWorkspaces bool       // optional access to all user-owned workspaces for API tokens
+	TokenID       string     // non-empty for API tokens
+	Scopes        []string   // populated for API tokens and devices
+	PIIMode       string     // "strict", "balanced", "full"
+	DeviceID      string     // non-empty for paired mobile devices
+	ElevatedUntil *time.Time // admin elevation window of a device
+}
+
+// IsUser reports whether the principal acts as the user directly (browser session or paired
+// device) rather than as a delegated API/MCP token.
+func (p *Principal) IsUser() bool {
+	return p != nil && (p.Kind == "session" || p.Kind == "device")
+}
+
+// Elevated reports whether a device principal holds an unexpired admin elevation.
+func (p *Principal) Elevated(now time.Time) bool {
+	return p != nil && p.Kind == "device" && p.ElevatedUntil != nil && now.Before(*p.ElevatedUntil)
 }
 
 type principalCtxKey struct{}
@@ -334,6 +349,9 @@ func (s *Service) CreateAPITokenMulti(
 
 // AuthenticateBearerToken validates a raw bearer token and checks revocation & expiration.
 func (s *Service) AuthenticateBearerToken(ctx context.Context, rawToken string) (*Principal, error) {
+	if strings.HasPrefix(rawToken, deviceTokenPrefix) {
+		return s.authenticateDeviceToken(ctx, rawToken)
+	}
 	tok, err := s.store.GetAPITokenByHash(ctx, HashToken(rawToken))
 	if err != nil {
 		return nil, ErrUnauthorized
@@ -418,7 +436,17 @@ func (s *Service) AuthorizeWorkspace(ctx context.Context, p *Principal, workspac
 		return nil
 	}
 
-	// Session principal: enforce workspace membership and role.
+	if p.Kind == "device" {
+		// A paired device acts with its user's role like a browser session (the app itself
+		// is locked behind biometrics). Critical actions need a fresh elevation on top.
+		if requiredScope == ScopeAdminCritical && !p.Elevated(time.Now().UTC()) {
+			return ErrElevationRequired
+		}
+	} else if p.Kind != "session" {
+		return ErrForbidden
+	}
+
+	// Session and device principals: enforce workspace membership and role.
 	member, err := s.store.GetWorkspaceMembership(ctx, workspaceID, p.UserID)
 	if err != nil {
 		return ErrForbidden
@@ -428,7 +456,7 @@ func (s *Service) AuthorizeWorkspace(ctx context.Context, p *Principal, workspac
 	case "owner":
 		return nil
 	case "editor":
-		if requiredScope == ScopeAdmin {
+		if IsAdminScope(requiredScope) {
 			return ErrForbidden
 		}
 		return nil

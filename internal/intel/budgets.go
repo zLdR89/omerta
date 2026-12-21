@@ -187,6 +187,10 @@ func ComputeNetWorth(accounts []domain.Account, holdings []domain.HoldingDetail)
 
 	out := make([]CurrencyNetWorth, 0, len(byCur))
 	for _, nw := range byCur {
+		// An empty currency pocket (no money, no holdings) adds only a zero line.
+		if len(byCur) > 1 && nw.CashBalanceMinor == 0 && nw.HoldingsCount == 0 {
+			continue
+		}
 		nw.PortfolioGainMinor = nw.PortfolioMarketMinor - nw.PortfolioCostBasisMinor
 		if nw.PortfolioCostBasisMinor > 0 {
 			nw.PortfolioGainBps = (nw.PortfolioGainMinor * 10000) / nw.PortfolioCostBasisMinor

@@ -158,14 +158,14 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 		t.Fatalf("missing expected personal connections: c24=%v ing=%v xlsx=%v", foundC24, foundING, foundXLSX)
 	}
 
-	// Verify Accounts (5 Personal + 3 Business including USD)
+	// Verify Accounts (4 personal: the import is linked into its live account; 4 business incl. USD and GBP pockets)
 	pAccts, err := st.ListAccounts(ctx, sum1.PersonalWorkspaceID)
-	if err != nil || len(pAccts) != 5 {
-		t.Fatalf("expected 5 personal accounts, got %d (err=%v)", len(pAccts), err)
+	if err != nil || len(pAccts) != 4 {
+		t.Fatalf("expected 4 personal accounts, got %d (err=%v)", len(pAccts), err)
 	}
 	bAccts, err := st.ListAccounts(ctx, sum1.BusinessWorkspaceID)
-	if err != nil || len(bAccts) != 3 {
-		t.Fatalf("expected 3 business accounts, got %d (err=%v)", len(bAccts), err)
+	if err != nil || len(bAccts) != 4 {
+		t.Fatalf("expected 4 business accounts, got %d (err=%v)", len(bAccts), err)
 	}
 	hasUSD := false
 	for _, a := range bAccts {
@@ -177,21 +177,57 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 		t.Fatalf("expected USD multi-currency account in Nordic Studio UG")
 	}
 
-	// Verify Automatic IBAN Merge Suggestion + Dry-Run Deduplication (40 moved, 5 deduplicated)
-	suggestions, err := st.ListAccountMergeSuggestions(ctx, sum1.PersonalWorkspaceID)
-	if err != nil || len(suggestions) != 1 {
-		t.Fatalf("expected 1 automatic IBAN merge suggestion, got %d (err=%v)", len(suggestions), err)
+	// Accounts carry a display bank; currency pockets sharing an IBAN are no merge candidates.
+	for _, wsID := range []string{sum1.PersonalWorkspaceID, sum1.BusinessWorkspaceID} {
+		accts, err := st.ListAccounts(ctx, wsID)
+		if err != nil {
+			t.Fatalf("list accounts: %v", err)
+		}
+		for _, a := range accts {
+			if a.BankName == "" || a.Product == "" {
+				t.Fatalf("demo account %q lacks bank/product: %+v", a.Name, a)
+			}
+		}
 	}
-	sug := suggestions[0]
-	if sug.SourceAccount.Name != "C24 Giro (XLSX Import)" || sug.TargetAccount.Name != "C24 Smart Giro" {
-		t.Fatalf("unexpected merge direction: %s -> %s", sug.SourceAccount.Name, sug.TargetAccount.Name)
+	if bizSug, err := st.ListAccountMergeSuggestions(ctx, sum1.BusinessWorkspaceID); err != nil || len(bizSug) != 0 {
+		t.Fatalf("currency pockets must not be merge candidates: %d (err=%v)", len(bizSug), err)
 	}
-	dryRun, err := st.MergeAccounts(ctx, sum1.PersonalWorkspaceID, sug.SourceAccount.ID, sug.TargetAccount.ID, true, nil)
+
+	// The historical import is linked into its live account at seed time: no suggestion
+	// remains, the account list shows the live account once with the import as source, and
+	// the 5 overlapping bookings are hidden (40 stay visible).
+	if suggestions, err := st.ListAccountMergeSuggestions(ctx, sum1.PersonalWorkspaceID); err != nil || len(suggestions) != 0 {
+		t.Fatalf("expected no merge suggestion after auto-linking, got %d (err=%v)", len(suggestions), err)
+	}
+	pAccts, err = st.ListAccounts(ctx, sum1.PersonalWorkspaceID)
 	if err != nil {
-		t.Fatalf("dry-run merge failed: %v", err)
+		t.Fatalf("list personal accounts: %v", err)
 	}
-	if dryRun.TransactionsMoved != 40 || dryRun.TransactionsDeduplicated != 5 {
-		t.Fatalf("expected dry-run 40 moved + 5 deduplicated, got moved=%d dedup=%d", dryRun.TransactionsMoved, dryRun.TransactionsDeduplicated)
+	var giro *domain.Account
+	for i := range pAccts {
+		if pAccts[i].Name == "C24 Giro (XLSX Import)" {
+			t.Fatalf("linked import must not be listed on its own")
+		}
+		if pAccts[i].Name == "C24 Smart Giro" {
+			giro = &pAccts[i]
+		}
+	}
+	if giro == nil || len(giro.LinkedSources) != 1 || giro.LinkedSources[0].Name != "C24 Giro (XLSX Import)" ||
+		giro.LinkedSources[0].TransactionCount != 45 || giro.LinkedSources[0].HiddenDuplicates != 5 {
+		t.Fatalf("expected the import linked into C24 Smart Giro with 5 of 45 hidden, got %+v", giro)
+	}
+	bAccts, err = st.ListAccounts(ctx, sum1.BusinessWorkspaceID)
+	if err != nil {
+		t.Fatalf("list business accounts: %v", err)
+	}
+	pockets := 0
+	for _, a := range bAccts {
+		if a.CurrencyParentID != nil {
+			pockets++
+		}
+	}
+	if pockets != 2 {
+		t.Fatalf("expected the USD and GBP pockets grouped under the EUR account, got %d", pockets)
 	}
 
 	// Verify Transactions counts (~340+ total, 12 uncategorized, internal transfers present)
@@ -233,8 +269,16 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 
 	// Verify Contracts (9 Personal + 3 Business = 12) + 2 Price-Increase Alerts + 12-day Cancellation Deadline
 	pContracts, err := st.ListContracts(ctx, sum1.PersonalWorkspaceID)
-	if err != nil || len(pContracts) != 9 {
-		t.Fatalf("expected 9 personal contracts, got %d (err=%v)", len(pContracts), err)
+	if err != nil || len(pContracts) != 13 {
+		t.Fatalf("expected 13 personal contracts, got %d (err=%v)", len(pContracts), err)
+	}
+	kinds := map[string]domain.Contract{}
+	for _, c := range pContracts {
+		kinds[c.ProviderName] = c
+	}
+	if kinds["Helios Software Systems GmbH"].Kind != domain.ContractKindIncome || kinds["Rundfunk Beitragsservice"].Interval != "quarterly" ||
+		!intel.ContractLapsed(kinds["IronWorks Gym"], time.Now().UTC()) || intel.ContractLapsed(kinds["Nordhaus Immobilien GmbH"], time.Now().UTC()) {
+		t.Fatalf("demo should show income, a quarterly fee and one ended contract: %+v", kinds)
 	}
 	bContracts, err := st.ListContracts(ctx, sum1.BusinessWorkspaceID)
 	if err != nil || len(bContracts) != 3 {
@@ -326,6 +370,23 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 	}
 	if totalDelivs != 5 {
 		t.Fatalf("expected 5 total notification deliveries (3+2), got %d", totalDelivs)
+	}
+
+	// Verify paired showcase device + audit trail (ADR-0009 parity); the demo device token
+	// authenticates but can never be elevated (no biometric key).
+	devices, err := st.ListDevicesForUser(ctx, demo.DemoUserID())
+	if err != nil || len(devices) != 1 || devices[0].HasBiometricKey || devices[0].Platform != "ios" {
+		t.Fatalf("expected 1 showcase device without biometric key, got %+v (err=%v)", devices, err)
+	}
+	if sum1.Devices != 1 || sum1.AuditEvents != 5 {
+		t.Fatalf("unexpected device/audit summary: %+v", sum1)
+	}
+	if dev, err := st.GetDeviceByTokenHash(ctx, auth.HashToken(demo.DemoDeviceToken())); err != nil || dev.ID != devices[0].ID {
+		t.Fatalf("demo device token lookup failed: %v", err)
+	}
+	audit, err := st.ListAuditEvents(ctx, demo.DemoUserID(), 50)
+	if err != nil || len(audit) != 5 || audit[0].Action != "device.renamed" {
+		t.Fatalf("expected 5 audit events newest-first, got %+v (err=%v)", audit, err)
 	}
 
 	// Verify cached synthetic ECB FX rates (ADR-0001 parity)
@@ -584,6 +645,15 @@ func TestAutoResetPreservesSessionsAndRestoresState(t *testing.T) {
 		t.Fatalf("demo login: %v", err)
 	}
 
+	offer, err := authSvc.CreatePairing(ctx, summary.UserID)
+	if err != nil {
+		t.Fatalf("create pairing: %v", err)
+	}
+	_, visitorDeviceToken, err := authSvc.RedeemPairing(ctx, offer.Secret, auth.DeviceRegistration{Name: "Visitor Phone", Platform: "android"})
+	if err != nil {
+		t.Fatalf("redeem pairing: %v", err)
+	}
+
 	// Mutate DB: add a temporary category and delete a budget.
 	if err := st.CreateCategory(ctx, &domain.Category{
 		WorkspaceID: summary.PersonalWorkspaceID,
@@ -624,6 +694,10 @@ func TestAutoResetPreservesSessionsAndRestoresState(t *testing.T) {
 	// Active browser session cookie must STILL authenticate cleanly after reset!
 	if _, err := authSvc.AuthenticateSession(context.Background(), cookie.Value); err != nil {
 		t.Fatalf("expected active demo session to survive auto-reset, got err=%v", err)
+	}
+	// A visitor-paired mobile device must survive the reset too.
+	if _, err := authSvc.AuthenticateBearerToken(context.Background(), visitorDeviceToken); err != nil {
+		t.Fatalf("expected paired demo device to survive auto-reset, got err=%v", err)
 	}
 }
 
@@ -675,5 +749,59 @@ func TestSampleDemoCSVFilesParseCleanly(t *testing.T) {
 	}
 	if len(rows) != 5 {
 		t.Fatalf("expected 5 positions in sample-portfolio.csv, got %d", len(rows))
+	}
+
+	obpFile, err := os.Open(filepath.Join("..", "..", "docs", "demo", "sample-openbankpay.json"))
+	if err != nil {
+		t.Fatalf("open sample-openbankpay.json: %v", err)
+	}
+	defer obpFile.Close()
+	obpRes, err := importer.ParseOpenbankPayJSON(obpFile, importer.OpenbankPayOptions{})
+	if err != nil {
+		t.Fatalf("parse sample-openbankpay.json: %v", err)
+	}
+	if !obpRes.BalanceFound || obpRes.BalanceMinor != -21940 || len(obpRes.SyncResult.Transactions) != 4 {
+		t.Fatalf("unexpected sample-openbankpay.json result: %+v", obpRes)
+	}
+}
+
+func TestDemoResetClearsNonIBANIdentityAccounts(t *testing.T) {
+	ctx := context.Background()
+	st, dsn := openTestSQLite(t)
+	vault, err := crypto.NewVault([]byte("01234567890123456789012345678901"))
+	if err != nil {
+		t.Fatalf("NewVault: %v", err)
+	}
+	sum, err := demo.Seed(ctx, st, vault, demo.SeedOptions{DBDSN: dsn})
+	if err != nil {
+		t.Fatalf("demo.Seed: %v", err)
+	}
+	conn := &domain.Connection{
+		WorkspaceID: sum.PersonalWorkspaceID,
+		Provider:    enablebanking.ProviderName,
+		Name:        "PayPal",
+		Status:      "active",
+	}
+	if err := st.CreateConnection(ctx, conn); err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	pp := &domain.Account{
+		WorkspaceID:  sum.PersonalWorkspaceID,
+		ConnectionID: conn.ID,
+		ExternalID:   "demo-pp-uid",
+		Name:         "demo@omerta.local",
+		IdentityHash: vault.HashIdentity("email", "demo@omerta.local"),
+		AccountType:  "cash",
+		Currency:     "EUR",
+	}
+	if err := st.UpsertAccount(ctx, pp); err != nil {
+		t.Fatalf("UpsertAccount: %v", err)
+	}
+	if err := st.ResetAllData(ctx); err != nil {
+		t.Fatalf("ResetAllData: %v", err)
+	}
+	empty, err := st.IsEmptyDatabase(ctx)
+	if err != nil || !empty {
+		t.Fatalf("expected empty DB after ResetAllData, empty=%v err=%v", empty, err)
 	}
 }

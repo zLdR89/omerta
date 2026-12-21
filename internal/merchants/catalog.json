@@ -1,0 +1,1020 @@
+[
+ {
+  "name": "Amazon",
+  "aliases": [
+   "amazon",
+   "amzn",
+   "amazon.de",
+   "amazon payments",
+   "amazon prime",
+   "prime video",
+   "amazon eu",
+   "amazon mktplace",
+   "amzn mktp"
+  ],
+  "domain": "amazon.de"
+ },
+ {
+  "name": "Audible",
+  "aliases": [
+   "audible"
+  ],
+  "icon": "audible"
+ },
+ {
+  "name": "PayPal",
+  "aliases": [
+   "paypal",
+   "paypal europe"
+  ],
+  "icon": "paypal"
+ },
+ {
+  "name": "Klarna",
+  "aliases": [
+   "klarna"
+  ],
+  "icon": "klarna"
+ },
+ {
+  "name": "Netflix",
+  "aliases": [
+   "netflix",
+   "netflix.com"
+  ],
+  "icon": "netflix"
+ },
+ {
+  "name": "Spotify",
+  "aliases": [
+   "spotify"
+  ],
+  "icon": "spotify"
+ },
+ {
+  "name": "YouTube",
+  "aliases": [
+   "youtube",
+   "youtube premium"
+  ],
+  "icon": "youtube"
+ },
+ {
+  "name": "Google",
+  "aliases": [
+   "google",
+   "google play",
+   "google play store",
+   "google cloud",
+   "google one",
+   "google payment"
+  ],
+  "icon": "google"
+ },
+ {
+  "name": "Apple",
+  "aliases": [
+   "apple",
+   "apple.com",
+   "apple services",
+   "itunes",
+   "apple.com/bill"
+  ],
+  "icon": "apple",
+  "strict": true
+ },
+ {
+  "name": "Microsoft",
+  "aliases": [
+   "microsoft",
+   "msft",
+   "xbox",
+   "microsoft 365",
+   "office 365"
+  ],
+  "domain": "microsoft.com"
+ },
+ {
+  "name": "Adobe",
+  "aliases": [
+   "adobe"
+  ],
+  "domain": "adobe.com"
+ },
+ {
+  "name": "Disney+",
+  "aliases": [
+   "disney plus",
+   "disney+",
+   "disneyplus"
+  ],
+  "domain": "disneyplus.com"
+ },
+ {
+  "name": "DAZN",
+  "aliases": [
+   "dazn"
+  ],
+  "icon": "dazn"
+ },
+ {
+  "name": "RTL+",
+  "aliases": [
+   "rtl",
+   "rtl+",
+   "rtl plus"
+  ],
+  "icon": "rtl"
+ },
+ {
+  "name": "Anthropic",
+  "aliases": [
+   "anthropic",
+   "claude.ai"
+  ],
+  "icon": "anthropic"
+ },
+ {
+  "name": "OpenAI",
+  "aliases": [
+   "openai",
+   "chatgpt"
+  ],
+  "domain": "openai.com"
+ },
+ {
+  "name": "ElevenLabs",
+  "aliases": [
+   "elevenlabs",
+   "elevenlabs.io"
+  ],
+  "icon": "elevenlabs"
+ },
+ {
+  "name": "GitHub",
+  "aliases": [
+   "github"
+  ],
+  "icon": "github"
+ },
+ {
+  "name": "Hetzner",
+  "aliases": [
+   "hetzner",
+   "hetzner online"
+  ],
+  "icon": "hetzner"
+ },
+ {
+  "name": "Cloudflare",
+  "aliases": [
+   "cloudflare"
+  ],
+  "icon": "cloudflare"
+ },
+ {
+  "name": "IONOS",
+  "aliases": [
+   "ionos",
+   "1&1 ionos"
+  ],
+  "icon": "ionos"
+ },
+ {
+  "name": "Strato",
+  "aliases": [
+   "strato"
+  ],
+  "domain": "strato.de"
+ },
+ {
+  "name": "JetBrains",
+  "aliases": [
+   "jetbrains"
+  ],
+  "icon": "jetbrains"
+ },
+ {
+  "name": "Dropbox",
+  "aliases": [
+   "dropbox"
+  ],
+  "icon": "dropbox"
+ },
+ {
+  "name": "Figma",
+  "aliases": [
+   "figma"
+  ],
+  "icon": "figma"
+ },
+ {
+  "name": "Discord",
+  "aliases": [
+   "discord"
+  ],
+  "icon": "discord"
+ },
+ {
+  "name": "Patreon",
+  "aliases": [
+   "patreon"
+  ],
+  "icon": "patreon"
+ },
+ {
+  "name": "Twitch",
+  "aliases": [
+   "twitch"
+  ],
+  "icon": "twitch"
+ },
+ {
+  "name": "Steam",
+  "aliases": [
+   "steam",
+   "steam games",
+   "steampowered",
+   "valve"
+  ],
+  "icon": "steam"
+ },
+ {
+  "name": "PlayStation",
+  "aliases": [
+   "playstation",
+   "sony interactive",
+   "playstation network"
+  ],
+  "icon": "playstation"
+ },
+ {
+  "name": "Nintendo",
+  "aliases": [
+   "nintendo"
+  ],
+  "domain": "nintendo.com"
+ },
+ {
+  "name": "Epic Games",
+  "aliases": [
+   "epic games"
+  ],
+  "icon": "epicgames"
+ },
+ {
+  "name": "TradingView",
+  "aliases": [
+   "tradingview"
+  ],
+  "icon": "tradingview"
+ },
+ {
+  "name": "Deutsche Telekom",
+  "aliases": [
+   "deutsche telekom",
+   "telekom",
+   "telekom deutschland"
+  ],
+  "icon": "deutschetelekom"
+ },
+ {
+  "name": "Vodafone",
+  "aliases": [
+   "vodafone"
+  ],
+  "icon": "vodafone"
+ },
+ {
+  "name": "O2",
+  "aliases": [
+   "o2",
+   "telefonica",
+   "telefonica germany"
+  ],
+  "icon": "o2"
+ },
+ {
+  "name": "1&1",
+  "aliases": [
+   "1&1",
+   "1und1",
+   "1 und 1"
+  ],
+  "domain": "1und1.de"
+ },
+ {
+  "name": "congstar",
+  "aliases": [
+   "congstar"
+  ],
+  "domain": "congstar.de"
+ },
+ {
+  "name": "E.ON",
+  "aliases": [
+   "e.on",
+   "eon energie"
+  ],
+  "domain": "eon.de"
+ },
+ {
+  "name": "Vattenfall",
+  "aliases": [
+   "vattenfall"
+  ],
+  "domain": "vattenfall.de"
+ },
+ {
+  "name": "Allianz",
+  "aliases": [
+   "allianz"
+  ],
+  "domain": "allianz.de"
+ },
+ {
+  "name": "HUK-COBURG",
+  "aliases": [
+   "huk",
+   "huk coburg",
+   "huk-coburg"
+  ],
+  "domain": "huk.de"
+ },
+ {
+  "name": "ADAC",
+  "aliases": [
+   "adac"
+  ],
+  "domain": "adac.de"
+ },
+ {
+  "name": "CHECK24",
+  "aliases": [
+   "check24"
+  ],
+  "domain": "check24.de"
+ },
+ {
+  "name": "Deutsche Bahn",
+  "aliases": [
+   "deutsche bahn",
+   "db fernverkehr",
+   "db vertrieb",
+   "db bahn",
+   "db regio"
+  ],
+  "icon": "deutschebahn"
+ },
+ {
+  "name": "FlixBus",
+  "aliases": [
+   "flixbus",
+   "flix"
+  ],
+  "domain": "flixbus.de"
+ },
+ {
+  "name": "Lufthansa",
+  "aliases": [
+   "lufthansa"
+  ],
+  "icon": "lufthansa"
+ },
+ {
+  "name": "Ryanair",
+  "aliases": [
+   "ryanair"
+  ],
+  "icon": "ryanair"
+ },
+ {
+  "name": "easyJet",
+  "aliases": [
+   "easyjet"
+  ],
+  "icon": "easyjet"
+ },
+ {
+  "name": "Uber",
+  "aliases": [
+   "uber",
+   "uber eats"
+  ],
+  "icon": "uber"
+ },
+ {
+  "name": "Bolt",
+  "aliases": [
+   "bolt"
+  ],
+  "domain": "bolt.eu",
+  "strict": true
+ },
+ {
+  "name": "FREE NOW",
+  "aliases": [
+   "free now",
+   "freenow"
+  ],
+  "domain": "free-now.com"
+ },
+ {
+  "name": "SIXT",
+  "aliases": [
+   "sixt"
+  ],
+  "domain": "sixt.de"
+ },
+ {
+  "name": "Airbnb",
+  "aliases": [
+   "airbnb"
+  ],
+  "icon": "airbnb"
+ },
+ {
+  "name": "Booking.com",
+  "aliases": [
+   "booking.com",
+   "booking"
+  ],
+  "domain": "booking.com"
+ },
+ {
+  "name": "TUI",
+  "aliases": [
+   "tui",
+   "tui deutschland"
+  ],
+  "icon": "tui"
+ },
+ {
+  "name": "DHL",
+  "aliases": [
+   "dhl"
+  ],
+  "icon": "dhl"
+ },
+ {
+  "name": "Deutsche Post",
+  "aliases": [
+   "deutsche post"
+  ],
+  "icon": "deutschepost"
+ },
+ {
+  "name": "Hermes",
+  "aliases": [
+   "hermes",
+   "hermes germany"
+  ],
+  "icon": "hermes"
+ },
+ {
+  "name": "eBay",
+  "aliases": [
+   "ebay"
+  ],
+  "icon": "ebay"
+ },
+ {
+  "name": "Kleinanzeigen",
+  "aliases": [
+   "kleinanzeigen",
+   "ebay kleinanzeigen"
+  ],
+  "icon": "kleinanzeigen"
+ },
+ {
+  "name": "AliExpress",
+  "aliases": [
+   "aliexpress"
+  ],
+  "icon": "aliexpress"
+ },
+ {
+  "name": "Temu",
+  "aliases": [
+   "temu"
+  ],
+  "domain": "temu.com"
+ },
+ {
+  "name": "SHEIN",
+  "aliases": [
+   "shein"
+  ],
+  "domain": "shein.com"
+ },
+ {
+  "name": "Zalando",
+  "aliases": [
+   "zalando"
+  ],
+  "icon": "zalando"
+ },
+ {
+  "name": "OTTO",
+  "aliases": [
+   "otto"
+  ],
+  "icon": "otto",
+  "strict": true
+ },
+ {
+  "name": "Galaxus",
+  "aliases": [
+   "galaxus"
+  ],
+  "icon": "galaxus"
+ },
+ {
+  "name": "MediaMarkt",
+  "aliases": [
+   "media markt",
+   "mediamarkt"
+  ],
+  "icon": "mediamarkt"
+ },
+ {
+  "name": "Saturn",
+  "aliases": [
+   "saturn"
+  ],
+  "icon": "saturn",
+  "strict": true
+ },
+ {
+  "name": "IKEA",
+  "aliases": [
+   "ikea"
+  ],
+  "icon": "ikea"
+ },
+ {
+  "name": "Nike",
+  "aliases": [
+   "nike"
+  ],
+  "icon": "nike"
+ },
+ {
+  "name": "Adidas",
+  "aliases": [
+   "adidas"
+  ],
+  "icon": "adidas"
+ },
+ {
+  "name": "Decathlon",
+  "aliases": [
+   "decathlon"
+  ],
+  "domain": "decathlon.de"
+ },
+ {
+  "name": "H&M",
+  "aliases": [
+   "h&m",
+   "h & m",
+   "hm hennes"
+  ],
+  "domain": "hm.com"
+ },
+ {
+  "name": "Zara",
+  "aliases": [
+   "zara"
+  ],
+  "icon": "zara",
+  "strict": true
+ },
+ {
+  "name": "Primark",
+  "aliases": [
+   "primark"
+  ],
+  "domain": "primark.com"
+ },
+ {
+  "name": "Douglas",
+  "aliases": [
+   "douglas"
+  ],
+  "domain": "douglas.de",
+  "strict": true
+ },
+ {
+  "name": "Thalia",
+  "aliases": [
+   "thalia"
+  ],
+  "domain": "thalia.de"
+ },
+ {
+  "name": "Fressnapf",
+  "aliases": [
+   "fressnapf"
+  ],
+  "domain": "fressnapf.de"
+ },
+ {
+  "name": "Zooplus",
+  "aliases": [
+   "zooplus"
+  ],
+  "domain": "zooplus.de"
+ },
+ {
+  "name": "Bitiba",
+  "aliases": [
+   "bitiba"
+  ],
+  "domain": "bitiba.de"
+ },
+ {
+  "name": "OBI",
+  "aliases": [
+   "obi"
+  ],
+  "domain": "obi.de",
+  "strict": true
+ },
+ {
+  "name": "Hornbach",
+  "aliases": [
+   "hornbach"
+  ],
+  "domain": "hornbach.de"
+ },
+ {
+  "name": "BAUHAUS",
+  "aliases": [
+   "bauhaus"
+  ],
+  "domain": "bauhaus.info",
+  "strict": true
+ },
+ {
+  "name": "toom",
+  "aliases": [
+   "toom",
+   "toom baumarkt"
+  ],
+  "domain": "toom.de",
+  "strict": true
+ },
+ {
+  "name": "Tchibo",
+  "aliases": [
+   "tchibo"
+  ],
+  "domain": "tchibo.de"
+ },
+ {
+  "name": "Groupon",
+  "aliases": [
+   "groupon"
+  ],
+  "icon": "groupon"
+ },
+ {
+  "name": "EDEKA",
+  "aliases": [
+   "edeka"
+  ],
+  "icon": "edeka"
+ },
+ {
+  "name": "REWE",
+  "aliases": [
+   "rewe"
+  ],
+  "icon": "rewe"
+ },
+ {
+  "name": "Lidl",
+  "aliases": [
+   "lidl"
+  ],
+  "icon": "lidl"
+ },
+ {
+  "name": "ALDI",
+  "aliases": [
+   "aldi",
+   "aldi nord"
+  ],
+  "icon": "aldinord"
+ },
+ {
+  "name": "ALDI SÜD",
+  "aliases": [
+   "aldi sud",
+   "aldi sued",
+   "aldi süd"
+  ],
+  "domain": "aldi-sued.de"
+ },
+ {
+  "name": "Kaufland",
+  "aliases": [
+   "kaufland"
+  ],
+  "icon": "kaufland"
+ },
+ {
+  "name": "Netto",
+  "aliases": [
+   "netto",
+   "netto marken-discount"
+  ],
+  "icon": "netto"
+ },
+ {
+  "name": "PENNY",
+  "aliases": [
+   "penny",
+   "penny markt"
+  ],
+  "icon": "penny",
+  "strict": true
+ },
+ {
+  "name": "NORMA",
+  "aliases": [
+   "norma"
+  ],
+  "domain": "norma-online.de",
+  "strict": true
+ },
+ {
+  "name": "Globus",
+  "aliases": [
+   "globus"
+  ],
+  "icon": "globus",
+  "strict": true
+ },
+ {
+  "name": "Metro",
+  "aliases": [
+   "metro"
+  ],
+  "icon": "metro",
+  "strict": true
+ },
+ {
+  "name": "dm",
+  "aliases": [
+   "dm",
+   "dm-drogerie markt",
+   "dm drogerie markt",
+   "dm-drogerie"
+  ],
+  "icon": "dm",
+  "strict": true
+ },
+ {
+  "name": "Rossmann",
+  "aliases": [
+   "rossmann"
+  ],
+  "icon": "rossmann"
+ },
+ {
+  "name": "Müller",
+  "aliases": [
+   "muller drogerie",
+   "mueller drogerie",
+   "drogerie muller"
+  ],
+  "domain": "mueller.de"
+ },
+ {
+  "name": "Starbucks",
+  "aliases": [
+   "starbucks"
+  ],
+  "icon": "starbucks"
+ },
+ {
+  "name": "McDonald's",
+  "aliases": [
+   "mcdonalds",
+   "mcdonald s",
+   "mc donalds"
+  ],
+  "icon": "mcdonalds"
+ },
+ {
+  "name": "Burger King",
+  "aliases": [
+   "burger king"
+  ],
+  "icon": "burgerking"
+ },
+ {
+  "name": "KFC",
+  "aliases": [
+   "kfc"
+  ],
+  "icon": "kfc"
+ },
+ {
+  "name": "Lieferando",
+  "aliases": [
+   "lieferando",
+   "takeaway.com"
+  ],
+  "domain": "lieferando.de"
+ },
+ {
+  "name": "Wolt",
+  "aliases": [
+   "wolt"
+  ],
+  "domain": "wolt.com"
+ },
+ {
+  "name": "HelloFresh",
+  "aliases": [
+   "hellofresh"
+  ],
+  "icon": "hellofresh"
+ },
+ {
+  "name": "Aral",
+  "aliases": [
+   "aral"
+  ],
+  "icon": "aral"
+ },
+ {
+  "name": "Shell",
+  "aliases": [
+   "shell"
+  ],
+  "icon": "shell"
+ },
+ {
+  "name": "Esso",
+  "aliases": [
+   "esso"
+  ],
+  "domain": "esso.de"
+ },
+ {
+  "name": "JET",
+  "aliases": [
+   "jet",
+   "jet tankstelle"
+  ],
+  "icon": "jet",
+  "strict": true
+ },
+ {
+  "name": "TotalEnergies",
+  "aliases": [
+   "totalenergies",
+   "total tankstelle"
+  ],
+  "domain": "totalenergies.de"
+ },
+ {
+  "name": "Tesla",
+  "aliases": [
+   "tesla"
+  ],
+  "icon": "tesla"
+ },
+ {
+  "name": "Coinbase",
+  "aliases": [
+   "coinbase"
+  ],
+  "icon": "coinbase"
+ },
+ {
+  "name": "Binance",
+  "aliases": [
+   "binance"
+  ],
+  "icon": "binance"
+ },
+ {
+  "name": "Kraken",
+  "aliases": [
+   "kraken"
+  ],
+  "domain": "kraken.com",
+  "strict": true
+ },
+ {
+  "name": "Bitpanda",
+  "aliases": [
+   "bitpanda"
+  ],
+  "domain": "bitpanda.com"
+ },
+ {
+  "name": "Trade Republic",
+  "aliases": [
+   "trade republic"
+  ],
+  "domain": "traderepublic.com"
+ },
+ {
+  "name": "Scalable Capital",
+  "aliases": [
+   "scalable capital"
+  ],
+  "domain": "scalable.capital"
+ },
+ {
+  "name": "Revolut",
+  "aliases": [
+   "revolut"
+  ],
+  "icon": "revolut"
+ },
+ {
+  "name": "N26",
+  "aliases": [
+   "n26"
+  ],
+  "icon": "n26"
+ },
+ {
+  "name": "Sparkasse",
+  "aliases": [
+   "sparkasse"
+  ],
+  "icon": "sparkasse"
+ },
+ {
+  "name": "Commerzbank",
+  "aliases": [
+   "commerzbank"
+  ],
+  "icon": "commerzbank"
+ },
+ {
+  "name": "Deutsche Bank",
+  "aliases": [
+   "deutsche bank"
+  ],
+  "icon": "deutschebank"
+ },
+ {
+  "name": "ING",
+  "aliases": [
+   "ing",
+   "ing-diba",
+   "ing diba"
+  ],
+  "domain": "ing.de",
+  "strict": true
+ },
+ {
+  "name": "C24",
+  "aliases": [
+   "c24",
+   "c24 bank",
+   "c24 smart"
+  ],
+  "domain": "c24.de",
+  "strict": true
+ },
+ {
+  "name": "Xiaomi",
+  "aliases": [
+   "xiaomi"
+  ],
+  "icon": "xiaomi"
+ },
+ {
+  "name": "Ubiquiti",
+  "aliases": [
+   "ubiquiti"
+  ],
+  "icon": "ubiquiti"
+ },
+ {
+  "name": "OpenRouter",
+  "aliases": [
+   "openrouter"
+  ],
+  "icon": "openrouter"
+ },
+ {
+  "name": "Proton",
+  "aliases": [
+   "proton",
+   "protonmail",
+   "proton ag"
+  ],
+  "icon": "proton"
+ }
+]

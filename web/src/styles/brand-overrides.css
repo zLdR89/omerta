@@ -15,3 +15,17 @@
   --primary-foreground: 225 39% 7%; /* #0B0E19 */
   --ring: 40 57% 61%;
 }
+
+/* Status colours shared with the mobile app (mobile/lib/theme/omerta_theme.dart), so a
+ * value has the same colour on every client. Light: AA contrast on white surfaces. */
+:root {
+  --status-positive: 158 83% 30%; /* #0D8A5C */
+  --status-warning: 35 100% 30%; /* #9A5B00 */
+  --status-critical: 349 78% 44%; /* #C8193A */
+}
+
+.dark {
+  --status-positive: 156 66% 59%; /* #51DBA4 */
+  --status-warning: 39 90% 63%; /* #F5B84A */
+  --status-critical: 350 85% 72%; /* #F47A8E */
+}

@@ -151,8 +151,7 @@ func (s *Server) handleExportTransactionsCSV(w http.ResponseWriter, r *http.Requ
 // of all domain records in the workspace for zero lock-in portability and backups.
 func (s *Server) handleExportWorkspaceBackupJSON(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p == nil || p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "workspace backup export requires user session")
+	if !s.allowUserPrincipal(w, r, p, userCritical) {
 		return
 	}
 

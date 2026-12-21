@@ -5,11 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-21
+
 ### Added
-- German landing page (`/de/`) with EN/DE language switch and `hreflang` alternates, generated at build time from the English page; build fails on stale translations.
+- **Flutter Mobile App (`mobile/`, Phase 4 MVP):** Native iOS/Android & PWA client on the stabilized OpenAPI 3.1 contract with device pairing (QR / short code), mandatory app lock, biometric elevation for critical actions ([ADR-0009](docs/adr/0009-mobile-device-auth-and-elevation.md)), global top bar across all five tabs, counter-rotating vault-dial `BrandSpinner` & splash screens, and iOS standalone PWA support (`mobile/web/`).
+- **Interactive Mobile Demo on Landing Page (`site/`):** Self-hosted Flutter Web app running directly in a mock iPhone frame on deterministic synthetic demo data (zero server calls, zero cookies, zero third-party requests, live Dark/Light & DE/EN sync).
+- **Account UX, Linked Accounts & Duplicate Bookings ([ADR-0010](docs/adr/0010-linked-accounts-and-duplicate-bookings.md)):** Non-destructive account linking across live & imported sources, automatic duplicate hiding/suspect triage, purpose-based account groups with drag-and-drop, currency pockets, dormant account folding, bank & merchant logos, and custom person short badges.
+- **PayPal & Openbank Pay (Amazon Visa):** Non-IBAN `identity_hash` matching for PayPal via Enable Banking (`LU`), cross-workspace Enable Banking app reuse, and experimental Openbank Pay portal JSON ingest + optional Playwright sidecar ([ADR-0011](docs/adr/0011-optional-portal-sync-sidecar.md)).
+- **Shared User Preferences & Unread Transaction Indicators:** Cross-device `user_preferences` (`GET/PUT /api/v1/auth/me/preferences`), global person filter, persistent 1M/3M/6M/12M analytics windows, customizable dashboard layout, and Vault Brass unread transaction dots with mark-all-read on both Web and Mobile.
+- **German Landing Page (`/de/`):** Built-time EN/DE translation with language switch and `hreflang` alternates.
 
 ### Changed
-- Landing page quickstart stores the master key in `omerta.env` instead of an ephemeral shell variable; version references updated to v0.3.0.
+- **Unified Numeric Hierarchy & Status Colors (Web + Mobile):** Bundled `JetBrainsMono-Bold` (`w700`) for hero KPIs, account totals, and group headers; Option B color rules (`+` green, `-` red, `0` neutral on flows/results; bold neutral `>= 0` and red `< 0` on balances); damped styling for pending bookings and dashed translucent cards for forecasts.
+- **Smart Sync Scheduling:** Rate-limit (`429`) handling without false error states and adaptive retry backoff.
+- Landing page quickstart stores the master key in `omerta.env` instead of an ephemeral shell variable; version references updated to v0.4.0.
 
 ## [0.3.0] - 2026-12-18
 
@@ -50,7 +59,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Per-IP auth rate limiting, CSRF `Origin`/`Sec-Fetch-Site` guard, strict CSP, cloud-metadata SSRF protection, IDOR fixes, and automated security regression suite.
 - CI security gates: `govulncheck`, `gosec`, `npm audit`, `gitleaks`.
 
-[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/zLdR89/omerta/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/zLdR89/omerta/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/zLdR89/omerta/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/zLdR89/omerta/releases/tag/v0.1.0

@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Bell, Bot, Building2, Globe, Layers, Users, Wand2 } from 'lucide-react';
+import { Bell, Bot, Building2, Globe, Layers, Smartphone, Users, Wand2 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { cn, WorkspaceKindBadge } from '../components/ui';
@@ -12,6 +12,7 @@ export function SettingsPage() {
     { to: '/settings/workspaces', label: t.settings.tabs.workspaces, icon: Layers },
     { to: '/settings/notifications', label: t.settings.tabs.notifications, icon: Bell },
     { to: '/settings/ai', label: t.settings.tabs.ai, icon: Bot },
+    { to: '/settings/devices', label: t.settings.tabs.devices, icon: Smartphone },
   ];
 
   const workspaceTabs = [

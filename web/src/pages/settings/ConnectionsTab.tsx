@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   ExternalLink,
   History,
   Info,
@@ -30,6 +31,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { BANK_GUIDES, matchBankGuide } from '../../lib/bankGuides';
 import { daysUntil, formatDate, formatDateTime } from '../../lib/money';
+import { OpenbankPayCard } from '../../components/OpenbankPayCard';
 import {
   Button,
   GlassPanel,
@@ -170,6 +172,18 @@ export function ConnectionsTab() {
     } catch {
       // ignore clipboard errors
     }
+  }
+
+  function downloadCertPem(pem: string) {
+    const blob = new Blob([pem], { type: 'application/x-pem-file' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'omerta-enable-banking.crt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   async function handleGenerateKey() {
@@ -525,6 +539,18 @@ export function ConnectionsTab() {
                         <span>{t.phase25.fintsSyncNow}</span>
                       </Button>
                     )}
+                    {conn.provider === 'openbankpay' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          document.getElementById('openbankpay-portal-sync')?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        <span>{t.phase25.obpSyncNow}</span>
+                      </Button>
+                    )}
                     <Button size="sm" variant="ghost" onClick={() => void openAuditLog(conn)} title={t.settings.connections.auditLog}>
                       <History className="h-3.5 w-3.5" />
                     </Button>
@@ -690,14 +716,20 @@ export function ConnectionsTab() {
 
             {generatedCert && (
               <div className="space-y-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     {t.settings.connections.step1CertLabel}
                   </label>
-                  <Button size="sm" variant="secondary" onClick={() => void copyText('cert', generatedCert)}>
-                    {copiedField === 'cert' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copiedField === 'cert' ? t.app.copied : t.app.copy}</span>
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button size="sm" variant="outline" onClick={() => downloadCertPem(generatedCert)}>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>.crt</span>
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => void copyText('cert', generatedCert)}>
+                      {copiedField === 'cert' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      <span>{copiedField === 'cert' ? t.app.copied : t.app.copy}</span>
+                    </Button>
+                  </div>
                 </div>
                 <Textarea readOnly rows={5} value={generatedCert} className="font-data text-[11px]" />
               </div>
@@ -712,6 +744,11 @@ export function ConnectionsTab() {
             <Info className="h-4 w-4 text-primary shrink-0 mt-0.5" />
             <div className="space-y-2">
               <p className="leading-relaxed">{t.settings.connections.step2Guide}</p>
+              <ol className="list-decimal pl-5 text-xs text-muted-foreground space-y-1">
+                {t.settings.connections.step2Checklist.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ol>
               <a
                 href="https://enablebanking.com/cp/"
                 target="_blank"
@@ -1001,6 +1038,9 @@ export function ConnectionsTab() {
           </div>
         </form>
       </GlassPanel>
+
+      {/* Amazon Visa (Openbank Pay) — Experimental Portal Sync */}
+      <OpenbankPayCard id="openbankpay-portal-sync" onSynced={() => void loadAll()} />
 
       {/* Interactive FinTS Ephemeral PIN & TAN Modal */}
       <Modal

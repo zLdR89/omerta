@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FileJson, FileSpreadsheet, Layers, Plus, Trash2, Upload, Wallet } from 'lucide-react';
-import { api, type Account, type Workspace, type WorkspaceKind } from '../../lib/api';
+import { api, type Account, type Person, type Workspace, type WorkspaceKind } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { formatMinor } from '../../lib/money';
 import { formatAccountLabel } from '../../lib/formatters';
+import { accountSubtitle } from '../../lib/accounts';
 import {
   Button,
   GlassPanel,
@@ -26,7 +27,9 @@ export function WorkspacesPersonsTab() {
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const [allAccounts, setAllAccounts] = useState<Account[]>([]);
+  const [personsByWorkspace, setPersonsByWorkspace] = useState<Record<string, Person[]>>({});
   const [movingId, setMovingId] = useState<string | null>(null);
+  const [assigningPersonId, setAssigningPersonId] = useState<string | null>(null);
   const [banner, setBanner] = useState('');
   const [error, setError] = useState('');
 
@@ -39,9 +42,33 @@ export function WorkspacesPersonsTab() {
     }
   }, []);
 
+  const loadAllPersons = useCallback(async () => {
+    if (workspaces.length === 0) {
+      setPersonsByWorkspace({});
+      return;
+    }
+    const entries = await Promise.all(
+      workspaces.map(async (w) => {
+        try {
+          const res = await api.listPersons(w.id);
+          return [w.id, res.persons || []] as const;
+        } catch {
+          return [w.id, [] as Person[]] as const;
+        }
+      })
+    );
+    const next: Record<string, Person[]> = {};
+    for (const [wsId, list] of entries) next[wsId] = list;
+    setPersonsByWorkspace(next);
+  }, [workspaces]);
+
   useEffect(() => {
     void loadAllAccounts();
   }, [loadAllAccounts]);
+
+  useEffect(() => {
+    void loadAllPersons();
+  }, [loadAllPersons]);
 
   const workspaceMap = useMemo(() => {
     const m = new Map<string, Workspace>();
@@ -110,12 +137,32 @@ export function WorkspacesPersonsTab() {
     try {
       await api.moveAccount(acc.workspace_id, acc.id, targetWorkspaceId);
       const dstName = workspaceMap.get(targetWorkspaceId)?.name || targetWorkspaceId;
-      setBanner(`"${formatAccountLabel(acc)}" → ${dstName}`);
+      setBanner(`"${formatAccountLabel(acc, t.accountTypes)}" → ${dstName}`);
       await loadAllAccounts();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to move account');
     } finally {
       setMovingId(null);
+    }
+  }
+
+  async function handleAssignPerson(acc: Account, newPersonId: string) {
+    if ((acc.person_id || '') === newPersonId) return;
+    setAssigningPersonId(acc.id);
+    setError('');
+    setBanner('');
+    try {
+      await api.patchAccount(acc.workspace_id, acc.id, { person_id: newPersonId });
+      const wsPersons = personsByWorkspace[acc.workspace_id] || [];
+      const personName = newPersonId
+        ? wsPersons.find((p) => p.id === newPersonId)?.name || newPersonId
+        : t.app.unassigned;
+      setBanner(`"${formatAccountLabel(acc, t.accountTypes)}" → ${personName}`);
+      await loadAllAccounts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to assign person');
+    } finally {
+      setAssigningPersonId(null);
     }
   }
 
@@ -239,6 +286,8 @@ export function WorkspacesPersonsTab() {
           <div className="space-y-2">
             {allAccounts.map((acc) => {
               const ownerWs = workspaceMap.get(acc.workspace_id);
+              const wsPersons = personsByWorkspace[acc.workspace_id] || [];
+              const busy = movingId === acc.id || assigningPersonId === acc.id;
               return (
                 <div
                   key={acc.id}
@@ -246,7 +295,7 @@ export function WorkspacesPersonsTab() {
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-semibold truncate">{formatAccountLabel(acc)}</span>
+                      <span className="text-sm font-semibold truncate">{formatAccountLabel(acc, t.accountTypes)}</span>
                       {ownerWs && (
                         <WorkspaceKindBadge
                           kind={ownerWs.kind}
@@ -255,24 +304,38 @@ export function WorkspacesPersonsTab() {
                       )}
                     </div>
                     <div className="font-data text-xs text-muted-foreground">
-                      {acc.iban_masked || acc.account_type} •{' '}
+                      {accountSubtitle(acc, t.accountTypes)} •{' '}
                       <span className="text-foreground font-semibold">
                         {formatMinor(acc.balance_minor, acc.currency, locale)}
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Select
                       value={acc.workspace_id}
-                      disabled={workspaces.length < 2 || movingId === acc.id}
+                      disabled={workspaces.length < 2 || busy}
                       onChange={(e) => void handleReassignWorkspace(acc, e.target.value)}
-                      className="h-8 text-xs min-w-[180px]"
+                      className="h-8 text-xs min-w-[160px]"
                       aria-label={t.settings.workspaces.targetWorkspace}
                     >
                       {workspaces.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.name} ({t.workspaceKinds[w.kind] || w.kind})
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      value={acc.person_id || ''}
+                      disabled={(wsPersons.length === 0 && !acc.person_id) || busy}
+                      onChange={(e) => void handleAssignPerson(acc, e.target.value)}
+                      className="h-8 text-xs min-w-[140px]"
+                      aria-label={t.dashboard.assignPerson}
+                    >
+                      <option value="">{t.app.unassigned}</option>
+                      {wsPersons.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
                         </option>
                       ))}
                     </Select>

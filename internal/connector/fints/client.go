@@ -22,12 +22,12 @@ const ProviderName = "fints"
 // Config holds non-PIN FinTS 3.0 connection configuration encrypted at rest via AES-256-GCM.
 // Security invariant: Bank PIN is NEVER included in Config and NEVER persisted to disk or database.
 type Config struct {
-	BLZ        string `json:"blz"`
-	FinTSURL   string `json:"fints_url"`
-	UserID     string `json:"user_id"`
-	CustomerID string `json:"customer_id,omitempty"`
-	ProductID  string `json:"product_id,omitempty"`
-	TANMedium  string `json:"tan_medium,omitempty"`
+	BLZ         string `json:"blz"`
+	FinTSURL    string `json:"fints_url"`
+	UserID      string `json:"user_id"`
+	CustomerID  string `json:"customer_id,omitempty"`
+	ProductID   string `json:"product_id,omitempty"`
+	TANMedium   string `json:"tan_medium,omitempty"`
 	AccountIBAN string `json:"account_iban,omitempty"`
 	AccountName string `json:"account_name,omitempty"`
 }

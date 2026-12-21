@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -122,7 +123,13 @@ func (s *Server) handleEnableBankingGenerateKey(w http.ResponseWriter, r *http.R
 
 func (s *Server) handleListEnableBankingApps(w http.ResponseWriter, r *http.Request) {
 	wsID := r.PathValue("workspaceId")
-	apps, err := s.store.ListEnableBankingApps(r.Context(), wsID)
+	var apps []domain.EnableBankingApp
+	var err error
+	if p, ok := auth.PrincipalFromContext(r.Context()); ok && p.UserID != "" {
+		apps, err = s.store.ListEnableBankingAppsForUser(r.Context(), p.UserID, wsID)
+	} else {
+		apps, err = s.store.ListEnableBankingApps(r.Context(), wsID)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list Enable Banking apps")
 		return
@@ -287,10 +294,15 @@ func (s *Server) handleEnableBankingListASPSPs(w http.ResponseWriter, r *http.Re
 	}
 
 	appRef := strings.TrimSpace(r.URL.Query().Get("app_ref"))
+	p, _ := auth.PrincipalFromContext(r.Context())
 	var app *domain.EnableBankingApp
 	var err error
 	if appRef != "" {
-		app, err = s.store.GetEnableBankingApp(r.Context(), wsID, appRef)
+		if p.UserID != "" {
+			app, err = s.store.GetEnableBankingAppForUser(r.Context(), p.UserID, appRef)
+		} else {
+			app, err = s.store.GetEnableBankingApp(r.Context(), wsID, appRef)
+		}
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeError(w, http.StatusNotFound, "enable banking app not found")
@@ -300,7 +312,13 @@ func (s *Server) handleEnableBankingListASPSPs(w http.ResponseWriter, r *http.Re
 			return
 		}
 	} else {
-		apps, listErr := s.store.ListEnableBankingApps(r.Context(), wsID)
+		var apps []domain.EnableBankingApp
+		var listErr error
+		if p.UserID != "" {
+			apps, listErr = s.store.ListEnableBankingAppsForUser(r.Context(), p.UserID, wsID)
+		} else {
+			apps, listErr = s.store.ListEnableBankingApps(r.Context(), wsID)
+		}
 		if listErr != nil {
 			writeError(w, http.StatusInternalServerError, "failed to list Enable Banking apps")
 			return
@@ -321,7 +339,7 @@ func (s *Server) handleEnableBankingListASPSPs(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusBadRequest, "enable banking app_id is not set on this credential yet")
 		return
 	}
-	privPEM, err := s.vault.DecryptString(app.EncryptedPrivateKey, EnableBankingAppAAD(wsID, app.ID))
+	privPEM, err := s.vault.DecryptString(app.EncryptedPrivateKey, EnableBankingAppAAD(app.WorkspaceID, app.ID))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to decrypt Enable Banking app private key")
 		return
@@ -388,9 +406,16 @@ func (s *Server) handleEnableBankingAuthorize(w http.ResponseWriter, r *http.Req
 	req.Name = strings.TrimSpace(req.Name)
 	req.RenewConnectionID = strings.TrimSpace(req.RenewConnectionID)
 
-	// Optional: reuse saved Enable Banking app credentials.
+	// Optional: reuse saved Enable Banking app credentials (including across user's workspaces).
+	pAuth, _ := auth.PrincipalFromContext(r.Context())
 	if req.AppRef != "" {
-		app, err := s.store.GetEnableBankingApp(r.Context(), wsID, req.AppRef)
+		var app *domain.EnableBankingApp
+		var err error
+		if pAuth.UserID != "" {
+			app, err = s.store.GetEnableBankingAppForUser(r.Context(), pAuth.UserID, req.AppRef)
+		} else {
+			app, err = s.store.GetEnableBankingApp(r.Context(), wsID, req.AppRef)
+		}
 		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeError(w, http.StatusNotFound, "enable banking app_ref not found")
@@ -399,7 +424,7 @@ func (s *Server) handleEnableBankingAuthorize(w http.ResponseWriter, r *http.Req
 			writeError(w, http.StatusInternalServerError, "failed to load Enable Banking app")
 			return
 		}
-		privPEM, err := s.vault.DecryptString(app.EncryptedPrivateKey, EnableBankingAppAAD(wsID, app.ID))
+		privPEM, err := s.vault.DecryptString(app.EncryptedPrivateKey, EnableBankingAppAAD(app.WorkspaceID, app.ID))
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "failed to decrypt Enable Banking app key")
 			return
@@ -414,6 +439,21 @@ func (s *Server) handleEnableBankingAuthorize(w http.ResponseWriter, r *http.Req
 		}
 		if req.RedirectURL == "" && app.RedirectURL != "" {
 			req.RedirectURL = app.RedirectURL
+		}
+	} else if req.AppID == "" && strings.TrimSpace(req.PrivateKeyPEM) == "" && req.RenewConnectionID == "" && pAuth.UserID != "" {
+		if apps, err := s.store.ListEnableBankingAppsForUser(r.Context(), pAuth.UserID, wsID); err == nil {
+			for i := range apps {
+				if strings.TrimSpace(apps[i].AppID) != "" && apps[i].EncryptedPrivateKey != "" {
+					if privPEM, decErr := s.vault.DecryptString(apps[i].EncryptedPrivateKey, EnableBankingAppAAD(apps[i].WorkspaceID, apps[i].ID)); decErr == nil {
+						req.AppID = strings.TrimSpace(apps[i].AppID)
+						req.PrivateKeyPEM = privPEM
+						if req.RedirectURL == "" && apps[i].RedirectURL != "" {
+							req.RedirectURL = apps[i].RedirectURL
+						}
+						break
+					}
+				}
+			}
 		}
 	}
 
@@ -603,6 +643,10 @@ func (s *Server) handleEnableBankingAuthorize(w http.ResponseWriter, r *http.Req
 		ExpiresAt:    now.Add(oauthStateTTL),
 		CreatedAt:    now,
 	}
+	if p, ok := auth.PrincipalFromContext(r.Context()); ok && p.Kind == "device" {
+		devID := p.DeviceID
+		oauthState.DeviceID = &devID
+	}
 	if err := s.store.CreateOAuthState(r.Context(), oauthState); err != nil {
 		if createdNew {
 			_ = s.store.DeleteConnection(r.Context(), wsID, conn.ID)
@@ -619,6 +663,26 @@ func (s *Server) handleEnableBankingAuthorize(w http.ResponseWriter, r *http.Req
 }
 
 func (s *Server) handleEnableBankingCallback(w http.ResponseWriter, r *http.Request) {
+	// Consents started from a paired mobile device are handed back to the app, which completes
+	// them with the same device token (ADR-0009). Nothing is consumed here.
+	if pending, err := s.store.GetOAuthState(r.Context(), strings.TrimSpace(r.URL.Query().Get("state"))); err == nil && pending.DeviceID != nil {
+		q := url.Values{}
+		for _, k := range []string{"state", "code", "error"} {
+			if v := strings.TrimSpace(r.URL.Query().Get(k)); v != "" {
+				q.Set(k, v)
+			}
+		}
+		target := mobileEnableBankingCallbackURL + "?" + q.Encode()
+		w.Header().Set("Location", target)
+		s.writeCallbackHTML(w, http.StatusSeeOther, callbackPageData{
+			OK:          true,
+			Title:       "Return to the Omerta app",
+			Message:     "Bank authorization finished. Return to the Omerta app to complete linking.",
+			RedirectURL: target,
+		})
+		return
+	}
+
 	// Require an active HttpOnly user session cookie to prevent login-CSRF.
 	cookie, err := r.Cookie(auth.SessionCookieName)
 	if err != nil || strings.TrimSpace(cookie.Value) == "" {
@@ -693,43 +757,71 @@ func (s *Server) handleEnableBankingCallback(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	res, status, failPage := s.finishEnableBankingLink(r.Context(), consumed, code)
+	if failPage != nil {
+		s.writeCallbackHTML(w, status, *failPage)
+		return
+	}
+	conn := res.Conn
+
+	redirectTarget := "/settings/connections?linked=1&connection=" + url.QueryEscape(conn.ID)
+	w.Header().Set("Location", redirectTarget)
+	s.writeCallbackHTML(w, http.StatusSeeOther, callbackPageData{
+		OK:             true,
+		Title:          "Bank Connected (Read-Only AIS)",
+		Message:        "Your read-only bank connection has been encrypted and activated in Omerta.",
+		ConnectionName: conn.Name,
+		AccountsCount:  res.AccountsCount,
+		ConsentUntil:   res.ConsentUntil,
+		SyncSummary:    res.SyncSummary,
+		RedirectURL:    redirectTarget,
+	})
+}
+
+// ebLinkResult summarizes a completed Enable Banking consent exchange.
+type ebLinkResult struct {
+	Conn          *domain.Connection
+	AccountsCount int
+	ConsentUntil  string
+	SyncSummary   string
+}
+
+// finishEnableBankingLink exchanges the authorization code for an AIS session, stores it encrypted,
+// activates the connection and runs the initial sync. On failure it returns an error page payload.
+func (s *Server) finishEnableBankingLink(ctx context.Context, consumed *domain.OAuthState, code string) (*ebLinkResult, int, *callbackPageData) {
 	if s.vault == nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Configuration Error",
 			Message: "Encryption vault is not configured.",
-		})
-		return
+		}
 	}
 
-	conn, err := s.store.GetConnection(r.Context(), consumed.WorkspaceID, consumed.ConnectionID)
+	conn, err := s.store.GetConnection(ctx, consumed.WorkspaceID, consumed.ConnectionID)
 	if err != nil {
-		s.writeCallbackHTML(w, http.StatusNotFound, callbackPageData{
+		return nil, http.StatusNotFound, &callbackPageData{
 			OK:      false,
 			Title:   "Connection Not Found",
 			Message: "The pending bank connection could not be located.",
-		})
-		return
+		}
 	}
 
 	plainCfg, err := s.vault.DecryptString(conn.EncryptedConfig, connector.ConnectionAAD(consumed.WorkspaceID, conn.ID))
 	if err != nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Decryption Failed",
 			Message: "Unable to decrypt the pending connection credentials.",
-		})
-		return
+		}
 	}
 
 	var cfg enablebanking.Config
 	if err := json.Unmarshal([]byte(plainCfg), &cfg); err != nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Configuration Error",
 			Message: "Stored connection configuration could not be decoded.",
-		})
-		return
+		}
 	}
 
 	baseURL := cfg.BaseURL
@@ -738,46 +830,42 @@ func (s *Server) handleEnableBankingCallback(w http.ResponseWriter, r *http.Requ
 	}
 	client, err := enablebanking.NewClient(cfg.AppID, []byte(cfg.PrivateKeyPEM), baseURL, s.ebHTTPClient)
 	if err != nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Connector Initialization Failed",
 			Message: "Stored connector key could not be initialized.",
-		})
-		return
+		}
 	}
 
-	sess, err := client.CreateSession(r.Context(), code)
+	sess, err := client.CreateSession(ctx, code)
 	if err != nil {
 		conn.Status = "error"
-		_ = s.store.UpdateConnection(r.Context(), conn)
+		_ = s.store.UpdateConnection(ctx, conn)
 		s.logger.Warn("enable banking session exchange failed", "workspace_id", consumed.WorkspaceID, "connection_id", conn.ID)
-		s.writeCallbackHTML(w, http.StatusBadGateway, callbackPageData{
+		return nil, http.StatusBadGateway, &callbackPageData{
 			OK:      false,
 			Title:   "Bank Session Exchange Failed",
 			Message: "Enable Banking rejected the authorization code or was unreachable. Please retry linking.",
-		})
-		return
+		}
 	}
 
 	cfg.SessionID = sess.SessionID
 	cfg.Accounts = sess.Accounts
 	updatedCfgBytes, err := json.Marshal(cfg)
 	if err != nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Persistence Failed",
 			Message: "Unable to serialize updated connection configuration.",
-		})
-		return
+		}
 	}
 	encCfg, err := s.vault.EncryptString(string(updatedCfgBytes), connector.ConnectionAAD(consumed.WorkspaceID, conn.ID))
 	if err != nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Encryption Failed",
 			Message: "Unable to encrypt updated bank session.",
-		})
-		return
+		}
 	}
 
 	if sess.Access.ValidUntil != "" {
@@ -792,18 +880,17 @@ func (s *Server) handleEnableBankingCallback(w http.ResponseWriter, r *http.Requ
 	conn.EncryptedConfig = encCfg
 	conn.HasConfig = true
 	conn.Status = "active"
-	if err := s.store.UpdateConnection(r.Context(), conn); err != nil {
-		s.writeCallbackHTML(w, http.StatusInternalServerError, callbackPageData{
+	if err := s.store.UpdateConnection(ctx, conn); err != nil {
+		return nil, http.StatusInternalServerError, &callbackPageData{
 			OK:      false,
 			Title:   "Persistence Failed",
 			Message: "Unable to update bank connection record.",
-		})
-		return
+		}
 	}
 
 	syncSummary := "Initial read-only sync queued."
 	if s.syncSvc != nil {
-		run, syncErr := s.syncSvc.SyncConnection(r.Context(), consumed.WorkspaceID, conn.ID)
+		run, syncErr := s.syncSvc.SyncConnection(ctx, consumed.WorkspaceID, conn.ID)
 		if syncErr != nil {
 			s.logger.Warn("initial enable banking sync failed after callback", "workspace_id", consumed.WorkspaceID, "connection_id", conn.ID, "error", syncErr)
 			syncSummary = "Bank session stored encrypted; initial sync encountered a transient error and can be retried."
@@ -817,18 +904,7 @@ func (s *Server) handleEnableBankingCallback(w http.ResponseWriter, r *http.Requ
 		consentNote = conn.ConsentExpiresAt.UTC().Format("2006-01-02")
 	}
 
-	redirectTarget := "/settings/connections?linked=1&connection=" + url.QueryEscape(conn.ID)
-	w.Header().Set("Location", redirectTarget)
-	s.writeCallbackHTML(w, http.StatusSeeOther, callbackPageData{
-		OK:             true,
-		Title:          "Bank Connected (Read-Only AIS)",
-		Message:        "Your read-only bank connection has been encrypted and activated in Omerta.",
-		ConnectionName: conn.Name,
-		AccountsCount:  len(sess.Accounts),
-		ConsentUntil:   consentNote,
-		SyncSummary:    syncSummary,
-		RedirectURL:    redirectTarget,
-	})
+	return &ebLinkResult{Conn: conn, AccountsCount: len(sess.Accounts), ConsentUntil: consentNote, SyncSummary: syncSummary}, http.StatusOK, nil
 }
 
 func validateRedirectURL(raw string) error {
@@ -909,4 +985,49 @@ func (s *Server) writeCallbackHTML(w http.ResponseWriter, status int, data callb
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	w.WriteHeader(status)
 	_ = callbackHTMLTemplate.Execute(w, data)
+}
+
+// mobileEnableBankingCallbackURL is the app deep link that receives device-initiated consents.
+const mobileEnableBankingCallbackURL = "omerta://enable-banking/callback"
+
+// handleEnableBankingComplete finishes a consent started by a paired device. The OAuth state is
+// bound to the initiating device, so only that device's token can complete it (login-CSRF safe
+// without a browser cookie).
+func (s *Server) handleEnableBankingComplete(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	if p == nil || p.Kind != "device" {
+		writeError(w, http.StatusForbidden, "only paired devices complete app-initiated bank consents; browsers use the callback")
+		return
+	}
+	var req struct {
+		State string `json:"state"`
+		Code  string `json:"code"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	wsID := r.PathValue("workspaceId")
+	pending, err := s.store.GetOAuthState(r.Context(), strings.TrimSpace(req.State))
+	if err != nil || pending.DeviceID == nil || *pending.DeviceID != p.DeviceID || pending.WorkspaceID != wsID || strings.TrimSpace(req.Code) == "" {
+		writeError(w, http.StatusBadRequest, "authorization state is unknown, expired, already used, or bound to another device")
+		return
+	}
+	consumed, err := s.store.ConsumeOAuthState(r.Context(), pending.State, time.Now().UTC())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "authorization state is invalid, expired, or already used")
+		return
+	}
+	res, status, failPage := s.finishEnableBankingLink(r.Context(), consumed, strings.TrimSpace(req.Code))
+	if failPage != nil {
+		writeError(w, status, failPage.Message)
+		return
+	}
+	s.audit(r.Context(), p, "connection.linked", wsID, res.Conn.ID)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"connection":     res.Conn,
+		"accounts_count": res.AccountsCount,
+		"consent_until":  res.ConsentUntil,
+		"sync_summary":   res.SyncSummary,
+	})
 }

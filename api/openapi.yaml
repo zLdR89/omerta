@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Omerta API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Self-hosted, privacy-first Open Banking hub, personal finance engine, and AI-native financial advisor.
     All monetary values are represented strictly as integer minor units (`int64`, e.g., cents) paired with
@@ -23,7 +23,7 @@ components:
     bearerToken:
       type: http
       scheme: bearer
-      description: Workspace-scoped API or read-only MCP bearer token (`omrt_...`).
+      description: Workspace-scoped API or read-only MCP bearer token (`omrt_...`), or a paired mobile device token (`omrd_...`, ADR-0009).
 
   schemas:
     ErrorResponse:
@@ -32,6 +32,13 @@ components:
       properties:
         error:
           type: string
+          description: Human-readable error. Paired devices receive `elevation_required` on critical routes (bank connections, tokens, backups, pairing) without an active elevation (ADR-0009).
+
+    StatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
 
     User:
       type: object
@@ -41,6 +48,34 @@ components:
         email: { type: string, format: email }
         role: { type: string, enum: [admin, user] }
         created_at: { type: string, format: date-time }
+
+    Principal:
+      type: object
+      required: [kind, user_id, email, role, workspace_id, scopes, pii_mode, device_id, elevated_until]
+      properties:
+        kind: { type: string, enum: [session, token, device] }
+        user_id: { type: string, format: uuid }
+        email: { type: string }
+        role: { type: string }
+        workspace_id: { type: string }
+        scopes: { type: [array, "null"], items: { type: string } }
+        pii_mode: { type: string, enum: [strict, balanced, full] }
+        device_id: { type: string, description: "Non-empty for paired mobile devices" }
+        elevated_until: { type: [string, "null"], format: date-time, description: "Admin elevation window of a paired device" }
+
+    SystemStatus:
+      type: object
+      required: [version, db_driver, ai_enabled, ai_pii_mode, ai_model, registration_enabled, demo_mode, demo_sandbox, demo_hide_badge]
+      properties:
+        version: { type: string }
+        db_driver: { type: string, enum: [sqlite, postgres] }
+        ai_enabled: { type: boolean }
+        ai_pii_mode: { type: string, enum: [disabled, strict, balanced, full] }
+        ai_model: { type: string }
+        registration_enabled: { type: boolean }
+        demo_mode: { type: boolean }
+        demo_sandbox: { type: boolean }
+        demo_hide_badge: { type: boolean }
 
     Workspace:
       type: object
@@ -59,13 +94,14 @@ components:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         name: { type: string }
+        short_name: { type: string, maxLength: 8 }
         color: { type: string }
         is_shared: { type: boolean }
         created_at: { type: string, format: date-time }
 
     Account:
       type: object
-      required: [id, workspace_id, connection_id, external_id, name, account_type, currency, balance_minor]
+      required: [id, workspace_id, connection_id, name, account_type, currency, balance_minor, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -77,11 +113,47 @@ components:
         currency: { type: string, example: EUR }
         balance_minor: { type: integer, format: int64, description: "Balance in minor units (e.g. cents)" }
         balance_updated_at: { type: string, format: date-time }
-        person_id: { type: [string, "null"], format: uuid }
+        person_id: { type: string, format: uuid }
+        bank_name: { type: string, readOnly: true, description: "Institution for display, from the connection or the IBAN's bank code" }
+        product: { type: string, readOnly: true, description: "The bank's product name of the account, if reported" }
+        nickname: { type: string, description: "User-chosen display name; wins over derived names and survives syncs" }
+        group_name: { type: string, description: "User-defined group; missing when the group is derived from the account type" }
+        bank_logo: { type: string, readOnly: true, description: "Server path of the bank's stored logo (GET with the usual credentials); missing when none is stored" }
+        hidden: { type: boolean, description: "Folded away in overviews; still synced and analysed" }
+        sort_order: { type: integer, description: "Manual order, ascending" }
+        last_transaction_at: { type: string, format: date-time, readOnly: true, description: "Newest booking date, linked sources included; missing when the account has no transactions" }
+        linked_account_id: { type: string, format: uuid, readOnly: true, description: "Primary account this account is linked into (same real account from another source); linked accounts are left out of listings" }
+        linked_sources:
+          type: array
+          readOnly: true
+          description: "Accounts linked into this primary account; their bookings show under it"
+          items: { $ref: "#/components/schemas/LinkedSource" }
+        currency_parent_id: { type: string, format: uuid, readOnly: true, description: "Main pocket of the same bank account (same IBAN and connection, other currency); clients group the pocket under it" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    LinkedSource:
+      type: object
+      required: [account_id, name, provider, transaction_count, hidden_duplicates]
+      properties:
+        account_id: { type: string, format: uuid }
+        name: { type: string }
+        provider: { type: string, description: "Connection provider of the source, e.g. manual_import" }
+        transaction_count: { type: integer, description: "Bookings stored under the source" }
+        hidden_duplicates: { type: integer, description: "Of those, bookings hidden because another source holds them" }
+
+    TransactionDuplicateRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [confirm, keep]
+          description: "confirm hides an open suspect as duplicate; keep marks the booking as no duplicate for good"
 
     Transaction:
       type: object
-      required: [id, workspace_id, account_id, dedup_hash, booking_date, amount_minor, currency, status]
+      required: [id, workspace_id, account_id, dedup_hash, booking_date, amount_minor, currency, status, is_internal_transfer, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -94,49 +166,83 @@ components:
         currency: { type: string, example: EUR }
         counterparty_name: { type: string }
         counterparty_iban_masked: { type: string }
+        merchant_logo: { type: string, description: "API path of the recognised merchant's logo (an .svg path is a brand mark)" }
         remittance_info: { type: string }
         status: { type: string, enum: [booked, pending] }
-        category_id: { type: [string, "null"], format: uuid }
-        contract_id: { type: [string, "null"], format: uuid }
-        person_id: { type: [string, "null"], format: uuid }
+        category_id: { type: string, format: uuid }
+        contract_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
         is_internal_transfer: { type: boolean }
+        duplicate_of: { type: string, format: uuid, readOnly: true, description: "Booking another source already holds; the row is hidden unless duplicate_state is suspect" }
+        duplicate_state:
+          type: string
+          readOnly: true
+          enum: [suspect, confirmed, kept]
+          description: "Missing for automatic marks; suspect = same amount and date but unlike text, visible until decided"
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     Category:
       type: object
-      required: [id, workspace_id, name, is_system]
+      required: [id, workspace_id, name, is_system, created_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
-        parent_id: { type: [string, "null"], format: uuid }
+        parent_id: { type: string, format: uuid }
         name: { type: string }
         icon: { type: string }
         color: { type: string }
         is_system: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    RuleConditions:
+      type: object
+      description: Deterministic match predicates; all present predicates must match.
+      properties:
+        counterparty_contains: { type: string }
+        counterparty_regex: { type: string }
+        remittance_contains: { type: string }
+        remittance_regex: { type: string }
+        account_id: { type: string, format: uuid }
+        min_amount_minor: { type: integer, format: int64 }
+        max_amount_minor: { type: integer, format: int64 }
+        direction: { type: string, enum: [debit, credit, ""] }
+
+    RuleActions:
+      type: object
+      properties:
+        assign_category_id: { type: string, format: uuid }
+        rename_counterparty: { type: string }
+        mark_internal_transfer: { type: boolean }
+        assign_contract_id: { type: string, format: uuid }
 
     Rule:
       type: object
-      required: [id, workspace_id, name, priority, enabled, match_conditions, actions]
+      required: [id, workspace_id, name, priority, enabled, match_conditions, actions, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         name: { type: string }
-        priority: { type: integer }
+        priority: { type: integer, description: "Lower runs first" }
         enabled: { type: boolean }
-        match_conditions: { type: object }
-        actions: { type: object }
+        match_conditions: { $ref: "#/components/schemas/RuleConditions" }
+        actions: { $ref: "#/components/schemas/RuleActions" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     Contract:
       type: object
-      required: [id, workspace_id, name, provider_name, amount_minor, currency, interval, status]
+      required: [id, workspace_id, name, provider_name, amount_minor, currency, interval, interval_days, cancellation_notice_days, confidence_score, detection_source, status, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         name: { type: string }
         provider_name: { type: string }
-        category_id: { type: [string, "null"], format: uuid }
-        person_id: { type: [string, "null"], format: uuid }
+        merchant_logo: { type: string, description: "API path of the recognised merchant's logo" }
+        category_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
         amount_minor: { type: integer, format: int64 }
-        previous_amount_minor: { type: [integer, "null"], format: int64 }
+        previous_amount_minor: { type: integer, format: int64 }
         currency: { type: string }
         interval: { type: string, enum: [monthly, quarterly, yearly, custom] }
         interval_days: { type: integer }
@@ -145,20 +251,26 @@ components:
         renewal_date: { type: string, format: date-time }
         confidence_score: { type: integer, minimum: 0, maximum: 100 }
         detection_source: { type: string, enum: [heuristic, ai, manual] }
-        status: { type: string, enum: [active, paused, cancelled] }
+        status: { type: string, enum: [active, paused, cancelled, dismissed] }
+        kind: { type: string, enum: [expense, income], description: "income for salary, pension and other recurring money in; amount_minor stays positive" }
+        lapsed: { type: boolean, readOnly: true, description: "Active but the payment is long overdue (probably ended); left out of totals and forecasts" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     Connection:
       type: object
-      required: [id, workspace_id, provider, name, status, has_config]
+      required: [id, workspace_id, provider, name, status, has_config, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
-        provider: { type: string, enum: [enable_banking, fints, manual_import] }
+        provider: { type: string, enum: [enable_banking, fints, manual_import, finanzguru_xlsx, csv] }
         name: { type: string }
         status: { type: string, enum: [pending, active, expired, error] }
         consent_expires_at: { type: string, format: date-time }
         has_config: { type: boolean, description: "Indicates encrypted config is stored; secret payload is never returned" }
         last_sync_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
 
     SyncRun:
       type: object
@@ -175,7 +287,7 @@ components:
 
     APIToken:
       type: object
-      required: [id, user_id, workspace_id, name, token_prefix, scopes, pii_mode]
+      required: [id, user_id, workspace_id, all_workspaces, name, token_prefix, scopes, pii_mode, created_at]
       properties:
         id: { type: string, format: uuid }
         user_id: { type: string, format: uuid }
@@ -193,6 +305,7 @@ components:
         expires_at: { type: string, format: date-time }
         last_used_at: { type: string, format: date-time }
         revoked_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
 
     EnableBankingApp:
       type: object
@@ -207,6 +320,15 @@ components:
         redirect_url: { type: string, format: uri }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+
+    ASPSP:
+      type: object
+      required: [name, country]
+      properties:
+        name: { type: string }
+        country: { type: string }
+        bic: { type: string }
+        logo: { type: string }
 
     AccountMergeSuggestion:
       type: object
@@ -233,34 +355,80 @@ components:
 
     NotificationChannel:
       type: object
-      required: [id, user_id, name, preset, has_config, events, enabled]
+      required: [id, user_id, name, preset, has_config, events, enabled, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         user_id: { type: string, format: uuid }
-        workspace_id: { type: [string, "null"], format: uuid }
+        workspace_id: { type: string, format: uuid }
         name: { type: string }
         preset: { type: string, enum: [home_assistant, ntfy, matrix, custom] }
         has_config: { type: boolean }
         events:
           type: array
-          items: { type: string }
+          items: { type: string, enum: [consent_expiring, price_increase, cancellation_deadline, budget_exceeded, weekly_digest, monthly_digest] }
         enabled: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    NotificationDelivery:
+      type: object
+      required: [id, channel_id, dedup_key, event_type, status, sent_at]
+      properties:
+        id: { type: string, format: uuid }
+        channel_id: { type: string, format: uuid }
+        dedup_key: { type: string }
+        event_type: { type: string }
+        status: { type: string, enum: [sent, error] }
+        error_message: { type: string }
+        sent_at: { type: string, format: date-time }
+
+    FinTSBank:
+      type: object
+      required: [name, blz, bic, fints_url]
+      properties:
+        name: { type: string }
+        blz: { type: string }
+        bic: { type: string }
+        fints_url: { type: string }
+        sca_method: { type: string }
+        notes: { type: string }
 
     Budget:
       type: object
-      required: [id, workspace_id, category_id, period, limit_minor, currency, alert_threshold_pct]
+      required: [id, workspace_id, category_id, period, limit_minor, currency, alert_threshold_pct, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         category_id: { type: string, format: uuid }
-        person_id: { type: [string, "null"], format: uuid }
+        person_id: { type: string, format: uuid }
         period: { type: string, enum: [monthly, yearly] }
         limit_minor: { type: integer, format: int64 }
         currency: { type: string }
         alert_threshold_pct: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    BudgetStatus:
+      type: object
+      required: [budget_id, category_id, category_name, period, period_label, currency, limit_minor, spent_minor, remaining_minor, percent_used, alert_threshold_pct, status]
+      properties:
+        budget_id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        person_id: { type: string, format: uuid }
+        period: { type: string, enum: [monthly, yearly] }
+        period_label: { type: string }
+        currency: { type: string }
+        limit_minor: { type: integer, format: int64 }
+        spent_minor: { type: integer, format: int64 }
+        remaining_minor: { type: integer, format: int64 }
+        percent_used: { type: integer }
+        alert_threshold_pct: { type: integer }
+        status: { type: string, enum: [ok, warning, exceeded] }
 
     Security:
       type: object
+      required: [id, workspace_id, isin, name, asset_class, currency, last_price_minor, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
@@ -273,24 +441,760 @@ components:
         price_updated_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    HoldingDetail:
+
+    UserPreferences:
       type: object
-      required: [id, workspace_id, security_id, isin, security_name, asset_class, quantity_micros, avg_cost_minor, market_value_minor, currency]
+      additionalProperties: true
+      description: Free-form UI preference object. Clients own the keys; unknown keys must be preserved.
+
+    Holding:
+      type: object
+      required: [id, workspace_id, security_id, quantity_micros, avg_cost_minor, market_value_minor, currency, source, updated_at]
       properties:
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
         security_id: { type: string, format: uuid }
+        quantity_micros: { type: integer, format: int64, description: "Scaled integer micro-shares (1 share = 1,000,000)" }
+        avg_cost_minor: { type: integer, format: int64 }
+        market_value_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        source: { type: string }
+        updated_at: { type: string, format: date-time }
+
+    HoldingDetail:
+      type: object
+      description: Holding joined with its security and integer P&L.
+      required: [id, workspace_id, security_id, quantity_micros, avg_cost_minor, market_value_minor, currency, source, updated_at, isin, security_name, asset_class, last_price_minor, cost_basis_minor, unrealized_gain_minor, unrealized_gain_bps]
+      properties:
+        id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
+        security_id: { type: string, format: uuid }
+        quantity_micros: { type: integer, format: int64, description: "Scaled integer micro-shares (1 share = 1,000,000)" }
+        avg_cost_minor: { type: integer, format: int64 }
+        market_value_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        source: { type: string }
+        updated_at: { type: string, format: date-time }
         isin: { type: string }
         ticker: { type: string }
         security_name: { type: string }
         asset_class: { type: string, enum: [etf, stock, bond, fund, crypto, other] }
-        quantity_micros: { type: integer, format: int64, description: "Scaled integer micro-shares (1 share = 1,000,000)" }
-        avg_cost_minor: { type: integer, format: int64 }
-        market_value_minor: { type: integer, format: int64 }
+        last_price_minor: { type: integer, format: int64 }
         cost_basis_minor: { type: integer, format: int64 }
         unrealized_gain_minor: { type: integer, format: int64 }
-        unrealized_gain_bps: { type: integer, format: int64 }
+        unrealized_gain_bps: { type: integer, format: int64, description: "100 bps = 1.00%" }
+
+    CategorySpend:
+      type: object
+      required: [category_name, currency, total_minor, outflow_minor, inflow_minor, tx_count]
+      properties:
+        category_id: { type: string }
+        category_name: { type: string }
         currency: { type: string }
+        total_minor: { type: integer, format: int64 }
+        outflow_minor: { type: integer, format: int64 }
+        inflow_minor: { type: integer, format: int64 }
+        tx_count: { type: integer }
+
+    SpendingSummary:
+      type: object
+      required: [currency, inflow_minor, outflow_minor, net_minor, tx_count, by_category]
+      properties:
+        currency: { type: string }
+        inflow_minor: { type: integer, format: int64 }
+        outflow_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        tx_count: { type: integer }
+        by_category:
+          type: array
+          items: { $ref: "#/components/schemas/CategorySpend" }
+
+    UpcomingObligation:
+      type: object
+      required: [provider_name, due_date, amount_minor, currency]
+      properties:
+        contract_id: { type: string, format: uuid }
+        provider_name: { type: string }
+        merchant_logo: { type: string, description: "API path of the recognised merchant's logo" }
+        due_date: { type: string, format: date-time }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string }
+
+    CashflowForecast:
+      type: object
+      required: [currency, horizon_days, current_balance_minor, upcoming_fixed_minor, free_to_spend_minor, upcoming_obligations, upcoming_income]
+      properties:
+        currency: { type: string }
+        horizon_days: { type: integer }
+        current_balance_minor: { type: integer, format: int64 }
+        upcoming_fixed_minor: { type: integer, format: int64 }
+        free_to_spend_minor: { type: integer, format: int64 }
+        upcoming_obligations:
+          type: array
+          items: { $ref: "#/components/schemas/UpcomingObligation" }
+        upcoming_income:
+          type: array
+          description: Expected recurring income (kind=income contracts) in the window; never reduces free-to-spend.
+          items: { $ref: "#/components/schemas/UpcomingObligation" }
+
+    PriceIncreaseAlert:
+      type: object
+      required: [provider_name, currency, previous_amount_minor, current_amount_minor, delta_minor, increase_bps, detected_at]
+      properties:
+        contract_id: { type: string, format: uuid }
+        provider_name: { type: string }
+        currency: { type: string }
+        previous_amount_minor: { type: integer, format: int64 }
+        current_amount_minor: { type: integer, format: int64 }
+        delta_minor: { type: integer, format: int64 }
+        increase_bps: { type: integer, format: int64 }
+        detected_at: { type: string, format: date-time }
+
+    MonthlyCashflow:
+      type: object
+      required: [month, currency, inflow_minor, outflow_minor, net_minor, tx_count]
+      properties:
+        month: { type: string, example: "2026-11" }
+        currency: { type: string }
+        inflow_minor: { type: integer, format: int64 }
+        outflow_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        tx_count: { type: integer }
+
+    MonthlyCategorySpend:
+      type: object
+      required: [month, currency, category_name, outflow_minor]
+      properties:
+        month: { type: string, example: "2026-11" }
+        currency: { type: string }
+        category_id: { type: string, format: uuid, description: "absent for uncategorised spending" }
+        category_name: { type: string }
+        outflow_minor: { type: integer, format: int64 }
+
+    MonthlyBalance:
+      type: object
+      required: [month, currency, balance_minor]
+      properties:
+        month: { type: string, example: "2026-11" }
+        currency: { type: string }
+        balance_minor: { type: integer, format: int64 }
+
+    PersonCashflow:
+      type: object
+      required: [person_name, is_shared, currency, balance_minor, inflow_minor, outflow_minor, net_minor, tx_count]
+      properties:
+        person_id: { type: string }
+        person_name: { type: string }
+        color: { type: string }
+        is_shared: { type: boolean }
+        currency: { type: string }
+        balance_minor: { type: integer, format: int64 }
+        inflow_minor: { type: integer, format: int64 }
+        outflow_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        tx_count: { type: integer }
+
+    CurrencyNetWorth:
+      type: object
+      required: [currency, cash_balance_minor, portfolio_market_minor, portfolio_cost_basis_minor, portfolio_gain_minor, portfolio_gain_bps, total_net_worth_minor, accounts_count, holdings_count]
+      properties:
+        currency: { type: string }
+        cash_balance_minor: { type: integer, format: int64 }
+        portfolio_market_minor: { type: integer, format: int64 }
+        portfolio_cost_basis_minor: { type: integer, format: int64 }
+        portfolio_gain_minor: { type: integer, format: int64 }
+        portfolio_gain_bps: { type: integer, format: int64 }
+        total_net_worth_minor: { type: integer, format: int64 }
+        accounts_count: { type: integer }
+        holdings_count: { type: integer }
+
+    FXRate:
+      type: object
+      required: [base_currency, quote_currency, rate_micros, source, as_of_date, updated_at]
+      properties:
+        base_currency: { type: string }
+        quote_currency: { type: string }
+        rate_micros: { type: integer, format: int64, description: "1 unit of base = rate_micros / 1,000,000 units of quote" }
+        source: { type: string }
+        as_of_date: { type: string, format: date }
+        updated_at: { type: string, format: date-time }
+
+    ConsolidatedNetWorth:
+      type: object
+      required: [target_currency, cash_balance_minor, portfolio_market_minor, portfolio_cost_basis_minor, portfolio_gain_minor, portfolio_gain_bps, total_net_worth_minor, accounts_count, holdings_count]
+      properties:
+        target_currency: { type: string }
+        cash_balance_minor: { type: integer, format: int64 }
+        portfolio_market_minor: { type: integer, format: int64 }
+        portfolio_cost_basis_minor: { type: integer, format: int64 }
+        portfolio_gain_minor: { type: integer, format: int64 }
+        portfolio_gain_bps: { type: integer, format: int64 }
+        total_net_worth_minor: { type: integer, format: int64 }
+        accounts_count: { type: integer }
+        holdings_count: { type: integer }
+        as_of_date: { type: string }
+        missing_currencies:
+          type: array
+          items: { type: string }
+        rates_used:
+          type: array
+          items: { $ref: "#/components/schemas/FXRate" }
+
+    CategorySuggestion:
+      type: object
+      required: [category_name, confidence, reason]
+      properties:
+        category_name: { type: string }
+        confidence: { type: integer, minimum: 0, maximum: 100 }
+        reason: { type: string }
+
+    BatchCategorySuggestion:
+      type: object
+      required: [transaction_id, counterparty_name, amount_minor, currency, category_name, confidence]
+      properties:
+        transaction_id: { type: string, format: uuid }
+        counterparty_name: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+        confidence: { type: integer, minimum: 0, maximum: 100 }
+        reason: { type: string }
+
+    DigestCurrencyTotals:
+      type: object
+      required: [currency, inflow_minor, outflow_minor, net_minor, tx_count, upcoming_fixed_minor, free_to_spend_minor, current_cash_liquid_minor]
+      properties:
+        currency: { type: string }
+        inflow_minor: { type: integer, format: int64 }
+        outflow_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        tx_count: { type: integer }
+        top_category_name: { type: string }
+        top_category_minor: { type: integer, format: int64 }
+        upcoming_fixed_minor: { type: integer, format: int64 }
+        free_to_spend_minor: { type: integer, format: int64 }
+        current_cash_liquid_minor: { type: integer, format: int64 }
+
+    FinancialDigest:
+      type: object
+      required: [workspace_id, workspace_name, period, period_label, from_date, to_date, currencies, budget_warnings, budget_exceeded, expiring_consents, price_increase_count, title, message]
+      properties:
+        workspace_id: { type: string, format: uuid }
+        workspace_name: { type: string }
+        period: { type: string, enum: [weekly, monthly] }
+        period_label: { type: string }
+        from_date: { type: string }
+        to_date: { type: string }
+        currencies:
+          type: array
+          items: { $ref: "#/components/schemas/DigestCurrencyTotals" }
+        budget_warnings: { type: integer }
+        budget_exceeded: { type: integer }
+        expiring_consents: { type: integer }
+        price_increase_count: { type: integer }
+        title: { type: string }
+        message: { type: string }
+
+    RestoreResult:
+      type: object
+      required: [dry_run, persons_restored, categories_restored, accounts_restored, contracts_restored, rules_restored, budgets_restored, securities_restored, holdings_restored, transactions_added, transactions_skipped]
+      properties:
+        dry_run: { type: boolean }
+        persons_restored: { type: integer }
+        categories_restored: { type: integer }
+        accounts_restored: { type: integer }
+        contracts_restored: { type: integer }
+        rules_restored: { type: integer }
+        budgets_restored: { type: integer }
+        securities_restored: { type: integer }
+        holdings_restored: { type: integer }
+        transactions_added: { type: integer }
+        transactions_skipped: { type: integer }
+
+    WorkspaceBackup:
+      type: object
+      description: Secret-free portable workspace snapshot (zero lock-in).
+      required: [export_version, exported_at, omerta_version, workspace]
+      properties:
+        export_version: { type: string }
+        exported_at: { type: string, format: date-time }
+        omerta_version: { type: string }
+        workspace: { $ref: "#/components/schemas/Workspace" }
+        persons: { type: array, items: { $ref: "#/components/schemas/Person" } }
+        categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        accounts: { type: array, items: { $ref: "#/components/schemas/Account" } }
+        transactions: { type: array, items: { $ref: "#/components/schemas/Transaction" } }
+        contracts: { type: array, items: { $ref: "#/components/schemas/Contract" } }
+        rules: { type: array, items: { $ref: "#/components/schemas/Rule" } }
+        budgets: { type: array, items: { $ref: "#/components/schemas/Budget" } }
+        securities: { type: array, items: { $ref: "#/components/schemas/Security" } }
+        holdings: { type: array, items: { $ref: "#/components/schemas/HoldingDetail" } }
+
+    Device:
+      type: object
+      description: Paired mobile app installation (ADR-0009). Token hash and public key are never returned.
+      required: [id, user_id, name, platform, model, app_version, token_prefix, has_biometric_key, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        platform: { type: string, enum: [ios, android, other] }
+        model: { type: string }
+        app_version: { type: string }
+        token_prefix: { type: string }
+        has_biometric_key: { type: boolean, description: "A hardware-bound key is registered, so the device can request an elevation for critical actions" }
+        elevated_until: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+
+    DevicePairingOffer:
+      type: object
+      required: [id, code, secret, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string, example: "7KQ2-XM9D", description: "Short code for manual entry (single use)" }
+        secret: { type: string, description: "High-entropy secret for the QR payload (single use, shown once)" }
+        expires_at: { type: string, format: date-time }
+
+    DevicePairingStatus:
+      type: object
+      required: [id, status, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, paired, expired] }
+        expires_at: { type: string, format: date-time }
+        device: { $ref: "#/components/schemas/Device" }
+
+    AuditEvent:
+      type: object
+      required: [id, user_id, actor_kind, action, detail, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        actor_kind: { type: string, enum: [session, device, system] }
+        device_id: { type: string, format: uuid }
+        workspace_id: { type: string, format: uuid }
+        action: { type: string, example: device.paired }
+        detail: { type: string }
+        created_at: { type: string, format: date-time }
+
+    WorkspaceCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [personal, household, business] }
+        default_currency: { type: string }
+
+    WorkspaceUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [personal, household, business] }
+        default_currency: { type: string }
+
+    PersonCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        short_name: { type: string, maxLength: 8 }
+        color: { type: string }
+        is_shared: { type: boolean }
+
+    PersonUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        name: { type: string }
+        short_name: { type: string, maxLength: 8 }
+        color: { type: string }
+        is_shared: { type: boolean }
+
+    AccountUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        name: { type: string }
+        account_type: { type: string }
+        person_id: { type: string, description: "Person UUID; empty string clears the assignment" }
+        nickname: { type: string, description: "Display name; empty string clears it" }
+        hidden: { type: boolean }
+        group_name: { type: string, maxLength: 40, description: "Own group name; empty string returns the account to its derived group" }
+
+    AccountOrderRequest:
+      type: object
+      required: [account_ids]
+      properties:
+        account_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { type: string, format: uuid }
+          description: Account IDs in the wanted order; unlisted accounts follow after them
+
+    MoveTargetRequest:
+      type: object
+      required: [target_workspace_id]
+      properties:
+        target_workspace_id: { type: string, format: uuid }
+
+    AccountMergeRequest:
+      type: object
+      required: [source_account_id, target_account_id]
+      properties:
+        source_account_id: { type: string, format: uuid }
+        target_account_id: { type: string, format: uuid }
+        dry_run: { type: boolean }
+
+    TransactionUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        category_id: { type: string, description: "Category UUID; empty string clears it" }
+        contract_id: { type: string, description: "Contract UUID; empty string clears it" }
+        person_id: { type: string, description: "Person UUID; empty string clears it" }
+        counterparty_name: { type: string }
+        is_internal_transfer: { type: boolean }
+
+    CategoryCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        parent_id: { type: string, format: uuid }
+        icon: { type: string }
+        color: { type: string }
+
+    RuleRequest:
+      type: object
+      required: [name, match_conditions, actions]
+      properties:
+        name: { type: string }
+        priority: { type: integer }
+        enabled: { type: boolean }
+        match_conditions: { $ref: "#/components/schemas/RuleConditions" }
+        actions: { $ref: "#/components/schemas/RuleActions" }
+
+    ContractRequest:
+      type: object
+      description: Full contract representation; PUT replaces every field.
+      required: [name, amount_minor, currency, interval]
+      properties:
+        name: { type: string }
+        provider_name: { type: string }
+        category_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
+        amount_minor: { type: integer, format: int64 }
+        previous_amount_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        interval: { type: string, enum: [monthly, quarterly, yearly, custom] }
+        interval_days: { type: integer }
+        next_due_date: { type: string, format: date-time }
+        cancellation_notice_days: { type: integer }
+        renewal_date: { type: string, format: date-time }
+        detection_source: { type: string, enum: [heuristic, ai, manual], description: "Defaults to manual" }
+        confidence_score: { type: integer, minimum: 0, maximum: 100 }
+        status: { type: string, enum: [active, paused, cancelled, dismissed] }
+        kind: { type: string, enum: [expense, income], description: "Defaults to expense; on PUT an omitted kind keeps the stored one" }
+
+    ContractFromTransactionsRequest:
+      type: object
+      required: [transaction_ids]
+      properties:
+        transaction_ids:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { type: string, format: uuid }
+        name: { type: string, maxLength: 80, description: "Defaults to the counterparty of the latest booking" }
+
+    ConnectionCreateRequest:
+      type: object
+      required: [provider, name]
+      properties:
+        provider: { type: string, enum: [enable_banking, fints, manual_import, finanzguru_xlsx, csv] }
+        name: { type: string }
+        status: { type: string }
+        config: { type: object, additionalProperties: true, description: "Provider config; stored encrypted, never returned" }
+
+    EnableBankingKeyRequest:
+      type: object
+      properties:
+        name: { type: string }
+        app_id: { type: string }
+        redirect_url: { type: string }
+
+    EnableBankingAppCreateRequest:
+      type: object
+      required: [name, app_id, private_key_pem]
+      properties:
+        name: { type: string }
+        app_id: { type: string }
+        private_key_pem: { type: string }
+        certificate_pem: { type: string }
+        redirect_url: { type: string }
+
+    EnableBankingAppUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        name: { type: string }
+        app_id: { type: string }
+        redirect_url: { type: string }
+
+    CsvImportRequest:
+      type: object
+      description: JSON alternative to a raw text/csv body.
+      required: [csv]
+      properties:
+        csv: { type: string, description: "CSV file content" }
+        account_name: { type: string }
+        account_iban: { type: string }
+        currency: { type: string }
+
+    PortfolioCsvImportRequest:
+      type: object
+      description: JSON alternative to a raw text/csv body.
+      required: [csv]
+      properties:
+        csv: { type: string, description: "CSV file content" }
+        currency: { type: string }
+        person_id: { type: string, format: uuid }
+
+    OpenbankPayImportRequest:
+      type: object
+      description: Capture envelope or raw Openbank Pay (Amazon Visa) portal JSON payload.
+      properties:
+        account_name: { type: string }
+        card_last4: { type: string }
+        currency: { type: string }
+        responses:
+          type: array
+          items: { type: object, additionalProperties: true }
+        payload:
+          type: object
+          additionalProperties: true
+
+    OpenbankPayImportResponse:
+      type: object
+      required:
+        [connection_id, account_name, accounts_imported, transactions_added, transactions_updated, booked_count, pending_count, balance_found, balance_minor, currency]
+      properties:
+        connection_id: { type: string, format: uuid }
+        account_name: { type: string }
+        card_last4: { type: string }
+        accounts_imported: { type: integer }
+        transactions_added: { type: integer }
+        transactions_updated: { type: integer }
+        booked_count: { type: integer }
+        pending_count: { type: integer }
+        balance_found: { type: boolean }
+        balance_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        credit_limit_minor: { type: integer, format: int64 }
+        available_amount_minor: { type: integer, format: int64 }
+
+    OpenbankPayStatusResponse:
+      type: object
+      required: [portal_sync_enabled, sidecar_healthy, has_credentials, auto_sync_enabled]
+      properties:
+        portal_sync_enabled: { type: boolean }
+        sidecar_healthy: { type: boolean }
+        connection_id: { type: string, format: uuid }
+        status: { type: string }
+        has_credentials: { type: boolean }
+        auto_sync_enabled: { type: boolean }
+        card_last4: { type: string }
+        account_name: { type: string }
+        last_sync_at: { type: string, format: date-time }
+
+    OpenbankPayConfigureRequest:
+      type: object
+      required: [auto_sync_enabled]
+      properties:
+        email: { type: string }
+        passcode: { type: string }
+        auto_sync_enabled: { type: boolean }
+        card_last4: { type: string }
+        account_name: { type: string }
+
+    OpenbankPaySyncRequest:
+      type: object
+      properties:
+        email: { type: string }
+        passcode: { type: string }
+        save_credentials: { type: boolean }
+        card_last4: { type: string }
+        account_name: { type: string }
+
+    OpenbankPay2FARequest:
+      type: object
+      required: [challenge_id, code]
+      properties:
+        challenge_id: { type: string }
+        code: { type: string }
+        card_last4: { type: string }
+        account_name: { type: string }
+
+    OpenbankPaySidecarSyncResponse:
+      type: object
+      required: [challenge_required, connection_id]
+      properties:
+        challenge_required: { type: boolean }
+        challenge_id: { type: string }
+        challenge_text: { type: string }
+        connection_id: { type: string, format: uuid }
+        account_name: { type: string }
+        card_last4: { type: string }
+        accounts_imported: { type: integer }
+        transactions_added: { type: integer }
+        transactions_updated: { type: integer }
+        booked_count: { type: integer }
+        pending_count: { type: integer }
+        balance_found: { type: boolean }
+        balance_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        credit_limit_minor: { type: integer, format: int64 }
+        available_amount_minor: { type: integer, format: int64 }
+
+    TokenCreateRequest:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: { type: string }
+        workspace_id: { type: string, format: uuid }
+        workspace_ids: { type: array, items: { type: string, format: uuid } }
+        all_workspaces: { type: boolean }
+        scopes: { type: array, items: { type: string } }
+        pii_mode: { type: string, enum: [strict, balanced, full] }
+        expires_at: { type: string, format: date-time }
+
+    NotificationChannelConfig:
+      type: object
+      description: Write-only delivery settings; stored encrypted, never returned.
+      properties:
+        url: { type: string }
+        token: { type: string }
+        topic: { type: string }
+        room_id: { type: string }
+        service: { type: string }
+        header_name: { type: string }
+        header_value: { type: string }
+
+    NotificationChannelCreateRequest:
+      type: object
+      required: [name, preset]
+      properties:
+        name: { type: string }
+        preset: { type: string }
+        workspace_id: { type: string, format: uuid }
+        config: { $ref: "#/components/schemas/NotificationChannelConfig" }
+        events: { type: array, items: { type: string } }
+        enabled: { type: boolean }
+
+    NotificationChannelUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        name: { type: string }
+        preset: { type: string }
+        workspace_id: { type: string, format: uuid }
+        config: { $ref: "#/components/schemas/NotificationChannelConfig" }
+        events: { type: array, items: { type: string } }
+        enabled: { type: boolean }
+
+    BudgetCreateRequest:
+      type: object
+      required: [category_id, limit_minor]
+      properties:
+        category_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
+        period: { type: string, enum: [monthly, yearly] }
+        limit_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        alert_threshold_pct: { type: integer }
+
+    BudgetUpdateRequest:
+      type: object
+      description: Partial update; omitted fields stay unchanged.
+      properties:
+        category_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
+        period: { type: string, enum: [monthly, yearly] }
+        limit_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        alert_threshold_pct: { type: integer }
+
+    SuggestCategoriesBatchRequest:
+      type: object
+      properties:
+        limit: { type: integer }
+
+    HoldingCreateRequest:
+      type: object
+      description: Either security_id or isin/ticker/security_name to create the security inline.
+      properties:
+        security_id: { type: string, format: uuid }
+        isin: { type: string }
+        ticker: { type: string }
+        security_name: { type: string }
+        asset_class: { type: string }
+        last_price_minor: { type: integer, format: int64 }
+        account_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
+        quantity_micros: { type: integer, format: int64 }
+        avg_cost_minor: { type: integer, format: int64 }
+        market_value_minor: { type: integer, format: int64 }
+        currency: { type: string }
+
+    HoldingUpdateRequest:
+      type: object
+      required: [security_id]
+      properties:
+        security_id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        person_id: { type: string, format: uuid }
+        quantity_micros: { type: integer, format: int64 }
+        avg_cost_minor: { type: integer, format: int64 }
+        market_value_minor: { type: integer, format: int64 }
+        currency: { type: string }
+
+    FinTSConnectionRequest:
+      type: object
+      required: [name, blz, user_id]
+      properties:
+        name: { type: string }
+        blz: { type: string }
+        fints_url: { type: string }
+        user_id: { type: string }
+        customer_id: { type: string }
+        product_id: { type: string }
+        tan_medium: { type: string }
+        account_iban: { type: string }
+        account_name: { type: string }
+
+    FinTSSyncRequest:
+      type: object
+      required: [pin]
+      properties:
+        pin: { type: string, writeOnly: true, description: "Ephemeral; never stored or logged (ADR-0002)" }
+
+    FinTSTanRequest:
+      type: object
+      required: [pin, dialog_id, order_ref, tan]
+      properties:
+        pin: { type: string, writeOnly: true, description: "Ephemeral; never stored or logged (ADR-0002)" }
+        dialog_id: { type: string }
+        order_ref: { type: string }
+        tan: { type: string, writeOnly: true }
 
 security:
   - sessionCookie: []
@@ -299,24 +1203,42 @@ security:
 paths:
   /healthz:
     get:
+      operationId: getHealth
       summary: Liveness probe
       security: []
       responses:
         "200":
           description: Service is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string }
 
   /readyz:
     get:
+      operationId: getReadiness
       summary: Readiness probe (database connectivity)
       security: []
       responses:
         "200":
           description: Service and database are ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, driver]
+                properties:
+                  status: { type: string }
+                  driver: { type: string, enum: [sqlite, postgres] }
         "503":
           description: Database unavailable
 
   /api/v1/auth/status:
     get:
+      operationId: getAuthStatus
       summary: Unauthenticated initialization, registration lock, and demo mode status (no user metadata)
       security: []
       responses:
@@ -336,6 +1258,7 @@ paths:
 
   /api/v1/auth/register:
     post:
+      operationId: register
       summary: Register a local user (Argon2id) and default workspace
       security: []
       requestBody:
@@ -353,11 +1276,20 @@ paths:
       responses:
         "201":
           description: User and default workspace created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user, workspace]
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+                  workspace: { $ref: "#/components/schemas/Workspace" }
         "403":
           description: Registration is locked (OMERTA_DISABLE_REGISTRATION=true)
 
   /api/v1/auth/login:
     post:
+      operationId: login
       summary: Authenticate with email/password and receive an HttpOnly session cookie
       security: []
       requestBody:
@@ -373,11 +1305,19 @@ paths:
       responses:
         "200":
           description: Authenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
         "401":
           description: Invalid credentials
 
   /api/v1/auth/demo-login:
     post:
+      operationId: demoLogin
       summary: One-click guest sign-in for isolated demo and public sandbox deployments (only active when OMERTA_DEMO_MODE=true)
       security: []
       responses:
@@ -396,63 +1336,356 @@ paths:
 
   /api/v1/auth/logout:
     post:
+      operationId: logout
       summary: End the current session
       responses:
         "200":
           description: Logged out
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/StatusResponse" }
 
   /api/v1/auth/me:
     get:
+      operationId: getMe
       summary: Return current authenticated principal metadata
       responses:
         "200":
           description: Principal details
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Principal" }
+
+  /api/v1/auth/me/preferences:
+    get:
+      operationId: getPreferences
+      summary: Return the signed-in user's UI preferences (shared by web and app)
+      description: One opaque JSON object per user (sidebar state, dashboard layout, analytics period, person filter, folded groups). `{}` when nothing is stored. Not available to API tokens.
+      responses:
+        "200":
+          description: Preference document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPreferences" }
+        "403":
+          description: Principal is not a user (API token)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    put:
+      operationId: putPreferences
+      summary: Replace the signed-in user's UI preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserPreferences" }
+      responses:
+        "200":
+          description: Stored preference document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPreferences" }
+        "400":
+          description: Body is not a JSON object
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413":
+          description: Document larger than 32 KiB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/v1/system/status:
     get:
+      operationId: getSystemStatus
       summary: Return non-sensitive runtime status (version, DB driver, AI PII redaction mode, demo flags)
       responses:
         "200":
           description: Runtime status
           content:
             application/json:
+              schema: { $ref: "#/components/schemas/SystemStatus" }
+
+  /api/v1/devices/pairings:
+    post:
+      operationId: createDevicePairing
+      tags: [devices]
+      summary: Create a single-use pairing offer (QR secret + short code, valid 5 minutes)
+      description: Browser sessions, or paired devices with an active elevation (critical action). The web UI renders `omerta://pair?url=<server>&secret=<secret>` as QR code.
+      responses:
+        "201":
+          description: Pairing offer (secret and code are shown exactly once)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DevicePairingOffer" }
+        "403":
+          description: Not a user session, or device without elevation (`elevation_required`)
+
+  /api/v1/devices/pairings/{pairingId}:
+    get:
+      operationId: getDevicePairing
+      tags: [devices]
+      summary: Poll the status of a pairing offer
+      parameters:
+        - name: pairingId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Pairing status, incl. the paired device once redeemed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DevicePairingStatus" }
+        "404":
+          description: Unknown pairing
+
+  /api/v1/devices/pair:
+    post:
+      operationId: redeemDevicePairing
+      tags: [devices]
+      summary: Redeem a pairing offer and receive a per-device bearer token (unauthenticated, rate-limited)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                secret: { type: string, description: QR secret (preferred) }
+                code: { type: string, description: "Short code, e.g. 7KQ2-XM9D (case and dash insensitive)" }
+                name: { type: string, maxLength: 64 }
+                platform: { type: string, enum: [ios, android, other] }
+                model: { type: string }
+                app_version: { type: string }
+                public_key: { type: string, description: "Optional base64 SubjectPublicKeyInfo (ECDSA P-256 or RSA >= 2048) of a biometric-bound hardware key; required for admin elevation" }
+      responses:
+        "201":
+          description: Device paired; the token is returned exactly once
+          content:
+            application/json:
               schema:
                 type: object
+                required: [device, token]
                 properties:
-                  version: { type: string }
-                  db_driver: { type: string }
-                  ai_enabled: { type: boolean }
-                  ai_pii_mode: { type: string }
-                  ai_model: { type: string }
-                  registration_enabled: { type: boolean }
-                  demo_mode: { type: boolean }
-                  demo_sandbox: { type: boolean }
-                  demo_hide_badge: { type: boolean }
+                  device: { $ref: "#/components/schemas/Device" }
+                  token: { type: string, description: "Device bearer token (omrd_...)" }
+        "400":
+          description: Invalid name or public key
+        "401":
+          description: Pairing code invalid, expired, or already used
+        "429":
+          description: Rate limited
+
+  /api/v1/devices:
+    get:
+      operationId: listDevices
+      tags: [devices]
+      summary: List the caller's paired (non-revoked) devices
+      responses:
+        "200":
+          description: Devices
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [devices, current_device_id]
+                properties:
+                  devices:
+                    type: array
+                    items: { $ref: "#/components/schemas/Device" }
+                  current_device_id: { type: string, description: "Calling device id, empty for browser sessions" }
+
+  /api/v1/devices/{deviceId}:
+    patch:
+      operationId: renameDevice
+      tags: [devices]
+      summary: Rename a paired device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Renamed device
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+        "404":
+          description: Unknown device
+    delete:
+      operationId: revokeDevice
+      tags: [devices]
+      summary: Revoke a device token (a device may always revoke itself; other devices need elevation)
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "403":
+          description: Elevation required
+        "404":
+          description: Unknown device
+
+  /api/v1/devices/current/elevation/challenge:
+    post:
+      operationId: createElevationChallenge
+      tags: [devices]
+      summary: Get a one-time challenge (2 minutes) to sign with the device's biometric-bound key
+      responses:
+        "200":
+          description: Challenge and the exact message to sign (SHA-256 with ECDSA or RSA PKCS#1 v1.5)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge, message, expires_at]
+                properties:
+                  challenge: { type: string }
+                  message: { type: string, example: "omerta-elevate:v1:<device_id>:<challenge>" }
+                  expires_at: { type: string, format: date-time }
+        "403":
+          description: Caller is not a paired device
+        "409":
+          description: Device has no biometric key registered
+
+  /api/v1/devices/current/elevation:
+    post:
+      operationId: completeElevation
+      tags: [devices]
+      summary: Submit the signed challenge and receive a 5 minute elevation for critical actions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge, signature]
+              properties:
+                challenge: { type: string }
+                signature: { type: string, description: "Base64 ASN.1 DER (or raw r||s) ECDSA, or RSA PKCS#1 v1.5 signature" }
+      responses:
+        "200":
+          description: Elevated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elevated_until]
+                properties:
+                  elevated_until: { type: string, format: date-time }
+        "403":
+          description: Invalid or expired challenge/signature (audited); the device token stays valid
+    delete:
+      operationId: dropElevation
+      tags: [devices]
+      summary: End the current device's elevation immediately
+      responses:
+        "200":
+          description: Elevation dropped
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+
+  /api/v1/audit-events:
+    get:
+      operationId: listAuditEvents
+      tags: [devices]
+      summary: List the caller's security audit events, newest first
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: Audit events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditEvent" }
 
   /api/v1/workspaces:
     get:
+      operationId: listWorkspaces
       summary: List accessible workspaces
       responses:
         "200":
           description: Workspace list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [workspaces]
+                properties:
+                  workspaces:
+                    type: array
+                    items: { $ref: "#/components/schemas/Workspace" }
     post:
+      operationId: createWorkspace
       summary: Create a new workspace with kind (personal, business, household)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceCreateRequest" }
       responses:
         "201":
           description: Workspace created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Workspace" }
 
   /api/v1/workspaces/{workspaceId}:
     put:
+      operationId: updateWorkspace
       summary: Rename or change kind/currency of a workspace (session owner)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceUpdateRequest" }
       responses:
         "200":
           description: Workspace updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Workspace" }
     delete:
+      operationId: deleteWorkspace
       summary: Delete a non-last workspace (session owner)
       parameters:
         - name: workspaceId
@@ -465,6 +1698,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/persons:
     get:
+      operationId: listPersons
       summary: List workspace persons (scope read:accounts)
       parameters:
         - name: workspaceId
@@ -474,19 +1708,39 @@ paths:
       responses:
         "200":
           description: Person list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [persons]
+                properties:
+                  persons:
+                    type: array
+                    items: { $ref: "#/components/schemas/Person" }
     post:
+      operationId: createPerson
       summary: Create a person attribution label (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonCreateRequest" }
       responses:
         "201":
           description: Person created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Person" }
 
   /api/v1/workspaces/{workspaceId}/persons/{personId}:
     put:
+      operationId: updatePerson
       summary: Update person metadata (scope admin)
       parameters:
         - name: workspaceId
@@ -497,10 +1751,20 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonUpdateRequest" }
       responses:
         "200":
           description: Person updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Person" }
     delete:
+      operationId: deletePerson
       summary: Delete person (scope admin)
       parameters:
         - name: workspaceId
@@ -517,6 +1781,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/accounts:
     get:
+      operationId: listAccounts
       summary: List accounts in workspace with optional person_id filter (scope read:accounts)
       parameters:
         - name: workspaceId
@@ -529,10 +1794,20 @@ paths:
       responses:
         "200":
           description: Account list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Account" }
 
   /api/v1/workspaces/{workspaceId}/accounts/{accountId}:
     patch:
-      summary: Update account name, type, or person attribution (scope admin)
+      operationId: updateAccount
+      summary: Update account name, nickname, type, person attribution or visibility (scope admin)
       parameters:
         - name: workspaceId
           in: path
@@ -542,12 +1817,22 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountUpdateRequest" }
       responses:
         "200":
           description: Account updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Account" }
 
   /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move:
     post:
+      operationId: moveAccount
       summary: Move account (and transactions) to another owned workspace with AAD re-encryption (session admin on both workspaces)
       parameters:
         - name: workspaceId
@@ -558,12 +1843,48 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveTargetRequest" }
       responses:
         "200":
           description: Account moved
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Account" }
+
+  /api/v1/workspaces/{workspaceId}/accounts/{accountId}/unlink:
+    post:
+      operationId: unlinkAccount
+      summary: Split a linked account off its primary (or all linked accounts off a primary); the split stays (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Account list after the split
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Account" }
 
   /api/v1/workspaces/{workspaceId}/accounts/merge-suggestions:
     get:
+      operationId: listAccountMergeSuggestions
       summary: Suggest duplicate historical/live account merge pairs matching by IBAN hash (scope read:accounts)
       parameters:
         - name: workspaceId
@@ -573,21 +1894,110 @@ paths:
       responses:
         "200":
           description: Suggested account merges
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccountMergeSuggestion" }
 
-  /api/v1/workspaces/{workspaceId}/accounts/merge:
+  /api/v1/bank-logos/{key}:
+    get:
+      operationId: getBankLogo
+      summary: A bank logo stored by Omerta (downloaded once from the open banking provider; signed-in clients only)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z0-9]+$" }
+      responses:
+        "200":
+          description: Logo image
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "404":
+          description: No logo stored for this bank
+
+  /api/v1/merchant-logos/{key}:
+    get:
+      operationId: getMerchantLogo
+      summary: A recognised merchant's logo ("<key>.svg" is the embedded brand mark, "<key>" a stored website icon; signed-in clients only)
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z0-9]+(\\.svg)?$" }
+      responses:
+        "200":
+          description: Logo image
+          content:
+            image/svg+xml: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "404":
+          description: No logo for this merchant
+
+  /api/v1/workspaces/{workspaceId}/accounts/order:
     post:
-      summary: Preview (dry_run) or atomically merge source account transactions into target account with deduplication (scope admin)
+      operationId: reorderAccounts
+      summary: Store the manual account order (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountOrderRequest" }
+      responses:
+        "200":
+          description: Accounts in their new order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Account" }
+        "400":
+          description: Unknown account or invalid list
+
+  /api/v1/workspaces/{workspaceId}/accounts/merge:
+    post:
+      operationId: mergeAccounts
+      summary: Preview (dry_run) or link the source account into the target (scope admin). Nothing is moved or deleted; transactions_moved counts the source bookings that stay visible, transactions_deduplicated those hidden as duplicates, source_deleted is always false. Undo with unlinkAccount.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountMergeRequest" }
       responses:
         "200":
           description: Merge preview or result
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/AccountMergeResult" }
 
   /api/v1/workspaces/{workspaceId}/transactions:
     get:
+      operationId: listTransactions
       summary: Query transactions in workspace (scope read:transactions)
       parameters:
         - name: workspaceId
@@ -615,6 +2025,14 @@ paths:
         - name: exclude_transfers
           in: query
           schema: { type: boolean }
+        - name: flow
+          in: query
+          description: "income = only incoming bookings, expenses = only outgoing ones"
+          schema: { type: string, enum: [income, expenses] }
+        - name: duplicates
+          in: query
+          description: "include = also hidden duplicates; only = only hidden duplicates and open suspects. Default: hidden duplicates are left out"
+          schema: { type: string, enum: [include, only] }
         - name: limit
           in: query
           schema: { type: integer }
@@ -624,9 +2042,22 @@ paths:
       responses:
         "200":
           description: Transaction list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transactions, total, limit, offset]
+                properties:
+                  transactions:
+                    type: array
+                    items: { $ref: "#/components/schemas/Transaction" }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
 
   /api/v1/workspaces/{workspaceId}/transactions/{transactionId}:
     patch:
+      operationId: updateTransaction
       summary: Update transaction classification (scope admin)
       parameters:
         - name: workspaceId
@@ -637,12 +2068,48 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransactionUpdateRequest" }
       responses:
         "200":
           description: Updated transaction
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Transaction" }
+
+  /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/duplicate:
+    post:
+      operationId: decideTransactionDuplicate
+      summary: Decide on a possible duplicate booking (scope write:transactions)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: transactionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransactionDuplicateRequest" }
+      responses:
+        "200":
+          description: Updated transaction
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Transaction" }
 
   /api/v1/workspaces/{workspaceId}/categories:
     get:
+      operationId: listCategories
       summary: List workspace categories
       parameters:
         - name: workspaceId
@@ -652,19 +2119,39 @@ paths:
       responses:
         "200":
           description: Category list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [categories]
+                properties:
+                  categories:
+                    type: array
+                    items: { $ref: "#/components/schemas/Category" }
     post:
+      operationId: createCategory
       summary: Create category (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CategoryCreateRequest" }
       responses:
         "201":
           description: Category created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Category" }
 
   /api/v1/workspaces/{workspaceId}/rules:
     get:
+      operationId: listRules
       summary: List deterministic rules (scope read:rules)
       parameters:
         - name: workspaceId
@@ -674,19 +2161,39 @@ paths:
       responses:
         "200":
           description: Rules list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items: { $ref: "#/components/schemas/Rule" }
     post:
+      operationId: createRule
       summary: Create deterministic rule (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleRequest" }
       responses:
         "201":
           description: Rule created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Rule" }
 
   /api/v1/workspaces/{workspaceId}/rules/{ruleId}:
     put:
+      operationId: updateRule
       summary: Update rule (scope admin)
       parameters:
         - name: workspaceId
@@ -697,10 +2204,20 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RuleRequest" }
       responses:
         "200":
           description: Rule updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Rule" }
     delete:
+      operationId: deleteRule
       summary: Delete rule (scope admin)
       parameters:
         - name: workspaceId
@@ -717,6 +2234,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/rules/apply:
     post:
+      operationId: applyRules
       summary: Apply all enabled workspace rules to transactions (scope admin)
       parameters:
         - name: workspaceId
@@ -726,31 +2244,62 @@ paths:
       responses:
         "200":
           description: Rule application summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transactions_updated]
+                properties:
+                  transactions_updated: { type: integer }
 
   /api/v1/workspaces/{workspaceId}/contracts:
     get:
+      operationId: listContracts
       summary: List tracked/detected contracts (scope read:contracts)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Contract list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contracts]
+                properties:
+                  contracts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Contract" }
     post:
+      operationId: createContract
       summary: Create contract manually (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContractRequest" }
       responses:
         "201":
           description: Contract created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Contract" }
 
   /api/v1/workspaces/{workspaceId}/contracts/{contractId}:
     put:
+      operationId: updateContract
       summary: Update contract (scope admin)
       parameters:
         - name: workspaceId
@@ -761,10 +2310,20 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContractRequest" }
       responses:
         "200":
           description: Contract updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Contract" }
     delete:
+      operationId: deleteContract
       summary: Delete contract (scope admin)
       parameters:
         - name: workspaceId
@@ -781,6 +2340,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/contracts/detect:
     post:
+      operationId: detectContracts
       summary: Run heuristic recurring-contract & price-increase detector (scope admin)
       parameters:
         - name: workspaceId
@@ -790,21 +2350,91 @@ paths:
       responses:
         "200":
           description: Detected contracts and price-hike alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detected, newly_saved, price_increases, transactions_linked]
+                properties:
+                  detected:
+                    type: array
+                    items: { $ref: "#/components/schemas/Contract" }
+                  newly_saved:
+                    type: array
+                    items: { $ref: "#/components/schemas/Contract" }
+                  refreshed: { type: integer, description: "Known contracts updated from new bookings (next due date, amount, interval)" }
+                  price_increases:
+                    type: array
+                    items: { $ref: "#/components/schemas/PriceIncreaseAlert" }
+                  transactions_linked: { type: integer }
+
+  /api/v1/workspaces/{workspaceId}/contracts/from-transactions:
+    post:
+      operationId: createContractFromTransactions
+      summary: Create a contract from picked bookings (interval from their gaps) and link them (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContractFromTransactionsRequest" }
+      responses:
+        "201":
+          description: Created contract
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contract, transactions_linked]
+                properties:
+                  contract: { $ref: "#/components/schemas/Contract" }
+                  transactions_linked: { type: integer }
+        "400":
+          description: Mixed costs and income, mixed currencies, unknown transactions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /api/v1/workspaces/{workspaceId}/analytics/spending:
     get:
+      operationId: getSpendingSummary
       summary: Spending summary grouped by currency and category (scope read:analytics)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: First booking date (YYYY-MM-DD), inclusive
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last booking date (YYYY-MM-DD), inclusive
+          schema: { type: string, format: date }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Spending summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [summaries]
+                properties:
+                  summaries:
+                    type: array
+                    items: { $ref: "#/components/schemas/SpendingSummary" }
 
   /api/v1/workspaces/{workspaceId}/analytics/forecast:
     get:
+      operationId: getCashflowForecast
       summary: Liquidity and free-to-spend cashflow forecast (scope read:analytics)
       parameters:
         - name: workspaceId
@@ -814,12 +2444,25 @@ paths:
         - name: horizon_days
           in: query
           schema: { type: integer, default: 30 }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Cashflow forecast
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [forecasts]
+                properties:
+                  forecasts:
+                    type: array
+                    items: { $ref: "#/components/schemas/CashflowForecast" }
 
   /api/v1/workspaces/{workspaceId}/analytics/price-increases:
     get:
+      operationId: listPriceIncreases
       summary: List detected recurring price increases (scope read:analytics)
       parameters:
         - name: workspaceId
@@ -832,9 +2475,19 @@ paths:
       responses:
         "200":
           description: Price increase alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [alerts]
+                properties:
+                  alerts:
+                    type: array
+                    items: { $ref: "#/components/schemas/PriceIncreaseAlert" }
 
   /api/v1/workspaces/{workspaceId}/analytics/cashflow:
     get:
+      operationId: getCashflowAnalytics
       summary: Monthly inflows/outflows/net series and per-person breakdown in exact int64 minor units (scope read:analytics)
       parameters:
         - name: workspaceId
@@ -847,12 +2500,41 @@ paths:
         - name: person_id
           in: query
           schema: { type: string, format: uuid }
+        - name: from
+          in: query
+          description: First booking date (YYYY-MM-DD), inclusive
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          description: Last booking date (YYYY-MM-DD), inclusive
+          schema: { type: string, format: date }
       responses:
         "200":
           description: Monthly cashflow and person breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [monthly, by_person, by_category, balance_history]
+                properties:
+                  monthly:
+                    type: array
+                    items: { $ref: "#/components/schemas/MonthlyCashflow" }
+                  by_person:
+                    type: array
+                    items: { $ref: "#/components/schemas/PersonCashflow" }
+                  by_category:
+                    type: array
+                    description: Spending per month, currency and category (refunds netted, transfers left out)
+                    items: { $ref: "#/components/schemas/MonthlyCategorySpend" }
+                  balance_history:
+                    type: array
+                    description: Summed account balance at each month end (the current month at now), per currency
+                    items: { $ref: "#/components/schemas/MonthlyBalance" }
 
   /api/v1/workspaces/{workspaceId}/connections:
     get:
+      operationId: listConnections
       summary: List connections (metadata only; secrets never returned)
       parameters:
         - name: workspaceId
@@ -862,19 +2544,39 @@ paths:
       responses:
         "200":
           description: Connections metadata list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connections]
+                properties:
+                  connections:
+                    type: array
+                    items: { $ref: "#/components/schemas/Connection" }
     post:
+      operationId: createConnection
       summary: Create banking connection with AES-256-GCM encrypted config (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConnectionCreateRequest" }
       responses:
         "201":
           description: Connection created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Connection" }
 
   /api/v1/workspaces/{workspaceId}/connections/{connectionId}:
     delete:
+      operationId: deleteConnection
       summary: Delete connection (scope admin)
       parameters:
         - name: workspaceId
@@ -891,6 +2593,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move:
     post:
+      operationId: moveConnection
       summary: Move connection and its accounts/transactions to another owned workspace with AES-256-GCM AAD re-encryption (session admin on both workspaces)
       parameters:
         - name: workspaceId
@@ -901,12 +2604,22 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveTargetRequest" }
       responses:
         "200":
           description: Connection moved and re-encrypted
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Connection" }
 
   /api/v1/workspaces/{workspaceId}/connections/enable-banking/generate-key:
     post:
+      operationId: generateEnableBankingKey
       summary: Generate server-side 4096-bit RSA keypair and self-signed 365-day X.509 PEM certificate (scope admin)
       description: |
         Stores the private key encrypted at rest (AES-256-GCM) as a reusable Enable Banking app credential
@@ -917,12 +2630,31 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnableBankingKeyRequest" }
       responses:
         "201":
           description: Keypair generated and certificate returned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name, certificate_pem, has_private_key]
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  app_id: { type: string }
+                  certificate_pem: { type: string, description: Public certificate to upload to the Enable Banking control panel }
+                  callback_url: { type: string }
+                  has_private_key: { type: boolean }
+                  created_at: { type: string, format: date-time }
 
   /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps:
     get:
+      operationId: listEnableBankingApps
       summary: List reusable encrypted Enable Banking app credentials (scope admin)
       parameters:
         - name: workspaceId
@@ -932,19 +2664,40 @@ paths:
       responses:
         "200":
           description: App credentials metadata list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apps, recommended_callback]
+                properties:
+                  apps:
+                    type: array
+                    items: { $ref: "#/components/schemas/EnableBankingApp" }
+                  recommended_callback: { type: string }
     post:
+      operationId: createEnableBankingApp
       summary: Save an uploaded Enable Banking RSA .pem private key & app_id for reuse (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnableBankingAppCreateRequest" }
       responses:
         "201":
           description: App credential saved
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/EnableBankingApp" }
 
   /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps/{appRef}:
     put:
+      operationId: updateEnableBankingApp
       summary: Update saved Enable Banking app name, app_id, or redirect_url (scope admin)
       parameters:
         - name: workspaceId
@@ -955,10 +2708,20 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnableBankingAppUpdateRequest" }
       responses:
         "200":
           description: App credential updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/EnableBankingApp" }
     delete:
+      operationId: deleteEnableBankingApp
       summary: Delete saved Enable Banking app credential (scope admin)
       parameters:
         - name: workspaceId
@@ -975,6 +2738,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/connections/enable-banking/aspsps:
     get:
+      operationId: listEnableBankingAspsps
       summary: Fetch searchable live European bank (ASPSP) list from Enable Banking (scope admin)
       parameters:
         - name: workspaceId
@@ -990,9 +2754,22 @@ paths:
       responses:
         "200":
           description: Live ASPSP bank list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [country, app_ref, aspsps]
+                properties:
+                  country: { type: string }
+                  app_ref: { type: string }
+                  aspsps:
+                    type: array
+                    items: { $ref: "#/components/schemas/ASPSP" }
+                  simulated: { type: boolean }
 
   /api/v1/workspaces/{workspaceId}/connections/enable-banking/authorize:
     post:
+      operationId: authorizeEnableBanking
       summary: Initiate Enable Banking read-only AIS OAuth2 browser authorization flow (scope admin)
       description: |
         Supports either a reusable saved `app_ref`, raw `app_id` + `private_key_pem`, or `renew_connection_id`
@@ -1037,8 +2814,50 @@ paths:
         "502":
           description: Enable Banking upstream error
 
+  /api/v1/workspaces/{workspaceId}/connections/enable-banking/complete:
+    post:
+      operationId: completeEnableBanking
+      summary: Complete a bank consent started from the paired device (ADR-0009)
+      description: |
+        When a paired device starts `authorize`, the OAuth state is bound to that device. The browser callback
+        then redirects to `omerta://enable-banking/callback?state=..&code=..` and the app finishes the exchange
+        here with the same device token. Browser sessions keep using the callback.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state, code]
+              properties:
+                state: { type: string }
+                code: { type: string }
+      responses:
+        "200":
+          description: Connection activated and initial sync attempted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connection, accounts_count, consent_until, sync_summary]
+                properties:
+                  connection: { $ref: "#/components/schemas/Connection" }
+                  accounts_count: { type: integer }
+                  consent_until: { type: string }
+                  sync_summary: { type: string }
+        "400":
+          description: State unknown, expired, used, or bound to another device
+        "403":
+          description: Caller is not a paired device
+
   /api/v1/connections/enable-banking/callback:
     get:
+      operationId: enableBankingCallback
       summary: Handle Enable Banking OAuth2 browser redirect callback (active session cookie required)
       description: |
         Validates and consumes the single-use 15-minute OAuth state (requiring an active HttpOnly Omerta session cookie
@@ -1061,6 +2880,11 @@ paths:
           required: false
           schema: { type: string }
       responses:
+        "200":
+          description: HTML result page (errors render as HTML with 4xx/5xx status)
+          content:
+            text/html:
+              schema: { type: string }
         "303":
           description: Redirects to /settings/connections?linked=1&connection=... with a clean secret-free HTML fallback body
           content:
@@ -1077,6 +2901,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync:
     post:
+      operationId: triggerSync
       summary: Trigger on-demand read-only bank sync (scope sync:trigger)
       parameters:
         - name: workspaceId
@@ -1090,9 +2915,14 @@ paths:
       responses:
         "200":
           description: Sync run completed
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/SyncRun" }
 
   /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync-runs:
     get:
+      operationId: listSyncRuns
       summary: List sync audit runs for a connection (scope read:connections)
       parameters:
         - name: workspaceId
@@ -1106,22 +2936,125 @@ paths:
       responses:
         "200":
           description: Sync runs list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sync_runs]
+                properties:
+                  sync_runs:
+                    type: array
+                    items: { $ref: "#/components/schemas/SyncRun" }
 
   /api/v1/workspaces/{workspaceId}/imports/csv:
     post:
+      operationId: importCsv
       summary: Import bank CSV export (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: account_name
+          in: query
+          schema: { type: string }
+        - name: account_iban
+          in: query
+          schema: { type: string }
+        - name: currency
+          in: query
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+          application/json:
+            schema: { $ref: "#/components/schemas/CsvImportRequest" }
       responses:
         "200":
           description: CSV import summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connection_id, transactions_added, transactions_updated]
+                properties:
+                  connection_id: { type: string, format: uuid }
+                  accounts_imported: { type: integer }
+                  transactions_added: { type: integer }
+                  transactions_updated: { type: integer }
 
   /api/v1/workspaces/{workspaceId}/imports/finanzguru-xlsx:
     post:
+      operationId: importFinanzguruXlsx
       summary: Import Finanzguru .xlsx workbook (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: currency
+          in: query
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Finanzguru XLSX import summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connection_id, transactions_added, transactions_updated]
+                properties:
+                  connection_id: { type: string, format: uuid }
+                  accounts_imported: { type: integer }
+                  transactions_added: { type: integer }
+                  transactions_updated: { type: integer }
+
+  /api/v1/workspaces/{workspaceId}/imports/openbankpay-json:
+    post:
+      operationId: importOpenbankPayJson
+      summary: Ingest Openbank Pay (Amazon Visa) portal JSON capture (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: account_name
+          in: query
+          schema: { type: string }
+        - name: card_last4
+          in: query
+          schema: { type: string }
+        - name: currency
+          in: query
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenbankPayImportRequest" }
+      responses:
+        "200":
+          description: Openbank Pay portal sync summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenbankPayImportResponse" }
+        "422":
+          description: Portal JSON schema changed or unrecognizable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/workspaces/{workspaceId}/connections/openbankpay/status:
+    get:
+      operationId: getOpenbankPayStatus
+      summary: Check optional portal-sync sidecar availability and connection auto-sync status (scope admin)
       parameters:
         - name: workspaceId
           in: path
@@ -1129,10 +3062,77 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200":
-          description: Finanzguru XLSX import summary
+          description: Openbank Pay portal-sync status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenbankPayStatusResponse" }
+
+  /api/v1/workspaces/{workspaceId}/connections/openbankpay/configure:
+    post:
+      operationId: configureOpenbankPay
+      summary: Opt in/out of AES-256-GCM encrypted Openbank Pay credentials for automated sync (scope admin, elevated)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenbankPayConfigureRequest" }
+      responses:
+        "200":
+          description: Updated Openbank Pay auto-sync status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenbankPayStatusResponse" }
+
+  /api/v1/workspaces/{workspaceId}/connections/openbankpay/sync:
+    post:
+      operationId: syncOpenbankPay
+      summary: Run interactive Openbank Pay sync via the optional portal-sync sidecar (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenbankPaySyncRequest" }
+      responses:
+        "200":
+          description: Sync summary or SMS 2FA challenge prompt
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenbankPaySidecarSyncResponse" }
+
+  /api/v1/workspaces/{workspaceId}/connections/openbankpay/2fa:
+    post:
+      operationId: submitOpenbankPay2fa
+      summary: Submit SMS 2FA verification code for a pending Openbank Pay sidecar sync (scope admin)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenbankPay2FARequest" }
+      responses:
+        "200":
+          description: Completed Openbank Pay sync summary
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpenbankPaySidecarSyncResponse" }
 
   /api/v1/workspaces/{workspaceId}/tokens:
     get:
+      operationId: listWorkspaceTokens
       summary: List scoped API & MCP tokens (scope admin)
       parameters:
         - name: workspaceId
@@ -1142,19 +3142,43 @@ paths:
       responses:
         "200":
           description: Token metadata list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items: { $ref: "#/components/schemas/APIToken" }
     post:
+      operationId: createWorkspaceToken
       summary: Mint a new scoped API or read-only MCP token (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenCreateRequest" }
       responses:
         "201":
           description: Created token with raw secret returned once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, raw_token]
+                properties:
+                  token: { $ref: "#/components/schemas/APIToken" }
+                  raw_token: { type: string, description: Shown exactly once }
 
   /api/v1/workspaces/{workspaceId}/tokens/{tokenId}:
     delete:
+      operationId: revokeWorkspaceToken
       summary: Revoke an API or MCP token (scope admin)
       parameters:
         - name: workspaceId
@@ -1171,6 +3195,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/suggest-category:
     post:
+      operationId: suggestCategory
       summary: Suggest a category via configured privacy-gated AI provider (scope admin)
       parameters:
         - name: workspaceId
@@ -1184,28 +3209,67 @@ paths:
       responses:
         "200":
           description: AI category suggestion
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/CategorySuggestion" }
 
   /api/v1/accounts:
     get:
+      operationId: listAllAccounts
       summary: List all accounts across all workspaces owned by the authenticated session user
       responses:
         "200":
           description: Global account list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accounts]
+                properties:
+                  accounts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Account" }
 
   /api/v1/tokens:
     get:
+      operationId: listTokens
       summary: List all API & MCP tokens owned by the authenticated session user across workspaces
       responses:
         "200":
           description: Global token list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items: { $ref: "#/components/schemas/APIToken" }
     post:
+      operationId: createToken
       summary: Mint a single-workspace or multi-workspace API/MCP token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TokenCreateRequest" }
       responses:
         "201":
           description: Created token with raw secret returned once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, raw_token]
+                properties:
+                  token: { $ref: "#/components/schemas/APIToken" }
+                  raw_token: { type: string, description: Shown exactly once }
 
   /api/v1/tokens/{tokenId}:
     delete:
+      operationId: revokeToken
       summary: Revoke an owned API/MCP token
       parameters:
         - name: tokenId
@@ -1218,28 +3282,59 @@ paths:
 
   /api/v1/notifications/channels:
     get:
+      operationId: listNotificationChannels
       summary: List proactive alert webhook channels (Home Assistant, ntfy, Matrix, Custom)
       responses:
         "200":
           description: Channel metadata list (encrypted URLs/tokens never returned)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [channels]
+                properties:
+                  channels:
+                    type: array
+                    items: { $ref: "#/components/schemas/NotificationChannel" }
     post:
+      operationId: createNotificationChannel
       summary: Create encrypted alert webhook channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationChannelCreateRequest" }
       responses:
         "201":
           description: Channel created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/NotificationChannel" }
 
   /api/v1/notifications/channels/{channelId}:
     put:
+      operationId: updateNotificationChannel
       summary: Update alert webhook channel
       parameters:
         - name: channelId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NotificationChannelUpdateRequest" }
       responses:
         "200":
           description: Channel updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/NotificationChannel" }
     delete:
+      operationId: deleteNotificationChannel
       summary: Delete alert webhook channel
       parameters:
         - name: channelId
@@ -1252,6 +3347,7 @@ paths:
 
   /api/v1/notifications/channels/{channelId}/test:
     post:
+      operationId: testNotificationChannel
       summary: Send a live test alert to verify channel connectivity
       parameters:
         - name: channelId
@@ -1261,9 +3357,18 @@ paths:
       responses:
         "200":
           description: Test alert delivered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string }
+                  simulated: { type: boolean }
 
   /api/v1/notifications/channels/{channelId}/deliveries:
     get:
+      operationId: listNotificationDeliveries
       summary: List deduplicated alert delivery history for a channel
       parameters:
         - name: channelId
@@ -1273,9 +3378,19 @@ paths:
       responses:
         "200":
           description: Delivery log
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deliveries]
+                properties:
+                  deliveries:
+                    type: array
+                    items: { $ref: "#/components/schemas/NotificationDelivery" }
 
   /api/v1/connectors/fints/banks:
     get:
+      operationId: listFinTSBanks
       summary: Search curated German FinTS 3.0 / HBCI read-only bank endpoint directory
       parameters:
         - name: q
@@ -1284,43 +3399,92 @@ paths:
       responses:
         "200":
           description: FinTS bank directory
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [banks]
+                properties:
+                  banks:
+                    type: array
+                    items: { $ref: "#/components/schemas/FinTSBank" }
 
   /api/v1/workspaces/{workspaceId}/budgets:
     get:
+      operationId: listBudgets
       summary: List category budgets (scope read:analytics)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Budgets list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [budgets]
+                properties:
+                  budgets:
+                    type: array
+                    items: { $ref: "#/components/schemas/Budget" }
     post:
+      operationId: createBudget
       summary: Create category budget in exact int64 minor units (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetCreateRequest" }
       responses:
         "201":
           description: Budget created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Budget" }
 
   /api/v1/workspaces/{workspaceId}/budgets/status:
     get:
+      operationId: getBudgetStatus
       summary: Evaluate actual spend vs. category budgets in exact int64 minor units (scope read:analytics)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: month
+          in: query
+          schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$", description: "YYYY-MM; defaults to the current month" }
       responses:
         "200":
           description: Budget status list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [statuses]
+                properties:
+                  statuses:
+                    type: array
+                    items: { $ref: "#/components/schemas/BudgetStatus" }
 
   /api/v1/workspaces/{workspaceId}/budgets/{budgetId}:
     put:
+      operationId: updateBudget
       summary: Update category budget (scope admin)
       parameters:
         - name: workspaceId
@@ -1331,10 +3495,20 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetUpdateRequest" }
       responses:
         "200":
           description: Budget updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Budget" }
     delete:
+      operationId: deleteBudget
       summary: Delete category budget (scope admin)
       parameters:
         - name: workspaceId
@@ -1351,6 +3525,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/securities:
     get:
+      operationId: listSecurities
       summary: List securities (ISIN master data) of the workspace (scope read:accounts)
       parameters:
         - name: workspaceId
@@ -1369,6 +3544,7 @@ paths:
                     type: array
                     items: { $ref: "#/components/schemas/Security" }
     post:
+      operationId: upsertSecurity
       summary: Create or upsert a security by ISIN (scope admin)
       parameters:
         - name: workspaceId
@@ -1400,6 +3576,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/securities/{securityId}:
     delete:
+      operationId: deleteSecurity
       summary: Delete a security (scope admin)
       parameters:
         - name: workspaceId
@@ -1418,28 +3595,52 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/holdings:
     get:
+      operationId: listHoldings
       summary: List investment/depot holdings with exact integer P&L (scope read:accounts)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
       responses:
         "200":
           description: Holdings list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [holdings]
+                properties:
+                  holdings:
+                    type: array
+                    items: { $ref: "#/components/schemas/HoldingDetail" }
     post:
+      operationId: createHolding
       summary: Create or upsert an investment holding (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HoldingCreateRequest" }
       responses:
         "201":
           description: Holding saved
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Holding" }
 
   /api/v1/workspaces/{workspaceId}/holdings/{holdingId}:
     put:
+      operationId: updateHolding
       summary: Update investment holding (scope admin)
       parameters:
         - name: workspaceId
@@ -1450,10 +3651,20 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/HoldingUpdateRequest" }
       responses:
         "200":
           description: Holding updated
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Holding" }
     delete:
+      operationId: deleteHolding
       summary: Delete investment holding (scope admin)
       parameters:
         - name: workspaceId
@@ -1470,42 +3681,91 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/imports/portfolio-csv:
     post:
+      operationId: importPortfolioCsv
       summary: Import Trade Republic or generic brokerage CSV portfolio positions (scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: currency
+          in: query
+          schema: { type: string }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: { type: string }
+          application/json:
+            schema: { $ref: "#/components/schemas/PortfolioCsvImportRequest" }
       responses:
         "200":
           description: Portfolio import summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [positions_imported]
+                properties:
+                  positions_imported: { type: integer }
 
   /api/v1/workspaces/{workspaceId}/analytics/net-worth:
     get:
+      operationId: getNetWorth
       summary: Compute total net worth (cash accounts + depot holdings) strictly in int64 minor units (scope read:analytics)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: person_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: target_currency
+          in: query
+          schema: { type: string, description: "ISO 4217; adds a consolidated total" }
       responses:
         "200":
           description: Net worth per currency
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [net_worth]
+                properties:
+                  net_worth:
+                    type: array
+                    items: { $ref: "#/components/schemas/CurrencyNetWorth" }
+                  consolidated: { $ref: "#/components/schemas/ConsolidatedNetWorth" }
 
   /api/v1/workspaces/{workspaceId}/connections/fints:
     post:
+      operationId: createFinTSConnection
       summary: Create FinTS 3.0 / HBCI read-only connection (encrypted config without PIN, scope admin)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FinTSConnectionRequest" }
       responses:
         "201":
           description: FinTS connection created
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/Connection" }
 
   /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/sync:
     post:
+      operationId: syncFinTS
       summary: Run on-demand read-only FinTS sync with ephemeral PIN (returns sync result or SCA challenge)
       parameters:
         - name: workspaceId
@@ -1516,14 +3776,46 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FinTSSyncRequest" }
       responses:
         "200":
           description: Sync completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_required]
+                properties:
+                  challenge_required: { type: boolean }
+                  dialog_id: { type: string }
+                  order_ref: { type: string }
+                  challenge_text: { type: string }
+                  transactions_added: { type: integer }
+                  transactions_updated: { type: integer }
+                  sync_run: { $ref: "#/components/schemas/SyncRun" }
         "202":
           description: Interactive SCA/TAN approval required
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_required]
+                properties:
+                  challenge_required: { type: boolean }
+                  dialog_id: { type: string }
+                  order_ref: { type: string }
+                  challenge_text: { type: string }
+                  transactions_added: { type: integer }
+                  transactions_updated: { type: integer }
+                  sync_run: { $ref: "#/components/schemas/SyncRun" }
 
   /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/tan-submit:
     post:
+      operationId: submitFinTSTan
       summary: Complete interactive FinTS SCA/TAN challenge and ingest MT940 transactions
       parameters:
         - name: workspaceId
@@ -1534,24 +3826,58 @@ paths:
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FinTSTanRequest" }
       responses:
         "200":
           description: FinTS sync completed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_required]
+                properties:
+                  challenge_required: { type: boolean }
+                  dialog_id: { type: string }
+                  order_ref: { type: string }
+                  challenge_text: { type: string }
+                  transactions_added: { type: integer }
+                  transactions_updated: { type: integer }
+                  sync_run: { $ref: "#/components/schemas/SyncRun" }
 
   /api/v1/workspaces/{workspaceId}/transactions/suggest-categories:
     post:
+      operationId: suggestCategoriesBatch
       summary: Batch-suggest categories for uncategorized transactions via PII-gated AI provider (human review)
       parameters:
         - name: workspaceId
           in: path
           required: true
           schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SuggestCategoriesBatchRequest" }
       responses:
         "200":
           description: Category suggestions list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items: { $ref: "#/components/schemas/BatchCategorySuggestion" }
 
   /api/v1/workspaces/{workspaceId}/export/transactions.csv:
     get:
+      operationId: exportTransactionsCsv
       summary: Export filtered workspace transactions as UTF-8 CSV (zero floats, formula-injection sanitized)
       parameters:
         - name: workspaceId
@@ -1573,6 +3899,7 @@ paths:
 
   /api/v1/workspaces/{workspaceId}/export/backup.json:
     get:
+      operationId: exportWorkspaceBackup
       summary: Export a portable, strictly secret-free JSON snapshot of the workspace (session owner only)
       parameters:
         - name: workspaceId
@@ -1584,12 +3911,13 @@ paths:
           description: Versioned workspace JSON backup (excludes all connector secrets, API tokens, and password hashes)
           content:
             application/json:
-              schema: { type: object }
+              schema: { $ref: "#/components/schemas/WorkspaceBackup" }
         "403":
           description: Session admin access required
 
   /api/v1/workspaces/{workspaceId}/import/backup.json:
     post:
+      operationId: importWorkspaceBackup
       summary: Idempotently restore a secret-free workspace JSON backup into the target workspace (session owner only)
       parameters:
         - name: workspaceId
@@ -1599,14 +3927,24 @@ paths:
         - name: dry_run
           in: query
           schema: { type: boolean, default: false }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WorkspaceBackup" }
       responses:
         "200":
           description: Restore summary counts
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/RestoreResult" }
         "403":
           description: Session admin access required
 
   /api/v1/workspaces/{workspaceId}/notifications/digest:
     post:
+      operationId: sendWorkspaceDigest
       summary: Preview or dispatch a PII-free weekly or monthly financial digest via configured notification channels
       parameters:
         - name: workspaceId
@@ -1624,30 +3962,85 @@ paths:
       responses:
         "200":
           description: Digest payload and delivery count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [digest, sent]
+                properties:
+                  digest: { $ref: "#/components/schemas/FinancialDigest" }
+                  sent: { type: integer }
+                  simulated: { type: boolean }
 
   /api/v1/fx/rates:
     get:
+      operationId: listFxRates
       summary: List cached ECB reference FX rates (exact int64 micro-scaled, zero floats)
       responses:
         "200":
           description: Cached FX rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rates]
+                properties:
+                  rates:
+                    type: array
+                    items: { $ref: "#/components/schemas/FXRate" }
 
   /api/v1/fx/refresh:
     post:
+      operationId: refreshFxRates
       summary: Fetch and cache latest ECB daily reference FX rates (simulated in demo/sandbox mode)
       responses:
         "200":
           description: Updated FX rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rates, updated]
+                properties:
+                  rates:
+                    type: array
+                    items: { $ref: "#/components/schemas/FXRate" }
+                  updated: { type: integer }
+                  simulated: { type: boolean }
 
   /mcp:
     post:
+      operationId: mcpJsonRpc
       summary: Read-Only Model Context Protocol (MCP) JSON-RPC 2.0 endpoint
       description: |
         Exposes read-only financial tools (`list_workspaces`, `list_accounts`, `query_transactions`, `spending_summary`,
         `list_contracts`, `detect_price_increases`, `cashflow_forecast`, `budget_status`, `portfolio_summary`)
         enforcing single- or multi-workspace token scopes and PII redaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { type: string, const: "2.0" }
+                id: {}
+                method: { type: string }
+                params: { type: object, additionalProperties: true }
       responses:
         "200":
           description: JSON-RPC 2.0 response
+          content:
+            application/json:
+              schema:
+                type: object
+                description: JSON-RPC 2.0 response envelope
+                additionalProperties: true
+                properties:
+                  jsonrpc: { type: string }
+                  id: {}
+                  result: {}
+                  error: {}
         "401":
           description: Missing or invalid bearer token

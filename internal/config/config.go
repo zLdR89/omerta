@@ -22,8 +22,14 @@ type Config struct {
 	SessionTTL          time.Duration
 	DisableRegistration bool
 
-	SyncEnabled  bool
-	SyncInterval time.Duration
+	SyncEnabled      bool
+	SyncInterval     time.Duration
+	PortalSyncURL    string
+	PortalSyncSecret string `json:"-"`
+
+	// MerchantIconFetch lets the server fetch website icons of catalog brands that have no
+	// embedded mark (only catalog domains, never anything from bookings). Off in demo mode.
+	MerchantIconFetch bool
 
 	AIPII   string
 	AIBase  string
@@ -59,7 +65,10 @@ func Load() (Config, error) {
 		SessionTTL:          parseDuration(os.Getenv("OMERTA_SESSION_TTL"), 7*24*time.Hour),
 		DisableRegistration: parseBool(os.Getenv("OMERTA_DISABLE_REGISTRATION"), false),
 		SyncEnabled:         parseBool(os.Getenv("OMERTA_SYNC_ENABLED"), true),
-		SyncInterval:        parseDuration(os.Getenv("OMERTA_SYNC_INTERVAL"), 6*time.Hour),
+		SyncInterval:        parseDuration(os.Getenv("OMERTA_SYNC_INTERVAL"), 8*time.Hour),
+		PortalSyncURL:       strings.TrimRight(strings.TrimSpace(os.Getenv("OMERTA_PORTAL_SYNC_URL")), "/"),
+		PortalSyncSecret:    strings.TrimSpace(os.Getenv("OMERTA_PORTAL_SYNC_SECRET")),
+		MerchantIconFetch:   parseBool(os.Getenv("OMERTA_MERCHANT_ICON_FETCH"), true) && !demoMode,
 		AIPII:               strings.ToLower(envOrDefault("OMERTA_AI_PII_MODE", "disabled")),
 		AIBase:              strings.TrimSpace(os.Getenv("OMERTA_AI_BASE_URL")),
 		AIModel:             strings.TrimSpace(os.Getenv("OMERTA_AI_MODEL")),

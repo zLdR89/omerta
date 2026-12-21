@@ -45,6 +45,7 @@ export interface Person {
   id: string;
   workspace_id: string;
   name: string;
+  short_name?: string;
   color?: string;
   is_shared: boolean;
   created_at: string;
@@ -62,8 +63,36 @@ export interface Account {
   balance_minor: number;
   balance_updated_at?: string;
   person_id?: string | null;
+  /** Institution for display, derived from the connection or the IBAN's bank code. */
+  bank_name?: string;
+  /** The bank's product name of the account, if reported. */
+  product?: string;
+  /** Own group ("Urlaub") or a pinned purpose ("@savings"); empty: derived from the type. */
+  group_name?: string;
+  /** Server path of the bank's stored logo, if Omerta has one. */
+  bank_logo?: string;
+  /** The user's own display name; wins over derived names. */
+  nickname?: string;
+  /** Folded away in overviews (still synced and analysed). */
+  hidden?: boolean;
+  /** Manual order, ascending. */
+  sort_order?: number;
+  /** Newest booking date (linked sources included); missing when the account has no transactions. */
+  last_transaction_at?: string;
+  /** Accounts linked into this one (same real account from another source, e.g. an import). */
+  linked_sources?: LinkedSource[];
+  /** Main pocket of the same bank account (same IBAN, other currency): list this one under it. */
+  currency_parent_id?: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface LinkedSource {
+  account_id: string;
+  name: string;
+  provider: string;
+  transaction_count: number;
+  hidden_duplicates: number;
 }
 
 export interface Transaction {
@@ -78,12 +107,18 @@ export interface Transaction {
   currency: string;
   counterparty_name?: string;
   counterparty_iban_masked?: string;
+  /** API path of the recognised merchant's logo (".svg" = brand mark). */
+  merchant_logo?: string;
   remittance_info?: string;
   status: 'booked' | 'pending';
   category_id?: string | null;
   contract_id?: string | null;
   person_id?: string | null;
   is_internal_transfer: boolean;
+  /** Booking another source already holds: hidden, or visible while duplicate_state is 'suspect'. */
+  duplicate_of?: string;
+  duplicate_state?: 'suspect' | 'confirmed' | 'kept';
+  created_at?: string;
 }
 
 export interface Category {
@@ -129,6 +164,7 @@ export interface Contract {
   workspace_id: string;
   name: string;
   provider_name: string;
+  merchant_logo?: string;
   category_id?: string | null;
   person_id?: string | null;
   amount_minor: number;
@@ -141,7 +177,11 @@ export interface Contract {
   renewal_date?: string | null;
   confidence_score: number;
   detection_source: 'heuristic' | 'ai' | 'manual';
-  status: 'active' | 'paused' | 'cancelled';
+  /** 'income' for salary and other recurring money in; amounts stay positive. */
+  kind?: 'expense' | 'income';
+  /** Active but long overdue: probably ended; left out of totals. */
+  lapsed?: boolean;
+  status: 'active' | 'paused' | 'cancelled' | 'dismissed';
 }
 
 export interface Connection {
@@ -185,6 +225,44 @@ export interface ASPSP {
   country: string;
   bic?: string;
   maximum_consent_validity?: number;
+}
+
+export interface Device {
+  id: string;
+  user_id: string;
+  name: string;
+  platform: 'ios' | 'android' | 'other';
+  model: string;
+  app_version: string;
+  token_prefix: string;
+  has_biometric_key: boolean;
+  elevated_until?: string;
+  last_seen_at?: string;
+  created_at: string;
+}
+
+export interface DevicePairingOffer {
+  id: string;
+  code: string;
+  secret: string;
+  expires_at: string;
+}
+
+export interface DevicePairingStatus {
+  id: string;
+  status: 'pending' | 'paired' | 'expired';
+  expires_at: string;
+  device?: Device;
+}
+
+export interface AuditEvent {
+  id: string;
+  actor_kind: 'session' | 'device' | 'system';
+  device_id?: string;
+  workspace_id?: string;
+  action: string;
+  detail: string;
+  created_at: string;
 }
 
 export interface APIToken {
@@ -253,6 +331,53 @@ export interface BudgetStatus {
   percent_used: number;
   alert_threshold_pct: number;
   status: 'ok' | 'warning' | 'exceeded';
+}
+
+export interface OpenbankPayImportResponse {
+  connection_id: string;
+  account_name: string;
+  card_last4?: string;
+  accounts_imported: number;
+  transactions_added: number;
+  transactions_updated: number;
+  booked_count: number;
+  pending_count: number;
+  balance_found: boolean;
+  balance_minor: number;
+  currency: string;
+  credit_limit_minor?: number;
+  available_amount_minor?: number;
+}
+
+export interface OpenbankPayStatusResponse {
+  portal_sync_enabled: boolean;
+  sidecar_healthy: boolean;
+  connection_id?: string;
+  status?: string;
+  has_credentials: boolean;
+  auto_sync_enabled: boolean;
+  card_last4?: string;
+  account_name?: string;
+  last_sync_at?: string;
+}
+
+export interface OpenbankPaySidecarSyncResponse {
+  challenge_required: boolean;
+  challenge_id?: string;
+  challenge_text?: string;
+  connection_id: string;
+  account_name?: string;
+  card_last4?: string;
+  accounts_imported?: number;
+  transactions_added?: number;
+  transactions_updated?: number;
+  booked_count?: number;
+  pending_count?: number;
+  balance_found?: boolean;
+  balance_minor?: number;
+  currency?: string;
+  credit_limit_minor?: number;
+  available_amount_minor?: number;
 }
 
 export interface HoldingDetail {
@@ -393,6 +518,7 @@ export interface CurrencySummary {
 export interface UpcomingObligation {
   contract_id?: string;
   provider_name: string;
+  merchant_logo?: string;
   due_date: string;
   amount_minor: number;
   currency: string;
@@ -405,6 +531,7 @@ export interface CurrencyForecast {
   upcoming_fixed_minor: number;
   free_to_spend_minor: number;
   upcoming_obligations: UpcomingObligation[];
+  upcoming_income?: UpcomingObligation[];
 }
 
 export interface PriceIncreaseAlert {
@@ -416,6 +543,20 @@ export interface PriceIncreaseAlert {
   delta_minor: number;
   increase_bps: number;
   detected_at: string;
+}
+
+export interface MonthlyCategorySpend {
+  month: string;
+  currency: string;
+  category_id?: string;
+  category_name: string;
+  outflow_minor: number;
+}
+
+export interface MonthlyBalance {
+  month: string;
+  currency: string;
+  balance_minor: number;
 }
 
 export interface MonthlyCashflowBucket {
@@ -518,6 +659,9 @@ export const api = {
   // Auth & System
   authStatus: () => request<AuthStatus>('/api/v1/auth/status'),
   me: () => request<Principal>('/api/v1/auth/me'),
+  getPreferences: () => request<Record<string, unknown>>('/api/v1/auth/me/preferences'),
+  putPreferences: (prefs: Record<string, unknown>) =>
+    request<Record<string, unknown>>('/api/v1/auth/me/preferences', { method: 'PUT', body: JSON.stringify(prefs) }),
   systemStatus: () => request<SystemStatus>('/api/v1/system/status'),
   login: (email: string, password: string) =>
     request<{ user: Principal }>('/api/v1/auth/login', {
@@ -546,18 +690,29 @@ export const api = {
 
   // Persons
   listPersons: (wsId: string) => request<{ persons: Person[] }>(`/api/v1/workspaces/${wsId}/persons`),
-  createPerson: (wsId: string, payload: { name: string; color?: string; is_shared?: boolean }) =>
+  createPerson: (wsId: string, payload: { name: string; short_name?: string; color?: string; is_shared?: boolean }) =>
     request<Person>(`/api/v1/workspaces/${wsId}/persons`, { method: 'POST', body: JSON.stringify(payload) }),
-  updatePerson: (wsId: string, personId: string, payload: { name?: string; color?: string; is_shared?: boolean }) =>
-    request<Person>(`/api/v1/workspaces/${wsId}/persons/${personId}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  updatePerson: (
+    wsId: string,
+    personId: string,
+    payload: { name?: string; short_name?: string; color?: string; is_shared?: boolean }
+  ) => request<Person>(`/api/v1/workspaces/${wsId}/persons/${personId}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deletePerson: (wsId: string, personId: string) =>
     request<void>(`/api/v1/workspaces/${wsId}/persons/${personId}`, { method: 'DELETE' }),
 
   // Accounts, Merge & Move
   listAccounts: (wsId: string, personId?: string) =>
     request<{ accounts: Account[] }>(`/api/v1/workspaces/${wsId}/accounts${qs({ person_id: personId })}`),
-  patchAccount: (wsId: string, accountId: string, payload: { name?: string; account_type?: string; person_id?: string }) =>
-    request<Account>(`/api/v1/workspaces/${wsId}/accounts/${accountId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  patchAccount: (
+    wsId: string,
+    accountId: string,
+    payload: { name?: string; nickname?: string; account_type?: string; person_id?: string; hidden?: boolean; group_name?: string }
+  ) => request<Account>(`/api/v1/workspaces/${wsId}/accounts/${accountId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  reorderAccounts: (wsId: string, accountIds: string[]) =>
+    request<{ accounts: Account[] }>(`/api/v1/workspaces/${wsId}/accounts/order`, {
+      method: 'POST',
+      body: JSON.stringify({ account_ids: accountIds }),
+    }),
   moveAccount: (wsId: string, accountId: string, targetWorkspaceId: string) =>
     request<Account>(`/api/v1/workspaces/${wsId}/accounts/${accountId}/move`, {
       method: 'POST',
@@ -565,6 +720,13 @@ export const api = {
     }),
   listMergeSuggestions: (wsId: string) =>
     request<{ suggestions: AccountMergeSuggestion[] }>(`/api/v1/workspaces/${wsId}/accounts/merge-suggestions`),
+  unlinkAccount: (wsId: string, accountId: string) =>
+    request<{ accounts: Account[] }>(`/api/v1/workspaces/${wsId}/accounts/${accountId}/unlink`, { method: 'POST' }),
+  decideDuplicate: (wsId: string, txId: string, action: 'confirm' | 'keep') =>
+    request<Transaction>(`/api/v1/workspaces/${wsId}/transactions/${txId}/duplicate`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
   mergeAccounts: (wsId: string, payload: { source_account_id: string; target_account_id: string; dry_run?: boolean }) =>
     request<AccountMergeResult>(`/api/v1/workspaces/${wsId}/accounts/merge`, {
       method: 'POST',
@@ -583,6 +745,10 @@ export const api = {
       to?: string;
       search?: string;
       exclude_transfers?: boolean;
+      /** income: only incoming bookings; expenses: only outgoing ones. */
+      flow?: 'income' | 'expenses';
+      /** include: also hidden duplicates; only: just hidden duplicates and open suspects. */
+      duplicates?: 'include' | 'only';
       limit?: number;
       offset?: number;
     }
@@ -639,6 +805,11 @@ export const api = {
     }),
   deleteContract: (wsId: string, contractId: string) =>
     request<void>(`/api/v1/workspaces/${wsId}/contracts/${contractId}`, { method: 'DELETE' }),
+  contractFromTransactions: (wsId: string, payload: { transaction_ids: string[]; name?: string }) =>
+    request<{ contract: Contract; transactions_linked: number }>(`/api/v1/workspaces/${wsId}/contracts/from-transactions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   detectContracts: (wsId: string) =>
     request<{ detected: Contract[]; newly_saved: Contract[]; price_increases: PriceIncreaseAlert[] }>(
       `/api/v1/workspaces/${wsId}/contracts/detect`,
@@ -654,8 +825,13 @@ export const api = {
     request<{ alerts: PriceIncreaseAlert[] }>(
       `/api/v1/workspaces/${wsId}/analytics/price-increases${qs({ person_id: personId })}`
     ),
-  cashflowAnalytics: (wsId: string, params?: { months?: number; person_id?: string }) =>
-    request<{ monthly: MonthlyCashflowBucket[]; by_person: PersonBreakdown[] }>(
+  cashflowAnalytics: (wsId: string, params?: { months?: number; person_id?: string; from?: string; to?: string }) =>
+    request<{
+      monthly: MonthlyCashflowBucket[];
+      by_person: PersonBreakdown[];
+      by_category?: MonthlyCategorySpend[];
+      balance_history?: MonthlyBalance[];
+    }>(
       `/api/v1/workspaces/${wsId}/analytics/cashflow${qs(params || {})}`
     ),
 
@@ -747,6 +923,57 @@ export const api = {
       }
     );
   },
+  importOpenbankPayJSON: async (
+    wsId: string,
+    rawJson: string,
+    opts?: { account_name?: string; card_last4?: string; currency?: string }
+  ) =>
+    request<OpenbankPayImportResponse>(
+      `/api/v1/workspaces/${wsId}/imports/openbankpay-json${qs(opts || {})}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: rawJson,
+      }
+    ),
+  getOpenbankPayStatus: (wsId: string) =>
+    request<OpenbankPayStatusResponse>(`/api/v1/workspaces/${wsId}/connections/openbankpay/status`),
+  configureOpenbankPay: (
+    wsId: string,
+    payload: {
+      email?: string;
+      passcode?: string;
+      auto_sync_enabled: boolean;
+      card_last4?: string;
+      account_name?: string;
+    }
+  ) =>
+    request<OpenbankPayStatusResponse>(`/api/v1/workspaces/${wsId}/connections/openbankpay/configure`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  syncOpenbankPay: (
+    wsId: string,
+    payload?: {
+      email?: string;
+      passcode?: string;
+      save_credentials?: boolean;
+      card_last4?: string;
+      account_name?: string;
+    }
+  ) =>
+    request<OpenbankPaySidecarSyncResponse>(`/api/v1/workspaces/${wsId}/connections/openbankpay/sync`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
+  submitOpenbankPay2FA: (
+    wsId: string,
+    payload: { challenge_id: string; code: string; card_last4?: string; account_name?: string }
+  ) =>
+    request<OpenbankPaySidecarSyncResponse>(`/api/v1/workspaces/${wsId}/connections/openbankpay/2fa`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // API / MCP Tokens (workspace-scoped & global multi-workspace)
   listTokens: (wsId: string) => request<{ tokens: APIToken[] }>(`/api/v1/workspaces/${wsId}/tokens`),
@@ -786,6 +1013,15 @@ export const api = {
     }),
   revokeGlobalToken: (tokenId: string) =>
     request<void>(`/api/v1/tokens/${tokenId}`, { method: 'DELETE' }),
+
+  // Paired mobile devices & security audit log (ADR-0009)
+  listDevices: () => request<{ devices: Device[]; current_device_id: string }>('/api/v1/devices'),
+  createDevicePairing: () => request<DevicePairingOffer>('/api/v1/devices/pairings', { method: 'POST' }),
+  getDevicePairing: (pairingId: string) => request<DevicePairingStatus>(`/api/v1/devices/pairings/${pairingId}`),
+  renameDevice: (deviceId: string, name: string) =>
+    request<Device>(`/api/v1/devices/${deviceId}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  revokeDevice: (deviceId: string) => request<{ status: string }>(`/api/v1/devices/${deviceId}`, { method: 'DELETE' }),
+  listAuditEvents: (limit = 50) => request<{ events: AuditEvent[] }>(`/api/v1/audit-events${qs({ limit })}`),
 
   // Notifications (Webhooks: Home Assistant, ntfy, Matrix, Custom)
   listNotificationChannels: () => request<{ channels: NotificationChannel[] }>('/api/v1/notifications/channels'),
@@ -867,6 +1103,23 @@ export const api = {
   ) =>
     request<HoldingDetail>(`/api/v1/workspaces/${wsId}/holdings`, {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateHolding: (
+    wsId: string,
+    holdingId: string,
+    payload: {
+      security_id: string;
+      person_id?: string | null;
+      account_id?: string | null;
+      quantity_micros: number;
+      avg_cost_minor: number;
+      market_value_minor: number;
+      currency: string;
+    }
+  ) =>
+    request<HoldingDetail>(`/api/v1/workspaces/${wsId}/holdings/${holdingId}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
   deleteHolding: (wsId: string, holdingId: string) =>

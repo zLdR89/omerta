@@ -2,11 +2,18 @@ package connector
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
+	"github.com/zLdR89/omerta/internal/banks"
 	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/store"
@@ -91,7 +98,10 @@ func (s *SyncService) SyncConnection(ctx context.Context, workspaceID, connectio
 		if syncErr == nil {
 			break
 		}
-		if ctx.Err() != nil {
+		if ctx.Err() != nil ||
+			errors.Is(syncErr, ErrRateLimited) ||
+			errors.Is(syncErr, ErrAuthRequired) ||
+			errors.Is(syncErr, ErrInvalidCredentials) {
 			break
 		}
 		if attempt < s.maxRetries {
@@ -104,8 +114,21 @@ func (s *SyncService) SyncConnection(ctx context.Context, workspaceID, connectio
 		}
 	}
 	if syncErr != nil {
-		conn.Status = "error"
-		_ = s.store.UpdateConnection(ctx, conn)
+		// Rate limits are temporary: keep the connection active for the next budget window.
+		// Auth/2FA challenges require user intervention (action_required).
+		// Invalid credentials trip the hard circuit-breaker immediately (error, 0 retries).
+		// Transient bank errors stay active for up to 2 consecutive failures (with backoff)
+		// before marking the connection as error on the 3rd consecutive failure.
+		switch {
+		case errors.Is(syncErr, ErrRateLimited):
+			// Keep active so the smart scheduler retries after cooldown.
+		case errors.Is(syncErr, ErrAuthRequired):
+			conn.Status = "action_required"
+			_ = s.store.UpdateConnection(ctx, conn)
+		default:
+			conn.Status = "error"
+			_ = s.store.UpdateConnection(ctx, conn)
+		}
 		return s.failRun(ctx, run, syncErr)
 	}
 
@@ -160,10 +183,62 @@ func (s *SyncService) SyncConnection(ctx context.Context, workspaceID, connectio
 	return run, nil
 }
 
+// ImportAccountKeyPrefix marks import account keys that are keyed hashes of the label.
+const ImportAccountKeyPrefix = "imp:"
+
+// ImportAccountKey turns an import's account label key (often a full IBAN, card number or
+// e-mail address) into a keyed hash, so the raw identifier is never stored. The same label
+// always gives the same key, so a later import finds its account again.
+func ImportAccountKey(v *crypto.Vault, labelKey string) string {
+	if strings.HasPrefix(labelKey, ImportAccountKeyPrefix) {
+		return labelKey
+	}
+	return ImportAccountKeyPrefix + v.HashIdentifier("import-account", labelKey)
+}
+
+// protectImportKeys returns a copy of res whose account keys are ImportAccountKeys.
+func (s *SyncService) protectImportKeys(res *SyncResult) *SyncResult {
+	out := *res
+	out.Accounts = make([]AccountSnapshot, len(res.Accounts))
+	for i, a := range res.Accounts {
+		a.ExternalID = ImportAccountKey(s.vault, a.ExternalID)
+		out.Accounts[i] = a
+	}
+	out.Transactions = make([]TransactionSnapshot, len(res.Transactions))
+	for i, t := range res.Transactions {
+		t.AccountExternalID = ImportAccountKey(s.vault, t.AccountExternalID)
+		out.Transactions[i] = t
+	}
+	return &out
+}
+
 // IngestResult persists accounts and deduplicated transactions from either live sync or file import.
 func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionID string, res *SyncResult) (added int, updated int, err error) {
 	if res == nil {
 		return 0, 0, nil
+	}
+
+	// Live connections are named after their bank; imports have no bank of their own.
+	liveBank := ""
+	isImport := false
+	if conn, err := s.store.GetConnection(ctx, workspaceID, connectionID); err == nil {
+		isImport = IsImportProvider(conn.Provider)
+		if !isImport {
+			liveBank = strings.TrimSpace(conn.Name)
+		}
+	}
+	// A live connection is one source; every import run is a source of its own, so a later
+	// export that repeats bookings with other text is recognised as duplicate (store/duplicates.go).
+	batchID := connectionID
+	if isImport {
+		batchID = "import:" + uuid.NewString()
+	}
+	if isImport && s.vault != nil {
+		res = s.protectImportKeys(res)
+	}
+	currentExt := make(map[string]bool, len(res.Accounts))
+	for _, snap := range res.Accounts {
+		currentExt[snap.ExternalID] = true
 	}
 
 	extToAccountID := make(map[string]string, len(res.Accounts))
@@ -175,17 +250,46 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 		if s.vault != nil && snap.IBAN != "" {
 			ibanHash = s.vault.HashIBAN(snap.IBAN)
 		}
+		identityHash := ""
+		if s.vault != nil && strings.TrimSpace(snap.Identity) != "" {
+			kind, val := splitIdentityKey(snap.Identity)
+			identityHash = s.vault.HashIdentity(kind, val)
+		}
 		cur := snap.Currency
 		if cur == "" {
 			cur = "EUR"
 		}
+		bankName := strings.TrimSpace(snap.BankName)
+		if bankName == "" {
+			bankName = banks.NameForIBAN(snap.IBAN)
+		}
+		if bankName == "" {
+			bankName = banks.NameForLabel(snap.Name)
+		}
+		if bankName == "" {
+			bankName = liveBank
+		}
+		if strings.HasPrefix(snap.ExternalID, "openbankpay:card:") {
+			_ = s.store.AdoptAccountExternalID(ctx, connectionID, "openbankpay:amazon-visa", snap.ExternalID)
+		}
+		if err := s.store.AdoptAccountByIBAN(ctx, connectionID, snap.ExternalID, ibanHash, cur, currentExt); err != nil {
+			return added, updated, fmt.Errorf("match account %s: %w", snap.ExternalID, err)
+		}
+		if ibanHash == "" && identityHash != "" {
+			if err := s.store.AdoptAccountByIdentity(ctx, connectionID, snap.ExternalID, identityHash, cur, currentExt); err != nil {
+				return added, updated, fmt.Errorf("match account identity %s: %w", snap.ExternalID, err)
+			}
+		}
 		acct := &domain.Account{
+			BankName:         bankName,
+			Product:          strings.TrimSpace(snap.Product),
 			WorkspaceID:      workspaceID,
 			ConnectionID:     connectionID,
 			ExternalID:       snap.ExternalID,
 			Name:             snap.Name,
 			IBANMasked:       ibanMasked,
 			IBANHash:         ibanHash,
+			IdentityHash:     identityHash,
 			AccountType:      snap.AccountType,
 			Currency:         cur,
 			BalanceMinor:     snap.BalanceMinor,
@@ -198,7 +302,18 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 		extToWorkspaceID[snap.ExternalID] = acct.WorkspaceID
 		touchedWorkspaces[acct.WorkspaceID] = struct{}{}
 	}
+	if res.BankLogoURL != "" && liveBank != "" {
+		s.storeBankLogo(ctx, liveBank, res.BankLogoURL)
+	}
+	// Imports that share an IBAN with a live account inherit its bank name.
+	if _, err := s.store.BackfillBankNames(ctx); err != nil {
+		return added, updated, fmt.Errorf("derive bank names: %w", err)
+	}
+	if len(res.KnownBankLogos) > 0 {
+		s.storeKnownBankLogos(ctx, res.KnownBankLogos)
+	}
 
+	occurrences := map[string]int{}
 	for _, tSnap := range res.Transactions {
 		accountID, ok := extToAccountID[tSnap.AccountExternalID]
 		if !ok {
@@ -223,7 +338,8 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 			WorkspaceID:            acctWS,
 			AccountID:              accountID,
 			ExternalID:             tSnap.ExternalID,
-			DedupHash:              ComputeDedupHash(accountID, tSnap),
+			DedupHash:              occurrenceHash(occurrences, ComputeDedupHash(accountID, tSnap), tSnap.ExternalID),
+			BatchID:                batchID,
 			BookingDate:            tSnap.BookingDate.UTC(),
 			ValueDate:              tSnap.ValueDate,
 			AmountMinor:            tSnap.AmountMinor,
@@ -245,12 +361,35 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 		}
 	}
 
+	// Link accounts that are the same real account and hide bookings two sources hold,
+	// before internal transfers are paired on what stays visible.
+	for wsID := range touchedWorkspaces {
+		if err := s.store.RefreshLinks(ctx, wsID); err != nil {
+			return added, updated, fmt.Errorf("link accounts: %w", err)
+		}
+	}
 	// Best-effort internal transfer pairing across each touched workspace.
 	for wsID := range touchedWorkspaces {
 		_ = s.markInternalTransfers(ctx, wsID)
 	}
 
 	return added, updated, nil
+}
+
+// occurrenceHash keeps equal bookings of one delivery apart: without a bank reference, two
+// identical coffees on one day hash alike, so the second and later get a counter. The first
+// keeps the plain hash, which keeps earlier imports matching.
+func occurrenceHash(seen map[string]int, hash, externalID string) string {
+	if strings.TrimSpace(externalID) != "" {
+		return hash
+	}
+	n := seen[hash]
+	seen[hash] = n + 1
+	if n == 0 {
+		return hash
+	}
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s#%d", hash, n)))
+	return hex.EncodeToString(sum[:])
 }
 
 // markInternalTransfers detects matching equal-and-opposite transactions across different
@@ -297,12 +436,133 @@ func (s *SyncService) markInternalTransfers(ctx context.Context, workspaceID str
 	return nil
 }
 
-// StartScheduler runs periodic syncs for all active connections until ctx is cancelled.
+// ShouldAutoSync evaluates PSD2 daily budgets, minimum cooldowns, deterministic jitter,
+// and anti-lockout error backoff before the background scheduler triggers a sync.
+func ShouldAutoSync(conn domain.Connection, recentRuns []domain.SyncRun, baseInterval time.Duration, now time.Time) (bool, string) {
+	nowUTC := now.UTC()
+	if conn.Status != "active" && conn.Status != "error" {
+		return false, "connection_not_active"
+	}
+	if conn.Provider == "openbankpay" && conn.Status != "active" {
+		return false, "portal_error_paused"
+	}
+	if conn.ConsentExpiresAt != nil && conn.ConsentExpiresAt.UTC().Before(nowUTC) {
+		return false, "consent_expired"
+	}
+
+	// Per-provider safe defaults:
+	// - PSD2 (enable_banking): max 3 automated syncs/24h (leaves >=1 slot for manual sync
+	//   under the EU PSD2 RTS 4x/24h cap), min 6h cooldown.
+	// - Portal sync (openbankpay): max 2 automated syncs/24h, min 12h cooldown, and
+	//   hard stop on any prior failed run so wrong credentials/WAF are never hammered.
+	maxRuns24h := 3
+	minCooldown := 6 * time.Hour
+	if baseInterval > minCooldown {
+		minCooldown = baseInterval
+	}
+	if conn.Provider == "openbankpay" {
+		if strings.TrimSpace(conn.EncryptedConfig) == "" {
+			return false, "no_portal_credentials"
+		}
+		maxRuns24h = 2
+		minCooldown = 12 * time.Hour
+		if baseInterval > minCooldown {
+			minCooldown = baseInterval
+		}
+	}
+
+	// Deterministic 0..15m jitter per connection + day so automated traffic spreads naturally.
+	jitter := connectionJitter(conn.ID, nowUTC)
+
+	cutoff24h := nowUTC.Add(-24 * time.Hour)
+	runs24h := 0
+	consecErrors := 0
+	countingErrors := true
+	var lastAttempt *time.Time
+	lastWasRateLimited := false
+
+	for _, r := range recentRuns {
+		t := r.StartedAt.UTC()
+		if lastAttempt == nil || t.After(*lastAttempt) {
+			cp := t
+			lastAttempt = &cp
+		}
+		if !t.Before(cutoff24h) {
+			runs24h++
+		}
+		if countingErrors {
+			if r.Status == "error" || r.Status == "failed" {
+				if consecErrors == 0 {
+					lowerMsg := strings.ToLower(r.ErrorMessage)
+					if strings.Contains(lowerMsg, "access limit") || strings.Contains(lowerMsg, "429") || strings.Contains(lowerMsg, "rate") {
+						lastWasRateLimited = true
+					}
+				}
+				consecErrors++
+			} else if r.Status == "success" {
+				countingErrors = false
+			}
+		}
+	}
+
+	if runs24h >= maxRuns24h {
+		return false, "daily_budget_reached"
+	}
+
+	// Hard anti-lockout circuit-breaker for portal syncs: never auto-retry after any error.
+	if conn.Provider == "openbankpay" && consecErrors > 0 {
+		return false, "portal_error_paused"
+	}
+
+	// Exponential backoff for transient bank errors / PSD2 rate limits.
+	if consecErrors >= 3 {
+		return false, "consecutive_errors_paused"
+	}
+	if consecErrors > 0 && lastAttempt != nil {
+		backoff := 2 * time.Hour
+		if consecErrors >= 2 || lastWasRateLimited {
+			backoff = 6 * time.Hour
+		}
+		if nowUTC.Sub(*lastAttempt) < backoff+jitter {
+			return false, "error_backoff"
+		}
+	}
+
+	// Respect cooldown since last successful sync (or last attempt) even across server restarts.
+	var lastRef *time.Time
+	if conn.LastSyncAt != nil {
+		t := conn.LastSyncAt.UTC()
+		lastRef = &t
+	}
+	if lastAttempt != nil && (lastRef == nil || lastAttempt.After(*lastRef)) {
+		lastRef = lastAttempt
+	}
+	if lastRef != nil && nowUTC.Sub(*lastRef) < minCooldown+jitter {
+		return false, "cooldown"
+	}
+
+	return true, "due"
+}
+
+func connectionJitter(connID string, now time.Time) time.Duration {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%04d-%02d-%02d", connID, now.Year(), now.Month(), now.Day())))
+	mins := int(sum[0]) % 16 // 0..15 minutes
+	return time.Duration(mins) * time.Minute
+}
+
+// StartScheduler evaluates active connections periodically and executes read-only syncs
+// strictly within per-provider daily budgets, cooldowns, and anti-lockout backoff rules.
 func (s *SyncService) StartScheduler(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
-		interval = 6 * time.Hour
+		interval = 8 * time.Hour
 	}
-	ticker := time.NewTicker(interval)
+	// Check every 30 minutes (lightweight local DB inspection) so cooldowns and 24h budgets
+	// stay accurate across restarts without polling banks more frequently than allowed.
+	checkEvery := 30 * time.Minute
+	if interval < checkEvery {
+		checkEvery = interval
+	}
+	ticker := time.NewTicker(checkEvery)
 	defer ticker.Stop()
 
 	for {
@@ -315,11 +575,22 @@ func (s *SyncService) StartScheduler(ctx context.Context, interval time.Duration
 				s.logger.Error("scheduler failed listing active connections", "error", err)
 				continue
 			}
+			now := time.Now().UTC()
 			for _, conn := range conns {
 				if ctx.Err() != nil {
 					return
 				}
 				if _, ok := s.registry.Get(conn.Provider); !ok {
+					continue
+				}
+				recentRuns, err := s.store.ListSyncRuns(ctx, conn.ID, 20)
+				if err != nil {
+					s.logger.Warn("scheduler failed listing sync runs", "connection_id", conn.ID, "error", err)
+					continue
+				}
+				ok, reason := ShouldAutoSync(conn, recentRuns, interval, now)
+				if !ok {
+					s.logger.Debug("scheduler skipped connection", "connection_id", conn.ID, "provider", conn.Provider, "reason", reason)
 					continue
 				}
 				run, err := s.SyncConnection(ctx, conn.WorkspaceID, conn.ID)
@@ -344,4 +615,67 @@ func (s *SyncService) failRun(ctx context.Context, run *domain.SyncRun, err erro
 	run.FinishedAt = &finished
 	_ = s.store.FinishSyncRun(ctx, run)
 	return run, err
+}
+
+// IsImportProvider reports whether a connection provider is a file import rather than a
+// live bank connection.
+func IsImportProvider(provider string) bool {
+	switch provider {
+	case "manual_import", "finanzguru_xlsx", "csv_import":
+		return true
+	}
+	return false
+}
+
+// logoHTTPClient downloads bank logos; logos are small and optional.
+var logoHTTPClient = &http.Client{Timeout: 10 * time.Second}
+
+// storeKnownBankLogos stores logos from the provider's bank list for banks that accounts
+// name (imports included) but that have no logo yet. Names match by LogoKey, so "Trade
+// Republic" finds "Trade Republic Bank".
+func (s *SyncService) storeKnownBankLogos(ctx context.Context, known map[string]string) {
+	names, err := s.store.BankNamesWithoutLogo(ctx)
+	if err != nil || len(names) == 0 {
+		return
+	}
+	byKey := make(map[string]string, len(known))
+	for name, u := range known {
+		if k := banks.LogoKey(name); k != "" && u != "" {
+			if _, dup := byKey[k]; !dup {
+				byKey[k] = u
+			}
+		}
+	}
+	for _, name := range names {
+		if u, ok := byKey[banks.LogoKey(name)]; ok {
+			s.storeBankLogo(ctx, name, u)
+		}
+	}
+}
+
+// storeBankLogo downloads and keeps the bank's logo once; failures only mean no logo.
+func (s *SyncService) storeBankLogo(ctx context.Context, bankName, logoURL string) {
+	key := banks.LogoKey(bankName)
+	if key == "" {
+		return
+	}
+	if has, err := s.store.HasBankLogo(ctx, key); err != nil || has {
+		return
+	}
+	ct, data, err := banks.FetchLogo(ctx, logoHTTPClient, logoURL)
+	if err != nil {
+		s.logger.Info("bank logo not stored", "bank", bankName, "error", err.Error())
+		return
+	}
+	if err := s.store.PutBankLogo(ctx, key, ct, data, logoURL); err != nil {
+		s.logger.Warn("store bank logo failed", "bank", bankName, "error", err.Error())
+	}
+}
+
+func splitIdentityKey(raw string) (kind, value string) {
+	raw = strings.TrimSpace(raw)
+	if idx := strings.IndexByte(raw, ':'); idx > 0 {
+		return raw[:idx], raw[idx+1:]
+	}
+	return "other", raw
 }

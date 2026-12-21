@@ -227,6 +227,54 @@ func TestPhase2WorkspacesPersonsMergeAndMoveWithAADReencryption(t *testing.T) {
 		t.Fatalf("patch account person_id: %d %s", patchAcct.Code, patchAcct.Body.String())
 	}
 
+	// Nickname and hidden flag via PATCH, manual order via POST /accounts/order.
+	nickRec := doJSONReq(t, h, http.MethodPatch, "/api/v1/workspaces/"+wsPersonal+"/accounts/"+impAcct.ID, map[string]any{
+		"nickname": "Old giro", "hidden": true,
+	}, cookie, "")
+	var nicked domain.Account
+	_ = json.Unmarshal(nickRec.Body.Bytes(), &nicked)
+	if nickRec.Code != http.StatusOK || nicked.Nickname != "Old giro" || !nicked.Hidden {
+		t.Fatalf("patch nickname/hidden: %d %s", nickRec.Code, nickRec.Body.String())
+	}
+	orderRec := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces/"+wsPersonal+"/accounts/order", map[string]any{
+		"account_ids": []string{impAcct.ID, liveAcct.ID},
+	}, cookie, "")
+	var ordered struct {
+		Accounts []domain.Account `json:"accounts"`
+	}
+	_ = json.Unmarshal(orderRec.Body.Bytes(), &ordered)
+	if orderRec.Code != http.StatusOK || len(ordered.Accounts) != 2 || ordered.Accounts[0].ID != impAcct.ID {
+		t.Fatalf("reorder accounts: %d %s", orderRec.Code, orderRec.Body.String())
+	}
+	// Stored bank logos are linked from accounts and served only to signed-in users.
+	if _, err := st.BackfillBankNames(ctx); err != nil {
+		t.Fatalf("backfill bank names: %v", err)
+	}
+	if err := st.PutBankLogo(ctx, "livechecking", "image/png", []byte("\x89PNG"), "https://enablebanking.com/x"); err != nil {
+		t.Fatalf("put logo: %v", err)
+	}
+	listRec := doJSONReq(t, h, http.MethodGet, "/api/v1/workspaces/"+wsPersonal+"/accounts", nil, cookie, "")
+	if !strings.Contains(listRec.Body.String(), `"bank_logo":"/api/v1/bank-logos/livechecking"`) {
+		t.Fatalf("account list lacks bank_logo: %s", listRec.Body.String())
+	}
+	logoRec := doJSONReq(t, h, http.MethodGet, "/api/v1/bank-logos/livechecking", nil, cookie, "")
+	if logoRec.Code != http.StatusOK || logoRec.Header().Get("Content-Type") != "image/png" ||
+		!strings.Contains(logoRec.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("logo: %d %v", logoRec.Code, logoRec.Header())
+	}
+	if anon := doJSONReq(t, h, http.MethodGet, "/api/v1/bank-logos/livechecking", nil, nil, ""); anon.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous logo: want 401, got %d", anon.Code)
+	}
+	if missing := doJSONReq(t, h, http.MethodGet, "/api/v1/bank-logos/unknown", nil, cookie, ""); missing.Code != http.StatusNotFound {
+		t.Fatalf("missing logo: want 404, got %d", missing.Code)
+	}
+
+	if bad := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces/"+wsPersonal+"/accounts/order", map[string]any{
+		"account_ids": []string{"00000000-0000-0000-0000-000000000000"},
+	}, cookie, ""); bad.Code != http.StatusBadRequest {
+		t.Fatalf("reorder unknown account: want 400, got %d", bad.Code)
+	}
+
 	// Add overlapping + unique historical transactions.
 	_, _ = st.UpsertTransaction(ctx, &domain.Transaction{
 		WorkspaceID:      wsPersonal,
@@ -283,7 +331,7 @@ func TestPhase2WorkspacesPersonsMergeAndMoveWithAADReencryption(t *testing.T) {
 	}
 	var mergeOut domain.AccountMergeResult
 	_ = json.Unmarshal(mergeRec.Body.Bytes(), &mergeOut)
-	if mergeOut.TransactionsMoved != 1 || mergeOut.TransactionsDeduplicated != 1 || !mergeOut.SourceDeleted {
+	if mergeOut.TransactionsMoved != 1 || mergeOut.TransactionsDeduplicated != 1 || mergeOut.SourceDeleted {
 		t.Fatalf("unexpected merge result: %+v", mergeOut)
 	}
 
@@ -519,5 +567,169 @@ func TestEmbeddedSPARoutingAndAPIIsolation(t *testing.T) {
 	rReady := doJSONReq(t, h, http.MethodGet, "/readyz", nil, nil, "")
 	if rReady.Code != http.StatusOK || !strings.Contains(rReady.Body.String(), `"ready"`) {
 		t.Fatalf("GET /readyz failed: %d %s", rReady.Code, rReady.Body.String())
+	}
+}
+
+func TestPersonShortNameCrossWorkspaceEBAppAndDismissedContract(t *testing.T) {
+	ctx := context.Background()
+	srv, st, _, h := newPhase2TestServer(t, false)
+
+	mockEB := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodPost && r.URL.Path == "/auth" {
+			_ = json.NewEncoder(w).Encode(enablebanking.AuthResponse{
+				URL:             "https://bank.example.test/consent-cross-ws",
+				AuthorizationID: "auth-cross-1",
+			})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer mockEB.Close()
+	srv.SetEnableBankingClientOptions(mockEB.URL, mockEB.Client())
+
+	regRec := doJSONReq(t, h, http.MethodPost, "/api/v1/auth/register", map[string]string{
+		"email":            "ux@example.test",
+		"password":         "strong-password-1234",
+		"workspace_name":   "Personal",
+		"default_currency": "EUR",
+	}, nil, "")
+	if regRec.Code != http.StatusCreated {
+		t.Fatalf("register: %d %s", regRec.Code, regRec.Body.String())
+	}
+	var regOut struct {
+		Workspace domain.Workspace `json:"workspace"`
+	}
+	_ = json.Unmarshal(regRec.Body.Bytes(), &regOut)
+	ws1 := regOut.Workspace.ID
+
+	loginRec := doJSONReq(t, h, http.MethodPost, "/api/v1/auth/login", map[string]string{
+		"email":    "ux@example.test",
+		"password": "strong-password-1234",
+	}, nil, "")
+	cookie := loginRec.Result().Cookies()[0]
+
+	// Create second workspace owned by same user.
+	ws2Rec := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces", map[string]string{
+		"name":             "Studio",
+		"kind":             "business",
+		"default_currency": "EUR",
+	}, cookie, "")
+	if ws2Rec.Code != http.StatusCreated {
+		t.Fatalf("create ws2: %d %s", ws2Rec.Code, ws2Rec.Body.String())
+	}
+	var ws2 domain.Workspace
+	_ = json.Unmarshal(ws2Rec.Body.Bytes(), &ws2)
+
+	// 1. Person short_name create, update & length validation.
+	pCreate := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces/"+ws1+"/persons", map[string]any{
+		"name":       "Hans Otto",
+		"short_name": "HO",
+		"color":      "#10b981",
+	}, cookie, "")
+	if pCreate.Code != http.StatusCreated {
+		t.Fatalf("create person: %d %s", pCreate.Code, pCreate.Body.String())
+	}
+	var p domain.Person
+	_ = json.Unmarshal(pCreate.Body.Bytes(), &p)
+	if p.ShortName != "HO" {
+		t.Fatalf("expected short_name HO, got %q", p.ShortName)
+	}
+
+	pBad := doJSONReq(t, h, http.MethodPut, "/api/v1/workspaces/"+ws1+"/persons/"+p.ID, map[string]any{
+		"name":       "Hans Otto",
+		"short_name": "TooLongBadge",
+	}, cookie, "")
+	if pBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for >8 char short_name, got %d %s", pBad.Code, pBad.Body.String())
+	}
+
+	pUpd := doJSONReq(t, h, http.MethodPut, "/api/v1/workspaces/"+ws1+"/persons/"+p.ID, map[string]any{
+		"name":       "Sam-Lee",
+		"short_name": "Sam",
+	}, cookie, "")
+	if pUpd.Code != http.StatusOK {
+		t.Fatalf("update person: %d %s", pUpd.Code, pUpd.Body.String())
+	}
+	var pAfter domain.Person
+	_ = json.Unmarshal(pUpd.Body.Bytes(), &pAfter)
+	if pAfter.Name != "Sam-Lee" || pAfter.ShortName != "Sam" {
+		t.Fatalf("unexpected updated person: %+v", pAfter)
+	}
+
+	// 2. Enable Banking app generated in ws1 is reusable from ws2!
+	genRec := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces/"+ws1+"/connections/enable-banking/generate-key", map[string]string{
+		"name": "Shared EB App",
+	}, cookie, "")
+	if genRec.Code != http.StatusCreated {
+		t.Fatalf("generate eb app: %d %s", genRec.Code, genRec.Body.String())
+	}
+	var genApp struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(genRec.Body.Bytes(), &genApp)
+
+	if rec := doJSONReq(t, h, http.MethodPut, "/api/v1/workspaces/"+ws1+"/connections/enable-banking/apps/"+genApp.ID, map[string]string{
+		"app_id": "shared-eb-app-uuid",
+	}, cookie, ""); rec.Code != http.StatusOK {
+		t.Fatalf("update eb app_id: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Listing apps in ws2 returns the app owned in ws1.
+	listWS2 := doJSONReq(t, h, http.MethodGet, "/api/v1/workspaces/"+ws2.ID+"/connections/enable-banking/apps", nil, cookie, "")
+	if listWS2.Code != http.StatusOK || !strings.Contains(listWS2.Body.String(), genApp.ID) {
+		t.Fatalf("expected ws2 app listing to include ws1 app %s, got %d %s", genApp.ID, listWS2.Code, listWS2.Body.String())
+	}
+
+	// Authorizing a bank in ws2 using ws1's app_ref succeeds.
+	authzWS2 := doJSONReq(t, h, http.MethodPost, "/api/v1/workspaces/"+ws2.ID+"/connections/enable-banking/authorize", map[string]string{
+		"app_ref":    genApp.ID,
+		"aspsp_name": "Demo Business Bank",
+		"country":    "DE",
+		"psu_type":   "business",
+	}, cookie, "")
+	if authzWS2.Code != http.StatusCreated {
+		t.Fatalf("cross-workspace authorize with app_ref failed: %d %s", authzWS2.Code, authzWS2.Body.String())
+	}
+
+	// 3. Status-only contract update to "dismissed" preserves fields and removes from forecast.
+	due := time.Now().UTC().AddDate(0, 0, 5)
+	c := &domain.Contract{
+		ID:              "c-dismiss-1",
+		WorkspaceID:     ws1,
+		Name:            "False Positive Shop",
+		ProviderName:    "False Positive Shop",
+		AmountMinor:     4999,
+		Currency:        "EUR",
+		Interval:        "monthly",
+		IntervalDays:    30,
+		NextDueDate:     &due,
+		Status:          "active",
+		DetectionSource: "heuristic",
+	}
+	if err := st.CreateContract(ctx, c); err != nil {
+		t.Fatalf("CreateContract: %v", err)
+	}
+
+	fcBefore := doJSONReq(t, h, http.MethodGet, "/api/v1/workspaces/"+ws1+"/analytics/forecast?horizon_days=30", nil, cookie, "")
+	if fcBefore.Code != http.StatusOK || !strings.Contains(fcBefore.Body.String(), "False Positive Shop") {
+		t.Fatalf("expected contract in forecast before dismiss: %d %s", fcBefore.Code, fcBefore.Body.String())
+	}
+
+	dismissRec := doJSONReq(t, h, http.MethodPut, "/api/v1/workspaces/"+ws1+"/contracts/"+c.ID, map[string]string{
+		"status": "dismissed",
+	}, cookie, "")
+	if dismissRec.Code != http.StatusOK {
+		t.Fatalf("dismiss contract failed: %d %s", dismissRec.Code, dismissRec.Body.String())
+	}
+	var dismissed domain.Contract
+	_ = json.Unmarshal(dismissRec.Body.Bytes(), &dismissed)
+	if dismissed.Status != "dismissed" || dismissed.Name != "False Positive Shop" || dismissed.AmountMinor != 4999 {
+		t.Fatalf("status-only update corrupted contract: %+v", dismissed)
+	}
+
+	fcAfter := doJSONReq(t, h, http.MethodGet, "/api/v1/workspaces/"+ws1+"/analytics/forecast?horizon_days=30", nil, cookie, "")
+	if fcAfter.Code != http.StatusOK || strings.Contains(fcAfter.Body.String(), "False Positive Shop") {
+		t.Fatalf("dismissed contract must not appear in forecast: %d %s", fcAfter.Code, fcAfter.Body.String())
 	}
 }

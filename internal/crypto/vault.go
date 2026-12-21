@@ -20,11 +20,11 @@ const ciphertextPrefix = "v1:"
 // SecretString wraps sensitive strings so they are never accidentally logged or formatted.
 type SecretString string
 
-func (SecretString) String() string            { return "[REDACTED]" }
-func (SecretString) GoString() string          { return "[REDACTED]" }
-func (SecretString) LogValue() slog.Value      { return slog.StringValue("[REDACTED]") }
+func (SecretString) String() string                 { return "[REDACTED]" }
+func (SecretString) GoString() string               { return "[REDACTED]" }
+func (SecretString) LogValue() slog.Value           { return slog.StringValue("[REDACTED]") }
 func (s SecretString) MarshalJSON() ([]byte, error) { return []byte(`"[REDACTED]"`), nil }
-func (s SecretString) Reveal() string          { return string(s) }
+func (s SecretString) Reveal() string               { return string(s) }
 
 // Vault provides AES-256-GCM authenticated encryption at rest and keyed IBAN hashing.
 type Vault struct {
@@ -107,6 +107,40 @@ func (v *Vault) HashIBAN(iban string) string {
 	}
 	mac := hmac.New(sha256.New, v.key)
 	mac.Write([]byte("iban:"))
+	mac.Write([]byte(norm))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// HashIdentity returns a deterministic HMAC-SHA256 hex digest for a non-IBAN account
+// identifier such as an e-mail address ("email") or provider hash ("eb_hash").
+// Returns empty string when value is empty.
+func (v *Vault) HashIdentity(kind, value string) string {
+	k := strings.ToLower(strings.TrimSpace(kind))
+	val := strings.ToLower(strings.TrimSpace(value))
+	if val == "" {
+		return ""
+	}
+	if k == "" {
+		k = "other"
+	}
+	mac := hmac.New(sha256.New, v.key)
+	mac.Write([]byte("id:"))
+	mac.Write([]byte(k))
+	mac.Write([]byte(":"))
+	mac.Write([]byte(val))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+// HashIdentifier returns a keyed, non-reversible hash of an identifier that must not be
+// stored in clear (an import's account label may be a full IBAN, card number or e-mail
+// address). Case and surrounding space do not matter; kind separates unrelated uses.
+func (v *Vault) HashIdentifier(kind, id string) string {
+	norm := strings.ToLower(strings.TrimSpace(id))
+	if norm == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, v.key)
+	mac.Write([]byte(kind + ":"))
 	mac.Write([]byte(norm))
 	return hex.EncodeToString(mac.Sum(nil))
 }

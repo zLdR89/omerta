@@ -2,7 +2,7 @@ BINARY := bin/omerta
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all web-install web-check web-build site-install site-check site-build site-verify build build-static run demo demo-reset test vet lint security gitleaks check clean docker-build
+.PHONY: all web-install web-check web-build site-install site-check site-app-demo site-build site-verify build build-static run demo demo-reset test vet lint security gitleaks check clean docker-build
 
 all: check build
 
@@ -20,6 +20,10 @@ site-install:
 
 site-check:
 	cd site && npm audit --audit-level=moderate && npx tsc --noEmit
+
+# Build the self-hosted Flutter Web interactive demo into site/public/app-demo/ (zero external CDN calls).
+site-app-demo:
+	./mobile/tool/build_web_demo.sh
 
 # Static landing page -> site/dist/ (+ zero third-party URL privacy gate).
 site-build:

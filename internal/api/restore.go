@@ -46,8 +46,7 @@ type RestoreResult struct {
 // (produced by GET /export/backup.json) into the target workspace, remapping all foreign IDs.
 func (s *Server) handleImportWorkspaceBackupJSON(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	if p == nil || p.Kind != "session" {
-		writeError(w, http.StatusForbidden, "workspace backup restore requires user session")
+	if !s.allowUserPrincipal(w, r, p, userCritical) {
 		return
 	}
 
