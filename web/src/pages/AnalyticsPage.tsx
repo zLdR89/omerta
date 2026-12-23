@@ -138,7 +138,9 @@ export function AnalyticsPage() {
         api.cashflowAnalytics(activeWorkspace.id, { months: HISTORY_MONTHS, person_id: pid }),
         api.netWorth(activeWorkspace.id, pid).catch(() => ({ net_worth: [] as CurrencyNetWorth[] })),
         api.listAccounts(activeWorkspace.id, pid).catch(() => ({ accounts: [] as Account[] })),
-        api.budgetStatus(activeWorkspace.id, { person_id: pid }).catch(() => ({ statuses: [] as BudgetStatus[] })),
+        activeWorkspace.share
+          ? { statuses: [] as BudgetStatus[] }
+          : api.budgetStatus(activeWorkspace.id, { person_id: pid }).catch(() => ({ statuses: [] as BudgetStatus[] })),
       ]);
       setMonthly(cfRes.monthly || []);
       setByCategoryMonthly(cfRes.by_category || []);

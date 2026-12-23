@@ -1,3 +1,5 @@
+import 'dart:ui' show Locale;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
@@ -9,7 +11,11 @@ import '../api/generated/models.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/preferences.dart';
+import '../core/session.dart';
 import '../core/user_prefs.dart';
+import '../l10n/generated/app_localizations.dart';
+import 'access.dart';
+import 'views.dart';
 
 // ------------------------------------------------------------- identity --
 
@@ -18,15 +24,53 @@ final systemStatusProvider = FutureProvider<SystemStatus>((ref) => ref.api.getSy
 
 // ----------------------------------------------------------- workspaces --
 
-final workspacesProvider = FutureProvider<List<Workspace>>((ref) async => (await ref.api.listWorkspaces()).workspaces);
+/// The user's workspaces and the accounts others share with them.
+final workspaceListProvider = FutureProvider<WorkspaceList>((ref) => ref.api.listWorkspaces());
 
-/// Active workspace: the stored choice if still accessible, else the first.
-final activeWorkspaceProvider = Provider<Workspace?>((ref) {
-  final list = ref.watch(workspacesProvider).value;
-  if (list == null || list.isEmpty) return null;
-  final chosen = ref.watch(preferencesProvider.select((p) => p.workspaceId));
-  return list.firstWhere((w) => w.id == chosen, orElse: () => list.first);
+/// Workspaces the user is a member of.
+final workspacesProvider = FutureProvider<List<Workspace>>(
+  (ref) async => (await ref.watch(workspaceListProvider.future)).workspaces,
+);
+
+final sharedEntriesProvider = Provider<List<SharedEntry>>(
+  (ref) => ref.watch(workspaceListProvider).value?.shared ?? const <SharedEntry>[],
+);
+
+/// Shared accounts as entries of the switcher: read like a workspace, named after who shares.
+final sharedWorkspacesProvider = Provider<List<Workspace>>((ref) {
+  final l = lookupAppLocalizations(Locale(ref.watch(appLanguageProvider)));
+  return [
+    for (final s in ref.watch(sharedEntriesProvider))
+      Workspace(
+        id: s.id,
+        name: l.sharedBy(s.sharedBy),
+        kind: 'personal',
+        defaultCurrency: s.defaultCurrency,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+        role: 'viewer',
+      ),
+  ];
 });
+
+/// Active workspace: the stored choice if still accessible, else the first the user owns.
+final activeWorkspaceProvider = Provider<Workspace?>((ref) {
+  final own = ref.watch(workspacesProvider).value;
+  if (own == null) return null;
+  final list = [...own, ...ref.watch(sharedWorkspacesProvider)];
+  final chosen = ref.watch(preferencesProvider.select((p) => p.workspaceId));
+  return list.where((w) => w.id == chosen).firstOrNull ??
+      list.where((w) => (w.role ?? 'owner') == 'owner').firstOrNull ??
+      list.firstOrNull;
+});
+
+/// What may be changed in the active workspace.
+final accessProvider = Provider<Access>((ref) {
+  final ws = ref.watch(activeWorkspaceProvider);
+  final share = ref.watch(sharedEntriesProvider).where((s) => s.id == ws?.id).firstOrNull;
+  return Access.of(ws, share);
+});
+
+bool _shared(Ref ref) => ref.watch(accessProvider.select((a) => a.isShare));
 
 String _ws(Ref ref) {
   final ws = ref.watch(activeWorkspaceProvider);
@@ -283,19 +327,24 @@ class BudgetMonthController extends Notifier<DateTime> {
 }
 
 final budgetStatusProvider = FutureProvider<List<BudgetStatus>>((ref) async {
+  if (_shared(ref)) return const []; // budgets, portfolio, rules and connections are never shared
   final m = ref.watch(budgetMonthProvider);
   final month = '${m.year.toString().padLeft(4, '0')}-${m.month.toString().padLeft(2, '0')}';
   return (await ref.api.getBudgetStatus(_ws(ref), month: month, personId: ref.watch(personFilterProvider))).statuses;
 });
 
-final budgetsProvider = FutureProvider<List<Budget>>((ref) async => (await ref.api.listBudgets(_ws(ref))).budgets);
+final budgetsProvider = FutureProvider<List<Budget>>(
+  (ref) async => _shared(ref) ? const [] : (await ref.api.listBudgets(_ws(ref))).budgets,
+);
 
 final netWorthProvider = FutureProvider<GetNetWorthResponse>(
   (ref) => ref.api.getNetWorth(_ws(ref), targetCurrency: currencyOf(ref), personId: ref.watch(personFilterProvider)),
 );
 
 final holdingsProvider = FutureProvider<List<HoldingDetail>>(
-  (ref) async => (await ref.api.listHoldings(_ws(ref), personId: ref.watch(personFilterProvider))).holdings,
+  (ref) async => _shared(ref)
+      ? const []
+      : (await ref.api.listHoldings(_ws(ref), personId: ref.watch(personFilterProvider))).holdings,
 );
 
 // ------------------------------------------------------------ contracts --
@@ -307,10 +356,12 @@ final contractsProvider = FutureProvider<List<Contract>>(
 // ------------------------------------------------------------- settings --
 
 final connectionsProvider = FutureProvider<List<Connection>>(
-  (ref) async => (await ref.api.listConnections(_ws(ref))).connections,
+  (ref) async => _shared(ref) ? const [] : (await ref.api.listConnections(_ws(ref))).connections,
 );
 
-final rulesProvider = FutureProvider<List<Rule>>((ref) async => (await ref.api.listRules(_ws(ref))).rules);
+final rulesProvider = FutureProvider<List<Rule>>(
+  (ref) async => _shared(ref) ? const [] : (await ref.api.listRules(_ws(ref))).rules,
+);
 
 final notificationChannelsProvider = FutureProvider<List<NotificationChannel>>(
   (ref) async => (await ref.api.listNotificationChannels()).channels,
@@ -324,12 +375,26 @@ final globalTokensProvider = FutureProvider<List<APIToken>>((ref) async => (awai
 
 final devicesProvider = FutureProvider<ListDevicesResponse>((ref) => ref.api.listDevices());
 
+final authStatusProvider = FutureProvider<GetAuthStatusResponse>((ref) => ref.api.getAuthStatus());
+
+/// Members, shares, open invites and history of the active workspace.
+final membersProvider = FutureProvider<List<Member>>(
+  (ref) async => _shared(ref) ? const [] : (await ref.api.listMembers(_ws(ref))).members,
+);
+final sharesProvider = FutureProvider<List<Share>>((ref) async => (await ref.api.listShares(_ws(ref))).shares);
+final invitesProvider = FutureProvider<List<Invite>>((ref) async => (await ref.api.listInvites(_ws(ref))).invites);
+final workspaceAuditProvider = FutureProvider<List<AuditEvent>>(
+  (ref) async => (await ref.api.listWorkspaceAuditEvents(_ws(ref), limit: 30)).events,
+);
+
 final auditEventsProvider = FutureProvider<List<AuditEvent>>(
   (ref) async => (await ref.api.listAuditEvents(limit: 100)).events,
 );
 
 final mergeSuggestionsProvider = FutureProvider<List<AccountMergeSuggestion>>(
-  (ref) async => (await ref.api.listAccountMergeSuggestions(_ws(ref))).suggestions,
+  (ref) async => ref.watch(accessProvider.select((a) => a.manage))
+      ? (await ref.api.listAccountMergeSuggestions(_ws(ref))).suggestions
+      : const [],
 );
 
 /// All accounts across every workspace the user has access to.
@@ -353,7 +418,11 @@ class PersonFilterController extends Notifier<String?> {
   String? build() {
     final ws = ref.watch(activeWorkspaceProvider.select((w) => w?.id));
     final v = ref.watch(userPrefsProvider.select((p) => p['person.${ws ?? ''}']));
-    return v is String && v.isNotEmpty ? v : null;
+    if (v is String) return v.isEmpty ? null : v;
+    // Nothing chosen yet: a member linked to a person starts with their own figures.
+    // The demo starts with everyone, so it shows the whole picture.
+    if (ref.watch(sessionProvider.select((s) => s?.demo ?? false))) return null;
+    return ref.watch(activeWorkspaceProvider.select((w) => w?.personId));
   }
 
   void set(String? personId) => ref.read(userPrefsProvider.notifier).set(_key(), personId ?? '');
@@ -371,6 +440,7 @@ String _monthKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.
 
 /// Budgets of the current month for the dashboard person scope.
 final dashboardBudgetsProvider = FutureProvider<List<BudgetStatus>>((ref) async {
+  if (_shared(ref)) return const [];
   final r = await ref.api.getBudgetStatus(
     _ws(ref),
     month: _monthKey(AppClock.now()),
@@ -445,6 +515,12 @@ Future<int> syncWorkspace(WidgetRef ref) async {
   final api = ref.read(apiProvider);
   if (ws == null || api == null) return 0;
   var synced = 0;
+  if (!ref.read(accessProvider).edit) {
+    // Viewers and shared accounts reload; only members who may edit start a bank sync.
+    ref.invalidate(workspaceListProvider);
+    refreshWorkspaceData(ref);
+    return 0;
+  }
   try {
     final conns = (await api.listConnections(ws.id)).connections;
     for (final c in conns.where((c) => c.provider == 'enable_banking' && c.status == 'active')) {
@@ -454,7 +530,7 @@ Future<int> syncWorkspace(WidgetRef ref) async {
       } catch (_) {}
     }
   } finally {
-    ref.invalidate(workspacesProvider);
+    ref.invalidate(workspaceListProvider);
     refreshWorkspaceData(ref);
   }
   return synced;
@@ -473,8 +549,10 @@ DateTime parseMonth(String ym) {
 String monthLabel(String ym, String locale) => Dates.monthShort(parseMonth(ym), locale);
 
 /// Switches the active workspace (persisted locally; data providers refetch).
-void selectWorkspace(WidgetRef ref, String id) =>
-    ref.read(preferencesProvider.notifier).update((p) => p.copyWith(workspaceId: () => id));
+void selectWorkspace(WidgetRef ref, String id) {
+  ref.read(chosenViewProvider.notifier).set('');
+  ref.read(preferencesProvider.notifier).update((p) => p.copyWith(workspaceId: () => id));
+}
 
 /// Compact label for person badges: explicit [shortName] when set, otherwise initials
 /// (e.g. "Alex" -> "A", "Hans Otto" -> "HO", "Sam-Lee" -> "SL").

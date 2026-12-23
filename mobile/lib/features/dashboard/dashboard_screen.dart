@@ -9,13 +9,16 @@ import '../../api/generated/models.dart';
 import '../../core/format.dart';
 import '../../core/layout_prefs.dart';
 import '../../core/tx_seen.dart';
+import '../../data/access.dart';
 import '../../data/account_view.dart';
 import '../../data/wealth.dart';
 import '../../data/providers.dart';
 import '../../data/category_names.dart';
 import '../contracts/contract_math.dart';
+import '../settings/move_account.dart';
 import '../transactions/tx_common.dart';
 import '../../core/api.dart';
+import '../../ui/access_banner.dart';
 import '../../ui/admin.dart';
 import '../../ui/bank_avatar.dart';
 import '../../ui/sheets.dart';
@@ -43,7 +46,7 @@ class DashboardScreen extends ConsumerWidget {
         body: SafeArea(
           child: AsyncBody(
             value: workspaces,
-            onRetry: () => ref.invalidate(workspacesProvider),
+            onRetry: () => ref.invalidate(workspaceListProvider),
             builder: (_) => EmptyState(icon: Icons.folder_off_outlined, title: l.workspaceNone),
           ),
         ),
@@ -61,12 +64,16 @@ class DashboardScreen extends ConsumerWidget {
     );
     final wide = MediaQuery.sizeOf(context).width >= 840;
     final now = AppClock.now();
-    final consent = (ref.watch(connectionsProvider).value ?? const <Connection>[])
-        .where(
-          (c) =>
-              c.status == 'error' || (c.consentExpiresAt != null && c.consentExpiresAt!.difference(now).inDays <= 14),
-        )
-        .toList();
+    final access = ref.watch(accessProvider);
+    final consent = !access.manage
+        ? const <Connection>[]
+        : (ref.watch(connectionsProvider).value ?? const <Connection>[])
+              .where(
+                (c) =>
+                    c.status == 'error' ||
+                    (c.consentExpiresAt != null && c.consentExpiresAt!.difference(now).inDays <= 14),
+              )
+              .toList();
     final layout = ref.watch(layoutPrefsProvider);
     List<Widget> section(String id) => switch (id) {
       'notices' => [
@@ -100,6 +107,7 @@ class DashboardScreen extends ConsumerWidget {
       maxContentWidth: 1180,
       slivers: [
         const SliverGap(14),
+        if (access.isShare || access.readOnly) const SliverBox(AccessBanner()),
         if (wide)
           SliverToBoxAdapter(
             child: Row(
@@ -152,7 +160,7 @@ class _FreeToSpendCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  Expanded(child: Overline(l.dashFreeUntil(Dates.short(until, context.localeTag).substring(0, 6)))),
+                  Expanded(child: Overline(l.dashFreeUntil(Dates.shortDay(until, context.localeTag)))),
                   StatusPill(l.daysCount(days), tone: free >= 0 ? Tone.positive : Tone.critical),
                 ],
               ),
@@ -268,7 +276,7 @@ class _KpiGrid extends ConsumerWidget {
                     style: context.text.bodySmall,
                   )
                 : Text(l.dashAccountsCount(accounts.length), style: context.text.bodySmall),
-            onTap: () => context.push('/open/portfolio'),
+            onTap: ref.watch(accessProvider).isShare ? null : () => context.push('/open/portfolio'),
           ),
         ),
         const SizedBox(height: 10),
@@ -380,7 +388,8 @@ class _AccountsCard extends ConsumerWidget {
     );
     final ids = scoped.map((a) => a.id).toList();
     final mode = prefs.accountGrouping;
-    final canDrag = mode != AccountGrouping.none || scoped.length > 1;
+    final access = ref.watch(accessProvider);
+    final canDrag = access.edit && (mode != AccountGrouping.none || scoped.length > 1);
 
     Future<void> dropInto(String id, String groupKey, String label, {String? beforeId}) async {
       final acc = scoped.where((a) => a.id == id).firstOrNull;
@@ -509,7 +518,7 @@ class _AccountsCard extends ConsumerWidget {
     }
 
     return SectionCard(
-      title: l.dashAccounts(ws?.name ?? ''),
+      title: access.isShare ? ws?.name ?? '' : l.dashAccounts(ws?.name ?? ''),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -537,21 +546,27 @@ class _AccountsCard extends ConsumerWidget {
           ),
         ],
       ),
-      footer: Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: TextButton.icon(
-          onPressed: () => context.push('/open/connections'),
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: Text(l.dashConnectAccount),
-        ),
-      ),
+      footer: !access.manage
+          ? null
+          : Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton.icon(
+                onPressed: () => context.push('/open/connections'),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: Text(l.dashConnectAccount),
+              ),
+            ),
       children: [
         AsyncBody<List<Account>>(
           value: accounts,
           onRetry: () => ref.invalidate(accountsProvider),
           loading: const SkeletonList(rows: 3),
           builder: (_) => scoped.isEmpty
-              ? EmptyState(icon: Icons.account_balance_outlined, title: l.dashNoAccounts, message: l.dashNoAccountsHint)
+              ? EmptyState(
+                  icon: Icons.account_balance_outlined,
+                  title: l.dashNoAccounts,
+                  message: access.manage ? l.dashNoAccountsHint : null,
+                )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1343,7 +1358,12 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
 
   Future<void> _moveWorkspace(Workspace target) async {
     final ws = ref.read(activeWorkspaceProvider);
-    if (ws == null || target.id == ws.id) return;
+    final api = ref.read(apiProvider);
+    if (ws == null || api == null || target.id == ws.id) return;
+    if (!await confirmMove(context, ref, api, workspaceId: ws.id, accountId: widget.account.id, target: target) ||
+        !mounted) {
+      return;
+    }
     final ok = await _run(
       context.l10n.accountMoveWorkspace,
       (api, curWs) => api.moveAccount(curWs, widget.account.id, body: MoveTargetRequest(targetWorkspaceId: target.id)),
@@ -1374,6 +1394,7 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
     final ids = widget.order ?? const <String>[];
     final idx = ids.indexOf(a.id);
     final hidden = a.hidden ?? false;
+    final access = ref.watch(accessProvider);
     return ListView(
       controller: widget.scroll,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -1409,122 +1430,130 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
           icon: const Icon(Icons.receipt_long_outlined),
           label: Text(l.accountShowBookings),
         ),
-        const SizedBox(height: 24),
-        Overline(l.accountRename),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _name,
-                maxLength: 80,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _rename(),
-                decoration: InputDecoration(
-                  labelText: l.accountNickname,
-                  hintText: accountTitle(Account.fromJson({...a.toJson(), 'nickname': ''}), l.accountType),
-                  helperText: l.accountRenameHint,
-                  counterText: '',
+        if (access.edit) ...[
+          const SizedBox(height: 24),
+          Overline(l.accountRename),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _name,
+                  maxLength: 80,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _rename(),
+                  decoration: InputDecoration(
+                    labelText: l.accountNickname,
+                    hintText: accountTitle(Account.fromJson({...a.toJson(), 'nickname': ''}), l.accountType),
+                    helperText: l.accountRenameHint,
+                    counterText: '',
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filledTonal(
-              tooltip: l.save,
-              onPressed: _saving ? null : _rename,
-              icon: const Icon(Icons.check_rounded),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        Overline(l.accountGroup),
-        const SizedBox(height: 8),
-        Builder(
-          builder: (context) {
-            final all = ref.watch(accountsProvider).value ?? const <Account>[];
-            final current = Account.fromJson({...a.toJson(), 'group_name': _group});
-            final purpose = accountPurpose(current);
-            final custom = accountCustomGroup(current);
-            final names = {...customGroupNames(all), ?custom}.toList();
-            return Wrap(
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: l.save,
+                onPressed: _saving ? null : _rename,
+                icon: const Icon(Icons.check_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Overline(l.accountGroup),
+          const SizedBox(height: 8),
+          Builder(
+            builder: (context) {
+              final all = ref.watch(accountsProvider).value ?? const <Account>[];
+              final current = Account.fromJson({...a.toJson(), 'group_name': _group});
+              final purpose = accountPurpose(current);
+              final custom = accountCustomGroup(current);
+              final names = {...customGroupNames(all), ?custom}.toList();
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in AccountPurpose.values)
+                    ChoiceChip(
+                      label: Text(l.accountPurpose(p.name)),
+                      selected: purpose == p,
+                      showCheckmark: false,
+                      onSelected: _saving
+                          ? null
+                          : (_) => _setGroup(p == typePurpose(a.accountType) ? '' : '@${p.name}'),
+                    ),
+                  for (final g in names)
+                    ChoiceChip(
+                      label: Text(g),
+                      selected: custom?.toLowerCase() == g.toLowerCase(),
+                      showCheckmark: false,
+                      onSelected: _saving ? null : (_) => _setGroup(g),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(l.accountNewGroup),
+                    onPressed: _saving ? null : _newGroup,
+                  ),
+                ],
+              );
+            },
+          ),
+          if (persons.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Overline(l.accountPerson),
+            const SizedBox(height: 8),
+            Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final p in AccountPurpose.values)
-                  ChoiceChip(
-                    label: Text(l.accountPurpose(p.name)),
-                    selected: purpose == p,
-                    showCheckmark: false,
-                    onSelected: _saving ? null : (_) => _setGroup(p == typePurpose(a.accountType) ? '' : '@${p.name}'),
-                  ),
-                for (final g in names)
-                  ChoiceChip(
-                    label: Text(g),
-                    selected: custom?.toLowerCase() == g.toLowerCase(),
-                    showCheckmark: false,
-                    onSelected: _saving ? null : (_) => _setGroup(g),
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.add_rounded, size: 18),
-                  label: Text(l.accountNewGroup),
-                  onPressed: _saving ? null : _newGroup,
-                ),
-              ],
-            );
-          },
-        ),
-        if (persons.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Overline(l.accountPerson),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: Text(l.personUnassigned),
-                selected: _person == null,
-                showCheckmark: false,
-                onSelected: _saving ? null : (_) => _assign(null),
-              ),
-              for (final p in persons)
                 ChoiceChip(
-                  label: Text(p.name),
-                  selected: _person == p.id,
+                  label: Text(l.personUnassigned),
+                  selected: _person == null,
                   showCheckmark: false,
-                  onSelected: _saving ? null : (_) => _assign(p.id),
+                  onSelected: _saving ? null : (_) => _assign(null),
                 ),
-            ],
+                for (final p in persons)
+                  ChoiceChip(
+                    label: Text(p.name),
+                    selected: _person == p.id,
+                    showCheckmark: false,
+                    onSelected: _saving ? null : (_) => _assign(p.id),
+                  ),
+              ],
+            ),
+          ],
+          Builder(
+            builder: (context) {
+              // Moving needs both workspaces to be the user's own.
+              final workspaces = [
+                for (final w in ref.watch(workspacesProvider).value ?? const <Workspace>[])
+                  if (Access.of(w).manage) w,
+              ];
+              final activeWsId = ref.watch(activeWorkspaceProvider)?.id;
+              if (!access.manage || workspaces.length < 2) return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 20),
+                  Overline(l.workspace),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final w in workspaces)
+                        ChoiceChip(
+                          label: Text(w.name),
+                          selected: w.id == activeWsId,
+                          showCheckmark: false,
+                          onSelected: _saving ? null : (_) => _moveWorkspace(w),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ],
-        Builder(
-          builder: (context) {
-            final workspaces = ref.watch(workspacesProvider).value ?? const <Workspace>[];
-            final activeWsId = ref.watch(activeWorkspaceProvider)?.id;
-            if (workspaces.length < 2) return const SizedBox.shrink();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 20),
-                Overline(l.workspace),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final w in workspaces)
-                      ChoiceChip(
-                        label: Text(w.name),
-                        selected: w.id == activeWsId,
-                        showCheckmark: false,
-                        onSelected: _saving ? null : (_) => _moveWorkspace(w),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
-        ),
         if ((a.linkedSources ?? const []).isNotEmpty) ...[
           const SizedBox(height: 20),
           Overline(l.accountSources),
@@ -1541,17 +1570,19 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(l.accountSourceLine(src.transactionCount, src.hiddenDuplicates)),
-              trailing: OutlinedButton(
-                onPressed: _saving
-                    ? null
-                    : () async {
-                        final ok = await _run(l.accountUnlink, (api, ws) => api.unlinkAccount(ws, src.accountId));
-                        if (ok && mounted) Navigator.pop(this.context);
-                      },
-                child: Text(l.accountUnlink),
-              ),
+              trailing: !access.manage
+                  ? null
+                  : OutlinedButton(
+                      onPressed: _saving
+                          ? null
+                          : () async {
+                              final ok = await _run(l.accountUnlink, (api, ws) => api.unlinkAccount(ws, src.accountId));
+                              if (ok && mounted) Navigator.pop(this.context);
+                            },
+                      child: Text(l.accountUnlink),
+                    ),
             ),
-          Text(l.accountUnlinkHint, style: context.text.bodySmall),
+          if (access.manage) Text(l.accountUnlinkHint, style: context.text.bodySmall),
           if (hiddenDuplicatesOf(a) > 0)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -1568,7 +1599,7 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
             ),
         ],
         const SizedBox(height: 16),
-        if (idx >= 0) ...[
+        if (access.edit && idx >= 0) ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.arrow_upward_rounded),
@@ -1584,22 +1615,24 @@ class _AccountSheetState extends ConsumerState<_AccountSheet> {
             onTap: () => _move(1),
           ),
         ],
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-          title: Text(hidden ? l.accountUnhide : l.accountHide),
-          enabled: !_saving,
-          onTap: _toggleHidden,
-        ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.merge_rounded),
-          title: Text(l.accountMerge),
-          onTap: () {
-            Navigator.pop(context);
-            context.push('/open/import');
-          },
-        ),
+        if (access.edit)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+            title: Text(hidden ? l.accountUnhide : l.accountHide),
+            enabled: !_saving,
+            onTap: _toggleHidden,
+          ),
+        if (access.manage)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.merge_rounded),
+            title: Text(l.accountMerge),
+            onTap: () {
+              Navigator.pop(context);
+              context.push('/open/import');
+            },
+          ),
       ],
     );
   }

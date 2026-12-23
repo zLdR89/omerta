@@ -9,6 +9,7 @@ import 'core/api.dart';
 import 'core/app_info.dart';
 import 'core/app_lock.dart';
 import 'core/clock.dart';
+import 'core/demo_logos.dart';
 import 'core/demo_transport.dart';
 import 'core/embed_demo.dart';
 import 'core/preferences.dart';
@@ -39,6 +40,7 @@ Future<void> main() async {
     });
     final prefs = await SharedPreferences.getInstance();
     final raw = await rootBundle.loadString('assets/demo/demo_api.json');
+    loadEmbeddedDemoLogos(await rootBundle.loadString('assets/demo/logos.json'));
     final transport = DemoApiTransport.fromJsonString(raw);
     runApp(
       ProviderScope(

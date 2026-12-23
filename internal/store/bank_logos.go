@@ -9,6 +9,7 @@ import (
 
 	"github.com/zLdR89/omerta/internal/banks"
 	"github.com/zLdR89/omerta/internal/domain"
+	"github.com/zLdR89/omerta/internal/merchants"
 )
 
 // BankLogo is a stored logo image.
@@ -62,7 +63,9 @@ func (s *Store) GetBankLogo(ctx context.Context, key string) (*BankLogo, error) 
 	return &l, err
 }
 
-// fillBankLogos sets BankLogo on accounts whose bank has a stored logo.
+// fillBankLogos sets BankLogo on each account: the co-brand's logo for co-branded cards,
+// else the bank's stored logo, else the catalog's logo for the bank's name (banks the
+// connection provider has no logo for).
 func (s *Store) fillBankLogos(ctx context.Context, accounts []domain.Account) error {
 	if len(accounts) == 0 {
 		return nil
@@ -85,9 +88,17 @@ func (s *Store) fillBankLogos(ctx context.Context, accounts []domain.Account) er
 		return err
 	}
 	for i := range accounts {
-		if k := banks.LogoKey(accounts[i].BankName); k != "" && keys[k] {
-			accounts[i].BankLogo = "/api/v1/bank-logos/" + k
+		a := &accounts[i]
+		if a.Brand != "" {
+			if a.BankLogo = merchants.LogoURL(a.Brand); a.BankLogo != "" {
+				continue
+			}
 		}
+		if k := banks.LogoKey(a.BankName); k != "" && keys[k] {
+			a.BankLogo = "/api/v1/bank-logos/" + k
+			continue
+		}
+		a.BankLogo = merchants.LogoURL(a.BankName)
 	}
 	return nil
 }

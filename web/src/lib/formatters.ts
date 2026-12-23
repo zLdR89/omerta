@@ -41,7 +41,7 @@ export function translateCategoryName(
  */
 export function formatAccountLabel(
   account: Pick<Account, 'name' | 'account_type'> &
-    Partial<Pick<Account, 'iban_masked' | 'currency' | 'nickname' | 'bank_name' | 'product'>>,
+    Partial<Pick<Account, 'iban_masked' | 'currency' | 'nickname' | 'bank_name' | 'brand' | 'product'>>,
   typeLabels?: AccountTypeLabels
 ): string {
   return accountLabel(account, typeLabels);

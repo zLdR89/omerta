@@ -19,6 +19,7 @@ import (
 	"github.com/zLdR89/omerta/internal/connector"
 	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/demo"
+	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/mcp"
 	"github.com/zLdR89/omerta/internal/store"
 )
@@ -143,7 +144,7 @@ func TestOpenAPIOperationIDsAndResponses(t *testing.T) {
 var bodylessWriteOperations = map[string]bool{
 	"demoLogin": true, "logout": true, "createDevicePairing": true, "createElevationChallenge": true,
 	"applyRules": true, "detectContracts": true, "triggerSync": true, "suggestCategory": true,
-	"testNotificationChannel": true, "refreshFxRates": true, "unlinkAccount": true,
+	"testNotificationChannel": true, "sendTestMail": true, "createPasswordResetLink": true, "refreshFxRates": true, "unlinkAccount": true,
 }
 
 // TestOpenAPIResponsesMatchDemoData calls every parameter-free GET operation against the
@@ -190,7 +191,12 @@ func TestOpenAPIResponsesMatchDemoData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	view := &domain.CombinedView{UserID: summary.UserID, TargetCurrency: "EUR", SourceIDs: []string{ws, demo.DemoSamWorkspaceID()}}
+	if err := st.SaveCombinedView(ctx, view); err != nil {
+		t.Fatal(err)
+	}
 	ids := map[string]string{
+		"{viewId}":       view.ID,
 		"{workspaceId}":  ws,
 		"{connectionId}": conns[0].ID,
 		"{channelId}":    channels[0].ID,

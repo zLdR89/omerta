@@ -117,6 +117,8 @@ jobs:
       - run: flutter analyze
       - name: Unit, widget and golden tests
         run: flutter test
+      - name: App for the browser (/m/ of the server)
+        run: tool/build_server_web.sh
       - name: Android debug build
         run: flutter build apk --debug
 

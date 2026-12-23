@@ -1,7 +1,7 @@
 {
   "name": "omerta-site",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Static, zero-tracker landing page for Omerta.",
   "license": "AGPL-3.0-only",

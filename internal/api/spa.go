@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"io/fs"
 	"net/http"
 	"path"
@@ -42,10 +44,28 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The app's web version is a second SPA under /m/ with its own index.html; its links are
+	// relative, so the trailing slash matters. Builds without it answer 404.
+	index, csp := "index.html", frontendCSP
+	if cleanPath == "m" || strings.HasPrefix(cleanPath, "m/") {
+		if !s.hasMobileWeb() {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Path == "/m" {
+			http.Redirect(w, r, "/m/", http.StatusPermanentRedirect)
+			return
+		}
+		index, csp = mobileWebIndex, mobileWebCSP
+	}
+
 	// Serve exact static file if present (and not a directory).
 	if info, err := fs.Stat(s.frontendFS, cleanPath); err == nil && !info.IsDir() {
 		setStaticCacheHeaders(w, cleanPath)
-		setFrontendCSP(w)
+		if tag := s.mobileWebETag(cleanPath); tag != "" {
+			w.Header().Set("ETag", tag)
+		}
+		w.Header().Set("Content-Security-Policy", csp)
 		http.ServeFileFS(w, r, s.frontendFS, cleanPath) // #nosec G703 -- cleanPath normalized via path.Clean and validated via fs.ValidPath on embedded fs.FS
 		return
 	}
@@ -57,19 +77,53 @@ func (s *Server) handleSPA(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// SPA client-side route fallback -> serve index.html.
-	if _, err := fs.Stat(s.frontendFS, "index.html"); err != nil {
+	if _, err := fs.Stat(s.frontendFS, index); err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	setFrontendCSP(w)
-	http.ServeFileFS(w, r, s.frontendFS, "index.html")
+	w.Header().Set("Content-Security-Policy", csp)
+	http.ServeFileFS(w, r, s.frontendFS, index)
+}
+
+// mobileWebIndex is the entry page of the app's web version (see mobile/tool/build_server_web.sh).
+const mobileWebIndex = "m/index.html"
+
+func (s *Server) hasMobileWeb() bool {
+	if s.frontendFS == nil {
+		return false
+	}
+	_, err := fs.Stat(s.frontendFS, mobileWebIndex)
+	return err == nil
+}
+
+// mobileWebETag identifies the content of a file of the app's web version. Those files have
+// no hash in their names and an embedded file no date, so without it every start would load
+// all of them again. Empty for other paths.
+func (s *Server) mobileWebETag(cleanPath string) string {
+	if !strings.HasPrefix(cleanPath, "m/") {
+		return ""
+	}
+	if tag, ok := s.mobileWebETags.Load(cleanPath); ok {
+		return tag.(string)
+	}
+	data, err := fs.ReadFile(s.frontendFS, cleanPath)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	tag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	s.mobileWebETags.Store(cleanPath, tag)
+	return tag
 }
 
 func setStaticCacheHeaders(w http.ResponseWriter, cleanPath string) {
 	switch {
 	case strings.HasPrefix(cleanPath, "assets/"):
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	case strings.HasPrefix(cleanPath, "m/"):
+		// Flutter's files have no hash in their names: check for a new release every time.
+		w.Header().Set("Cache-Control", "no-cache")
 	case cleanPath == "index.html" || cleanPath == "sw.js" || cleanPath == "manifest.webmanifest":
 		w.Header().Set("Cache-Control", "no-cache")
 	default:
@@ -77,9 +131,9 @@ func setStaticCacheHeaders(w http.ResponseWriter, cleanPath string) {
 	}
 }
 
-func setFrontendCSP(w http.ResponseWriter) {
-	w.Header().Set(
-		"Content-Security-Policy",
-		"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'",
-	)
-}
+const (
+	frontendCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'"
+
+	// CanvasKit is WebAssembly: 'wasm-unsafe-eval' lets it compile, eval() stays forbidden.
+	mobileWebCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'"
+)

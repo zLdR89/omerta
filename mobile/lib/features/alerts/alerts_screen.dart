@@ -35,7 +35,9 @@ List<AlertItem> buildAlerts(WidgetRef ref, AppLocalizations l, String loc) {
   final now = AppClock.now();
   final items = <AlertItem>[];
   final dismissed = ref.watch(dismissedAlertsProvider);
-  for (final c in ref.watch(connectionsProvider).value ?? const <Connection>[]) {
+  // Only owners can renew a bank consent.
+  final manage = ref.watch(accessProvider).manage;
+  for (final c in manage ? ref.watch(connectionsProvider).value ?? const <Connection>[] : const <Connection>[]) {
     final exp = c.consentExpiresAt;
     if (exp == null) continue;
     final days = exp.difference(now).inDays;

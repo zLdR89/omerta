@@ -132,7 +132,7 @@ func TestExportWorkspaceBackupJSONSecretFreeAndAuthScoped(t *testing.T) {
 	if parsed.ExportVersion != "1.0" || parsed.Workspace.Name != "Personal" {
 		t.Fatalf("unexpected backup header: %+v", parsed.Workspace)
 	}
-	if len(parsed.Persons) != 3 || len(parsed.Accounts) != 4 || len(parsed.Contracts) != 13 || len(parsed.Budgets) != 5 || len(parsed.Holdings) != 5 || len(parsed.Transactions) < 250 {
+	if len(parsed.Persons) != 3 || len(parsed.Accounts) != 5 || len(parsed.Contracts) != 13 || len(parsed.Budgets) != 5 || len(parsed.Holdings) != 5 || len(parsed.Transactions) < 250 {
 		t.Fatalf("incomplete backup counts: persons=%d accts=%d contracts=%d budgets=%d holdings=%d txs=%d",
 			len(parsed.Persons), len(parsed.Accounts), len(parsed.Contracts), len(parsed.Budgets), len(parsed.Holdings), len(parsed.Transactions))
 	}

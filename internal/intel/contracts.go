@@ -396,3 +396,28 @@ func InferContract(workspaceID string, txs []domain.Transaction) (domain.Contrac
 	}
 	return c, nil
 }
+
+// MonthlyMinor is the contract's amount per month, rounded like the clients do it.
+func MonthlyMinor(c domain.Contract) int64 {
+	div := func(a, b int64) int64 {
+		if a < 0 {
+			return (a - b/2) / b
+		}
+		return (a + b/2) / b
+	}
+	switch {
+	case c.Interval == "quarterly":
+		return div(c.AmountMinor, 3)
+	case c.Interval == "yearly":
+		return div(c.AmountMinor, 12)
+	case c.Interval == "custom" && c.IntervalDays > 0:
+		return div(c.AmountMinor*30, int64(c.IntervalDays))
+	}
+	return c.AmountMinor
+}
+
+// ContractCounts reports a contract that belongs in totals: active, still running and
+// confirmed (by hand or with high confidence).
+func ContractCounts(c domain.Contract, now time.Time) bool {
+	return c.Status == "active" && !ContractLapsed(c, now) && (c.DetectionSource == "manual" || c.ConfidenceScore >= 80)
+}

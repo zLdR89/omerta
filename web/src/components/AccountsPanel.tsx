@@ -16,6 +16,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { api, type Account, type Person } from '../lib/api';
+import { useAccess } from '../lib/access';
 import { useI18n } from '../i18n/context';
 import { formatMinor } from '../lib/money';
 import {
@@ -39,13 +40,13 @@ import { ActionMenu, Button, GlassPanel, Input, Modal, PersonBadge, Select, cn }
 
 const MORE_KEY = '__more';
 
-/** Bank monogram avatar with a stable colour per bank (logos come from the server later). */
+/** Card brand or bank logo from the server, else a monogram with a stable colour per bank. */
 export function BankAvatar({ account, size = 'md' }: { account: Account; size?: 'sm' | 'md' }) {
   const { t } = useI18n();
   const [logoFailed, setLogoFailed] = useState(false);
   const mono = bankMonogram(account, t.accountTypes);
   const hue = bankHue(account.bank_name || mono);
-  if (account.bank_logo && account.bank_logo.startsWith('/api/v1/bank-logos/') && !logoFailed) {
+  if (account.bank_logo && /^\/api\/v1\/(bank|merchant)-logos\//.test(account.bank_logo) && !logoFailed) {
     return (
       <span
         aria-hidden="true"
@@ -89,6 +90,7 @@ interface Props {
 export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, mergeCount, onChanged }: Props) {
   const { locale, t } = useI18n();
   const navigate = useNavigate();
+  const { edit, manage, share } = useAccess();
   const [grouping, setGrouping] = usePersistentState<AccountGrouping>('accounts.groupBy', 'purpose');
   const [collapsed, setCollapsed] = usePersistentState<string[]>('accounts.collapsed', [MORE_KEY]);
   const [renaming, setRenaming] = useState<Account | null>(null);
@@ -243,7 +245,7 @@ export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, me
     const sources = acc.linked_sources || [];
     return (
       <li
-        draggable
+        draggable={edit}
         onDragStart={(e) => {
           setDragId(acc.id);
           e.dataTransfer.effectAllowed = 'move';
@@ -264,13 +266,13 @@ export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, me
           dragId === acc.id && 'opacity-50'
         )}
       >
-        <span
+        {edit && <span
           className="hidden md:flex h-8 w-4 cursor-grab items-center justify-center text-muted-foreground/60 opacity-0 group-hover:opacity-100"
           title={t.accounts.dragHint}
           aria-hidden="true"
         >
           <GripVertical className="h-3.5 w-3.5" />
-        </span>
+        </span>}
         <Link
           to={`/transactions?account_id=${encodeURIComponent(acc.id)}`}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-2 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -320,6 +322,7 @@ export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, me
               icon: <ListFilter className="h-3.5 w-3.5" />,
               onClick: () => navigate(`/transactions?account_id=${encodeURIComponent(acc.id)}`),
             },
+            ...(edit ? [
             { label: t.accounts.rename, icon: <Pencil className="h-3.5 w-3.5" />, onClick: () => setRenaming(acc) },
             { label: t.accounts.changeGroup, icon: <FolderInput className="h-3.5 w-3.5" />, onClick: () => setRegrouping(acc) },
             ...(persons.length > 0
@@ -343,10 +346,11 @@ export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, me
               disabled: busy,
               onClick: () => void run(() => api.patchAccount(workspaceId, acc.id, { hidden: !acc.hidden })),
             },
+            ] : []),
             ...(sources.length > 0
               ? [{ label: t.accounts.sources, icon: <Layers className="h-3.5 w-3.5" />, onClick: () => setSourcesOf(acc) }]
               : []),
-            { label: t.accounts.merge, icon: <GitMerge className="h-3.5 w-3.5" />, onClick: () => navigate('/import') },
+            ...(manage ? [{ label: t.accounts.merge, icon: <GitMerge className="h-3.5 w-3.5" />, onClick: () => navigate('/import') }] : []),
           ]}
         />
       </li>
@@ -421,13 +425,13 @@ export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, me
             <option value="type">{t.accounts.groupType}</option>
             <option value="none">{t.accounts.groupNone}</option>
           </Select>
-          <Link to="/settings/connections" className="text-xs font-medium text-primary hover:underline">
+          {!share && <Link to="/settings/connections" className="text-xs font-medium text-primary hover:underline">
             {t.nav.settings}
-          </Link>
+          </Link>}
         </div>
       </div>
 
-      {mergeCount > 0 && (
+      {manage && mergeCount > 0 && (
         <GlassPanel variant="compact" className="flex items-center gap-3">
           <GitMerge className="h-4 w-4 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
@@ -455,10 +459,10 @@ export function AccountsPanel({ workspaceId, homeCurrency, accounts, persons, me
           setSourcesOf(null);
           navigate(`/transactions?account_id=${encodeURIComponent(acc.id)}&duplicates=only`);
         }}
-        onUnlink={(sourceId) => {
+        onUnlink={manage ? (sourceId) => {
           setSourcesOf(null);
           void run(() => api.unlinkAccount(workspaceId, sourceId));
-        }}
+        } : undefined}
       />
       <RenameModal
         account={renaming}
@@ -509,7 +513,7 @@ function SourcesModal({
   account: Account | null;
   onClose: () => void;
   onShowHidden: (acc: Account) => void;
-  onUnlink: (sourceId: string) => void;
+  onUnlink?: (sourceId: string) => void;
 }) {
   const { t } = useI18n();
   const sources = account?.linked_sources || [];
@@ -543,13 +547,13 @@ function SourcesModal({
                       .replace('{hidden}', String(src.hidden_duplicates))}
                   </div>
                 </div>
-                <Button size="sm" variant="outline" onClick={() => onUnlink(src.account_id)}>
+                {onUnlink && <Button size="sm" variant="outline" onClick={() => onUnlink(src.account_id)}>
                   {t.accounts.unlink}
-                </Button>
+                </Button>}
               </li>
             ))}
           </ul>
-          <p className="text-[11px] text-muted-foreground">{t.accounts.unlinkHint}</p>
+          {onUnlink && <p className="text-[11px] text-muted-foreground">{t.accounts.unlinkHint}</p>}
           {hidden > 0 && (
             <div className="flex justify-end">
               <Button size="sm" variant="ghost" onClick={() => onShowHidden(account)}>

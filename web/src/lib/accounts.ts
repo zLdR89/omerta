@@ -28,7 +28,7 @@ function typeLabel(type: string, labels?: AccountTypeLabels): string {
 }
 
 type Presentable = Pick<Account, "name" | "account_type"> &
-  Partial<Pick<Account, "nickname" | "bank_name" | "product" | "iban_masked" | "currency">>;
+  Partial<Pick<Account, "nickname" | "bank_name" | "brand" | "product" | "iban_masked" | "currency">>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,7 +48,8 @@ export function accountLast4(a: Presentable): string {
 }
 
 /**
- * The account's display name: the user's nickname, else bank plus product (or type),
+ * The account's display name: the user's nickname, else bank plus product (or type; a
+ * co-branded card is just its product, a wallet just its provider),
  * else the stored name unless it is technical. Bank connections often report the
  * holder's name as account name; with a known bank that name is never shown.
  */
@@ -57,6 +58,8 @@ export function accountTitle(a: Presentable, labels?: AccountTypeLabels): string
   if (nick) return nick;
   const bank = (a.bank_name || "").trim();
   const product = (a.product || "").trim();
+  if (a.brand) return product || `${a.brand} ${typeLabel(a.account_type, labels)}`.trim();
+  if (bank && !product && a.account_type === "wallet") return bank;
   if (bank) {
     if (product && product.toLowerCase().startsWith(bank.toLowerCase())) return product;
     return `${bank} ${product || typeLabel(a.account_type, labels)}`.trim();
@@ -111,6 +114,7 @@ const PURPOSE_BY_TYPE: Record<string, AccountPurpose> = {
   current: "everyday",
   card: "everyday",
   credit_card: "everyday",
+  wallet: "everyday",
   cash: "everyday",
   savings: "savings",
   deposit: "savings",

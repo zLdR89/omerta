@@ -50,7 +50,7 @@ func newPhase2TestServer(t *testing.T, disableReg bool) (*Server, *store.Store, 
 	mcpSrv := mcp.NewServer(st, authSvc, "test")
 
 	srv := NewServer(st, vault, authSvc, syncSvc, nil, mcpSrv, nil)
-	srv.SetSystemInfo(SystemInfo{Version: "test-p2", AIPII: "strict", AIModel: "test-model"})
+	srv.SetSystemInfo(SystemInfo{Version: "test-p2"})
 	return srv, st, vault, srv.Handler()
 }
 
@@ -731,5 +731,59 @@ func TestPersonShortNameCrossWorkspaceEBAppAndDismissedContract(t *testing.T) {
 	fcAfter := doJSONReq(t, h, http.MethodGet, "/api/v1/workspaces/"+ws1+"/analytics/forecast?horizon_days=30", nil, cookie, "")
 	if fcAfter.Code != http.StatusOK || strings.Contains(fcAfter.Body.String(), "False Positive Shop") {
 		t.Fatalf("dismissed contract must not appear in forecast: %d %s", fcAfter.Code, fcAfter.Body.String())
+	}
+}
+
+func TestAppWebVersionUnderM(t *testing.T) {
+	web := fstest.MapFS{
+		"index.html":      &fstest.MapFile{Data: []byte("OMERTA_SPA")},
+		"m/index.html":    &fstest.MapFile{Data: []byte("OMERTA_APP")},
+		"m/main.dart.js":  &fstest.MapFile{Data: []byte("app();")},
+		"assets/app-1.js": &fstest.MapFile{Data: []byte("web();")},
+	}
+	srv, _, _, h := newPhase2TestServer(t, false)
+	srv.SetFrontendFS(web)
+
+	if r := doJSONReq(t, h, http.MethodGet, "/m", nil, nil, ""); r.Code != http.StatusPermanentRedirect || r.Header().Get("Location") != "/m/" {
+		t.Fatalf("GET /m = %d %q, want a redirect to /m/", r.Code, r.Header().Get("Location"))
+	}
+	for _, p := range []string{"/m/", "/m/transactions"} {
+		r := doJSONReq(t, h, http.MethodGet, p, nil, nil, "")
+		if r.Code != http.StatusOK || r.Body.String() != "OMERTA_APP" {
+			t.Fatalf("GET %s = %d %q, want the app", p, r.Code, r.Body.String())
+		}
+		csp := r.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "script-src 'self' 'wasm-unsafe-eval';") || strings.Contains(csp, "'unsafe-eval'") || strings.Contains(csp, "http") {
+			t.Fatalf("GET %s CSP = %q", p, csp)
+		}
+	}
+	// WebAssembly stays a privilege of the app.
+	if r := doJSONReq(t, h, http.MethodGet, "/", nil, nil, ""); r.Body.String() != "OMERTA_SPA" || strings.Contains(r.Header().Get("Content-Security-Policy"), "wasm") {
+		t.Fatalf("GET / = %q with CSP %q", r.Body.String(), r.Header().Get("Content-Security-Policy"))
+	}
+	// A new release is seen at once, an unchanged file is not sent twice.
+	first := doJSONReq(t, h, http.MethodGet, "/m/main.dart.js", nil, nil, "")
+	tag := first.Header().Get("ETag")
+	if first.Header().Get("Cache-Control") != "no-cache" || tag == "" {
+		t.Fatalf("main.dart.js cache-control %q etag %q", first.Header().Get("Cache-Control"), tag)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/m/main.dart.js", nil)
+	req.Header.Set("If-None-Match", tag)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("revalidation = %d, want 304", rec.Code)
+	}
+	if r := doJSONReq(t, h, http.MethodGet, "/m/missing.js", nil, nil, ""); r.Code != http.StatusNotFound {
+		t.Fatalf("missing file = %d, want 404", r.Code)
+	}
+	if r := doJSONReq(t, h, http.MethodGet, "/api/v1/auth/status", nil, nil, ""); !strings.Contains(r.Body.String(), `"mobile_web":true`) {
+		t.Fatalf("auth status does not offer the app: %s", r.Body.String())
+	}
+
+	// A build without the app says so instead of showing the web UI there.
+	delete(web, "m/index.html")
+	if r := doJSONReq(t, h, http.MethodGet, "/m/", nil, nil, ""); r.Code != http.StatusNotFound {
+		t.Fatalf("GET /m/ without the app = %d, want 404", r.Code)
 	}
 }

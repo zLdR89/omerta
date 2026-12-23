@@ -896,11 +896,19 @@ class PortalSyncHandler(BaseHTTPRequestHandler):
         self._send_json(404, {"error": "not found"})
 
 
+def needs_secret(host: str) -> bool:
+    """Without a shared secret only this machine may reach the sidecar."""
+    return not SHARED_SECRET and host not in ("127.0.0.1", "localhost", "::1", "[::1]")
+
+
 def main() -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
     host, _, port_str = LISTEN_ADDR.rpartition(":")
     if not host:
         host = "127.0.0.1"
+    if needs_secret(host):
+        logger.error("PORTAL_SYNC_SECRET is required when listening on a network address")
+        sys.exit(1)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     port = int(port_str or "8089")
 
     srv = ThreadingHTTPServer((host, port), PortalSyncHandler)

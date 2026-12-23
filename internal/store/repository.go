@@ -12,12 +12,37 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/zLdR89/omerta/internal/banks"
 	"github.com/zLdR89/omerta/internal/domain"
 )
 
 // ---------------- Users & Sessions ----------------
 
+const userColumns = `id, email, password_hash, role, display_name, disabled_at, created_at`
+
+func scanUser(sc rowScanner) (*domain.User, error) {
+	var u domain.User
+	var disabledAt sql.NullString
+	var createdAt string
+	err := sc.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.DisplayName, &disabledAt, &createdAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if u.DisabledAt, err = parseTimePtr(disabledAt); err != nil {
+		return nil, err
+	}
+	u.CreatedAt, err = parseTime(createdAt)
+	return &u, err
+}
+
 func (s *Store) CreateUser(ctx context.Context, u *domain.User) error {
+	return insertUser(ctx, s.db, s.driver, u)
+}
+
+func insertUser(ctx context.Context, ex execer, driver string, u *domain.User) error {
 	if u.ID == "" {
 		u.ID = uuid.NewString()
 	}
@@ -28,46 +53,21 @@ func (s *Store) CreateUser(ctx context.Context, u *domain.User) error {
 		u.CreatedAt = time.Now().UTC()
 	}
 	u.Email = strings.ToLower(strings.TrimSpace(u.Email))
-	_, err := s.db.ExecContext(ctx, s.rebind(`
-		INSERT INTO users (id, email, password_hash, role, created_at)
-		VALUES (?, ?, ?, ?, ?)
-	`), u.ID, u.Email, u.PasswordHash, u.Role, formatTime(u.CreatedAt))
+	u.DisplayName = strings.TrimSpace(u.DisplayName)
+	_, err := ex.ExecContext(ctx, RebindQuery(driver, `
+		INSERT INTO users (`+userColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`), u.ID, u.Email, u.PasswordHash, u.Role, u.DisplayName, formatTimePtr(u.DisabledAt), formatTime(u.CreatedAt))
 	return err
 }
 
 func (s *Store) GetUserByEmail(ctx context.Context, email string) (*domain.User, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	var u domain.User
-	var createdAt string
-	err := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT id, email, password_hash, role, created_at
-		FROM users WHERE email = ?
-	`), email).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &createdAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.CreatedAt, err = parseTime(createdAt)
-	return &u, err
+	return scanUser(s.db.QueryRowContext(ctx, s.rebind(`SELECT `+userColumns+` FROM users WHERE email = ?`),
+		strings.ToLower(strings.TrimSpace(email))))
 }
 
 func (s *Store) GetUserByID(ctx context.Context, id string) (*domain.User, error) {
-	var u domain.User
-	var createdAt string
-	err := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT id, email, password_hash, role, created_at
-		FROM users WHERE id = ?
-	`), id).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &createdAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
-	u.CreatedAt, err = parseTime(createdAt)
-	return &u, err
+	return scanUser(s.db.QueryRowContext(ctx, s.rebind(`SELECT `+userColumns+` FROM users WHERE id = ?`), id))
 }
 
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
@@ -123,6 +123,18 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error 
 // ---------------- Workspaces ----------------
 
 func (s *Store) CreateWorkspace(ctx context.Context, ws *domain.Workspace, ownerUserID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := insertWorkspace(ctx, tx, s.driver, ws, ownerUserID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func insertWorkspace(ctx context.Context, ex execer, driver string, ws *domain.Workspace, ownerUserID string) error {
 	if ws.ID == "" {
 		ws.ID = uuid.NewString()
 	}
@@ -135,28 +147,20 @@ func (s *Store) CreateWorkspace(ctx context.Context, ws *domain.Workspace, owner
 	if ws.CreatedAt.IsZero() {
 		ws.CreatedAt = time.Now().UTC()
 	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, s.rebind(`
+	if _, err := ex.ExecContext(ctx, RebindQuery(driver, `
 		INSERT INTO workspaces (id, name, kind, default_currency, created_at)
 		VALUES (?, ?, ?, ?, ?)
 	`), ws.ID, ws.Name, ws.Kind, ws.DefaultCurrency, formatTime(ws.CreatedAt)); err != nil {
-		_ = tx.Rollback()
 		return err
 	}
-	if ownerUserID != "" {
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-			VALUES (?, ?, 'owner', ?)
-		`), ws.ID, ownerUserID, formatTime(ws.CreatedAt)); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
+	if ownerUserID == "" {
+		return nil
 	}
-	return tx.Commit()
+	_, err := ex.ExecContext(ctx, RebindQuery(driver, `
+		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
+		VALUES (?, ?, 'owner', ?)
+	`), ws.ID, ownerUserID, formatTime(ws.CreatedAt))
+	return err
 }
 
 func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace, error) {
@@ -178,7 +182,7 @@ func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace,
 
 func (s *Store) ListWorkspacesForUser(ctx context.Context, userID string) ([]domain.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
-		SELECT w.id, w.name, w.kind, w.default_currency, w.created_at
+		SELECT w.id, w.name, w.kind, w.default_currency, w.created_at, m.role, m.person_id
 		FROM workspaces w
 		INNER JOIN workspace_members m ON m.workspace_id = w.id
 		WHERE m.user_id = ?
@@ -193,9 +197,11 @@ func (s *Store) ListWorkspacesForUser(ctx context.Context, userID string) ([]dom
 	for rows.Next() {
 		var ws domain.Workspace
 		var createdAt string
-		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Kind, &ws.DefaultCurrency, &createdAt); err != nil {
+		var personID sql.NullString
+		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Kind, &ws.DefaultCurrency, &createdAt, &ws.Role, &personID); err != nil {
 			return nil, err
 		}
+		ws.PersonID = stringPtr(personID)
 		if ws.CreatedAt, err = parseTime(createdAt); err != nil {
 			return nil, err
 		}
@@ -212,27 +218,29 @@ func (s *Store) AddWorkspaceMember(ctx context.Context, m *domain.WorkspaceMembe
 		m.Role = "viewer"
 	}
 	_, err := s.db.ExecContext(ctx, s.rebind(`
-		INSERT INTO workspace_members (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)
-		ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role
-	`), m.WorkspaceID, m.UserID, m.Role, formatTime(m.CreatedAt))
+		INSERT INTO workspace_members (workspace_id, user_id, role, person_id, created_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = excluded.role, person_id = excluded.person_id
+	`), m.WorkspaceID, m.UserID, m.Role, nullStringPtr(m.PersonID), formatTime(m.CreatedAt))
 	return err
 }
 
 func (s *Store) GetWorkspaceMembership(ctx context.Context, workspaceID, userID string) (*domain.WorkspaceMember, error) {
 	var m domain.WorkspaceMember
 	var createdAt string
+	var personID sql.NullString
 	err := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT workspace_id, user_id, role, created_at
+		SELECT workspace_id, user_id, role, person_id, created_at
 		FROM workspace_members
 		WHERE workspace_id = ? AND user_id = ?
-	`), workspaceID, userID).Scan(&m.WorkspaceID, &m.UserID, &m.Role, &createdAt)
+	`), workspaceID, userID).Scan(&m.WorkspaceID, &m.UserID, &m.Role, &personID, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	m.PersonID = stringPtr(personID)
 	m.CreatedAt, err = parseTime(createdAt)
 	return &m, err
 }
@@ -275,6 +283,9 @@ func (s *Store) GetConnection(ctx context.Context, workspaceID, id string) (*dom
 }
 
 func (s *Store) ListConnections(ctx context.Context, workspaceID string) ([]domain.Connection, error) {
+	if err := outOfScope(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, workspace_id, provider, name, status,
 		       consent_expires_at, encrypted_config, last_sync_at, created_at, updated_at
@@ -409,7 +420,8 @@ func (s *Store) UpsertAccount(ctx context.Context, a *domain.Account) error {
 			UPDATE accounts
 			SET name = ?, iban_masked = ?, iban_hash = ?,
 			    identity_hash = CASE WHEN ? = '' THEN identity_hash ELSE ? END,
-			    account_type = ?, currency = ?, balance_minor = ?, balance_updated_at = ?,
+			    account_type = CASE WHEN account_type_locked THEN account_type ELSE ? END,
+			    currency = ?, balance_minor = ?, balance_updated_at = ?,
 			    person_id = COALESCE(person_id, ?), updated_at = ?,
 			    bank_name = CASE WHEN ? = '' THEN bank_name ELSE ? END,
 			    product = CASE WHEN ? = '' THEN product ELSE ? END
@@ -547,6 +559,10 @@ func (s *Store) AdoptAccountExternalID(ctx context.Context, connectionID, oldExt
 }
 
 func (s *Store) GetAccount(ctx context.Context, workspaceID, id string) (*domain.Account, error) {
+	cond, ids := scopeCondition(ctx, "COALESCE(linked_account_id, id)")
+	if cond != "" {
+		cond = " AND " + cond
+	}
 	row := s.db.QueryRowContext(ctx, s.rebind(`
 		SELECT id, workspace_id, connection_id, external_id, name,
 		       iban_masked, iban_hash, identity_hash, account_type, currency,
@@ -554,8 +570,7 @@ func (s *Store) GetAccount(ctx context.Context, workspaceID, id string) (*domain
 		       bank_name, product, nickname, hidden, sort_order, group_name,
 		       linked_account_id, link_locked
 		FROM accounts
-		WHERE workspace_id = ? AND id = ?
-	`), workspaceID, id)
+		WHERE workspace_id = ? AND id = ?`+cond), append([]any{workspaceID, id}, ids...)...)
 	return scanAccount(row)
 }
 
@@ -603,6 +618,7 @@ func scanAccount(sc interface{ Scan(dest ...any) error }) (*domain.Account, erro
 	}
 	a.PersonID = stringPtr(personID)
 	a.LinkedAccountID = stringPtr(linkedID)
+	a.Brand = banks.CardBrand(a.AccountType, a.BankName, a.Product, a.Name)
 	if a.BalanceUpdatedAt, err = parseTimePtr(balUpdated); err != nil {
 		return nil, err
 	}
@@ -669,38 +685,45 @@ func (s *Store) UpsertTransaction(ctx context.Context, txItem *domain.Transactio
 			booking_date, value_date, amount_minor, currency,
 			counterparty_name, counterparty_iban_masked, remittance_info,
 			status, category_id, contract_id, person_id, is_internal_transfer,
-			raw_payload_encrypted, created_at, updated_at, batch_id
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			raw_payload_encrypted, created_at, updated_at, batch_id, note
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), txItem.ID, txItem.WorkspaceID, txItem.AccountID, txItem.ExternalID, txItem.DedupHash,
 		formatTime(txItem.BookingDate), formatTimePtr(txItem.ValueDate), txItem.AmountMinor, txItem.Currency,
 		txItem.CounterpartyName, txItem.CounterpartyIBANMasked, txItem.RemittanceInfo,
 		txItem.Status, nullStringPtr(txItem.CategoryID), nullStringPtr(txItem.ContractID), nullStringPtr(txItem.PersonID),
 		txItem.IsInternalTransfer, txItem.RawPayloadEncrypted,
-		formatTime(txItem.CreatedAt), formatTime(txItem.UpdatedAt), txItem.BatchID)
+		formatTime(txItem.CreatedAt), formatTime(txItem.UpdatedAt), txItem.BatchID, txItem.Note)
 	return true, err
 }
 
 func (s *Store) GetTransaction(ctx context.Context, workspaceID, id string) (*domain.Transaction, error) {
+	cond, ids := scopeCondition(ctx, txAccountExpr)
+	if cond != "" {
+		cond = " AND " + cond
+	}
 	row := s.db.QueryRowContext(ctx, s.rebind(`
 		SELECT t.id, t.workspace_id, t.account_id, t.external_id, t.dedup_hash,
 		       t.booking_date, t.value_date, t.amount_minor, t.currency,
 		       t.counterparty_name, t.counterparty_iban_masked, t.remittance_info,
 		       t.status, t.category_id, t.contract_id, t.person_id, t.is_internal_transfer,
 		       t.raw_payload_encrypted, t.created_at, t.updated_at,
-		       COALESCE(a.linked_account_id, t.account_id), t.batch_id, t.duplicate_of, t.duplicate_state
+		       COALESCE(a.linked_account_id, t.account_id), t.batch_id, t.duplicate_of, t.duplicate_state, t.note
 		FROM transactions t
 		LEFT JOIN accounts a ON a.id = t.account_id
-		WHERE t.workspace_id = ? AND t.id = ?
-	`), workspaceID, id)
+		WHERE t.workspace_id = ? AND t.id = ?`+cond), append([]any{workspaceID, id}, ids...)...)
 	return scanTransaction(row)
 }
 
-func buildTransactionWhere(f domain.TransactionFilter) (string, []any) {
+func buildTransactionWhere(ctx context.Context, f domain.TransactionFilter) (string, []any) {
 	var where []string
 	var args []any
 
 	where = append(where, "t.workspace_id = ?")
 	args = append(args, f.WorkspaceID)
+	if cond, ids := scopeCondition(ctx, txAccountExpr); cond != "" {
+		where = append(where, cond)
+		args = append(args, ids...)
+	}
 
 	if f.AccountID != "" {
 		if f.ExactAccount {
@@ -765,7 +788,7 @@ func buildTransactionWhere(f domain.TransactionFilter) (string, []any) {
 }
 
 func (s *Store) CountTransactions(ctx context.Context, f domain.TransactionFilter) (int, error) {
-	whereClause, args := buildTransactionWhere(f)
+	whereClause, args := buildTransactionWhere(ctx, f)
 	query := fmt.Sprintf(`
 		SELECT COUNT(*)
 		FROM transactions t
@@ -779,7 +802,7 @@ func (s *Store) CountTransactions(ctx context.Context, f domain.TransactionFilte
 }
 
 func (s *Store) ListTransactions(ctx context.Context, f domain.TransactionFilter) ([]domain.Transaction, error) {
-	whereClause, args := buildTransactionWhere(f)
+	whereClause, args := buildTransactionWhere(ctx, f)
 
 	var query string
 	if f.Unlimited {
@@ -789,12 +812,12 @@ func (s *Store) ListTransactions(ctx context.Context, f domain.TransactionFilter
 			       t.counterparty_name, t.counterparty_iban_masked, t.remittance_info,
 			       t.status, t.category_id, t.contract_id, t.person_id, t.is_internal_transfer,
 			       t.raw_payload_encrypted, t.created_at, t.updated_at,
-			       COALESCE(a.linked_account_id, t.account_id), t.batch_id, t.duplicate_of, t.duplicate_state
+			       COALESCE(a.linked_account_id, t.account_id), t.batch_id, t.duplicate_of, t.duplicate_state, t.note
 			FROM transactions t
 			LEFT JOIN accounts a ON a.id = t.account_id
 			LEFT JOIN accounts pa ON pa.id = a.linked_account_id
 			WHERE %s
-			ORDER BY t.booking_date DESC, t.created_at DESC
+			ORDER BY t.booking_date DESC, t.created_at DESC, t.id DESC
 		`, whereClause)
 	} else {
 		limit := f.Limit
@@ -811,12 +834,12 @@ func (s *Store) ListTransactions(ctx context.Context, f domain.TransactionFilter
 			       t.counterparty_name, t.counterparty_iban_masked, t.remittance_info,
 			       t.status, t.category_id, t.contract_id, t.person_id, t.is_internal_transfer,
 			       t.raw_payload_encrypted, t.created_at, t.updated_at,
-			       COALESCE(a.linked_account_id, t.account_id), t.batch_id, t.duplicate_of, t.duplicate_state
+			       COALESCE(a.linked_account_id, t.account_id), t.batch_id, t.duplicate_of, t.duplicate_state, t.note
 			FROM transactions t
 			LEFT JOIN accounts a ON a.id = t.account_id
 			LEFT JOIN accounts pa ON pa.id = a.linked_account_id
 			WHERE %s
-			ORDER BY t.booking_date DESC, t.created_at DESC
+			ORDER BY t.booking_date DESC, t.created_at DESC, t.id DESC
 			LIMIT ? OFFSET ?
 		`, whereClause)
 		args = append(args, limit, offset)
@@ -864,7 +887,7 @@ func scanTransaction(sc interface{ Scan(dest ...any) error }) (*domain.Transacti
 		&t.CounterpartyName, &t.CounterpartyIBANMasked, &t.RemittanceInfo,
 		&t.Status, &categoryID, &contractID, &personID, &t.IsInternalTransfer,
 		&t.RawPayloadEncrypted, &createdAt, &updatedAt,
-		&t.AccountID, &t.BatchID, &duplicateOf, &t.DuplicateState,
+		&t.AccountID, &t.BatchID, &duplicateOf, &t.DuplicateState, &t.Note,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -906,13 +929,47 @@ func (s *Store) CreateCategory(ctx context.Context, c *domain.Category) error {
 	return err
 }
 
+// CategoryInWorkspace reports whether a category exists in the workspace.
+func (s *Store) CategoryInWorkspace(ctx context.Context, workspaceID, id string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, s.rebind(`SELECT COUNT(*) FROM categories WHERE workspace_id = ? AND id = ?`), workspaceID, id).Scan(&n)
+	return n > 0, err
+}
+
+// PrimaryAccountOfTransaction returns the account a booking shows under, within the scope of ctx.
+func (s *Store) PrimaryAccountOfTransaction(ctx context.Context, workspaceID, id string) (string, error) {
+	cond, ids := scopeCondition(ctx, txAccountExpr)
+	if cond != "" {
+		cond = " AND " + cond
+	}
+	var acct string
+	err := s.db.QueryRowContext(ctx, s.rebind(`
+		SELECT `+txAccountExpr+` FROM transactions t JOIN accounts a ON a.id = t.account_id
+		WHERE t.workspace_id = ? AND t.id = ?`+cond), append([]any{workspaceID, id}, ids...)...).Scan(&acct)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return acct, err
+}
+
 func (s *Store) ListCategories(ctx context.Context, workspaceID string) ([]domain.Category, error) {
+	// A read-only account share only learns the categories its bookings and contracts use
+	// (with their parents); an editing one picks from all of the owner's categories.
+	cond, args := "", []any(nil)
+	if sc := AccountScopeFrom(ctx); sc != nil && len(sc.Edit) == 0 {
+		used, a1 := scopedUse(ctx, "id", "category_id")
+		contracts, a2 := scopedUse(ctx, "id", "contract_id")
+		used += " OR id IN (SELECT category_id FROM contracts WHERE category_id IS NOT NULL AND " + contracts + ")"
+		cond = " AND (" + used + " OR id IN (SELECT parent_id FROM categories WHERE parent_id IS NOT NULL AND (" + used + ")))"
+		once := append(append([]any{}, a1...), a2...)
+		args = append(append(args, once...), once...)
+	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, workspace_id, parent_id, name, icon, color, is_system, created_at
 		FROM categories
-		WHERE workspace_id = ?
+		WHERE workspace_id = ?`+cond+`
 		ORDER BY name ASC
-	`), workspaceID)
+	`), append([]any{workspaceID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1017,6 +1074,9 @@ func (s *Store) CreateRule(ctx context.Context, r *domain.Rule) error {
 }
 
 func (s *Store) ListRules(ctx context.Context, workspaceID string) ([]domain.Rule, error) {
+	if err := outOfScope(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, workspace_id, name, priority, enabled, match_conditions, actions, created_at, updated_at
 		FROM rules
@@ -1123,19 +1183,49 @@ func (s *Store) CreateContract(ctx context.Context, c *domain.Contract) error {
 }
 
 func (s *Store) GetContract(ctx context.Context, workspaceID, id string) (*domain.Contract, error) {
+	cond, args := scopedUse(ctx, "id", "contract_id")
+	if cond != "" {
+		cond = " AND " + cond
+	}
 	row := s.db.QueryRowContext(ctx, s.rebind(`
 		SELECT id, workspace_id, name, provider_name, category_id, person_id,
 		       amount_minor, previous_amount_minor, currency, interval, interval_days,
 		       next_due_date, cancellation_notice_days, renewal_date,
 		       confidence_score, detection_source, status, created_at, updated_at, kind
 		FROM contracts
-		WHERE workspace_id = ? AND id = ?
-	`), workspaceID, id)
+		WHERE workspace_id = ? AND id = ?`+cond), append([]any{workspaceID, id}, args...)...)
 	return scanContract(row)
 }
 
 func (s *Store) ListContracts(ctx context.Context, workspaceID string) ([]domain.Contract, error) {
-	return s.ListContractsFiltered(ctx, workspaceID, "")
+	// An account share only sees contracts that have bookings on its accounts.
+	cond, args := scopedUse(ctx, "id", "contract_id")
+	if cond != "" {
+		cond = " AND " + cond
+	}
+	rows, err := s.db.QueryContext(ctx, s.rebind(`
+		SELECT id, workspace_id, name, provider_name, category_id, person_id,
+		       amount_minor, previous_amount_minor, currency, interval, interval_days,
+		       next_due_date, cancellation_notice_days, renewal_date,
+		       confidence_score, detection_source, status, created_at, updated_at, kind
+		FROM contracts
+		WHERE workspace_id = ?`+cond+`
+		ORDER BY status ASC, name ASC
+	`), append([]any{workspaceID}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []domain.Contract
+	for rows.Next() {
+		c, err := scanContract(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) UpdateContract(ctx context.Context, c *domain.Contract) error {
@@ -1263,6 +1353,9 @@ func (s *Store) GetAPITokenByHash(ctx context.Context, tokenHash string) (*domai
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, workspaceID string) ([]domain.APIToken, error) {
+	if err := outOfScope(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, user_id, workspace_id, workspace_ids, all_workspaces, name, token_hash, token_prefix,
 		       scopes, pii_mode, expires_at, last_used_at, revoked_at, created_at

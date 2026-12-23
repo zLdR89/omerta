@@ -73,10 +73,14 @@ func FetchIcon(ctx context.Context, client *http.Client, domain string) (string,
 	if page, err := get(ctx, client, base.String(), 1<<20); err == nil {
 		candidates = append(candidates, iconLinks(base, page)...)
 	}
+	candidates = append(candidates, base.JoinPath("favicon.ico").String())
 	for _, c := range candidates {
 		data, err := get(ctx, client, c, MaxIconBytes)
 		if err != nil {
 			continue
+		}
+		if p := icoToPNG(data); p != nil {
+			data = p
 		}
 		if ct := rasterType(data); ct != "" && !tinyPNG(data) {
 			return ct, data, c, nil
@@ -173,5 +177,5 @@ func tinyPNG(b []byte) bool {
 		return false
 	}
 	w := int(b[16])<<24 | int(b[17])<<16 | int(b[18])<<8 | int(b[19])
-	return w < 48
+	return w < minIconSize
 }

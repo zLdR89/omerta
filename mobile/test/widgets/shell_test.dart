@@ -80,7 +80,7 @@ void main() {
     final api = await pumpOmerta(tester, locale: 'en');
     await tester.tap(find.byType(WorkspaceButton));
     await settle(tester);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Alex'));
+    await tester.tap(find.text('Me').last);
     await settle(tester);
     expect(api.calls.where((c) => c.contains('/budgets/status')).length, greaterThanOrEqualTo(2));
     expect(find.text('C24 Pocket'), findsNothing);
@@ -152,5 +152,63 @@ void main() {
     // The sheet lives on the root navigator, so no tab bar is painted over it.
     final navs = find.ancestor(of: sheet, matching: find.byType(Navigator));
     expect(navs, findsOneWidget);
+  });
+
+  testWidgets('switching to a workspace with persons keeps the switcher open for the person', (tester) async {
+    const biz = '5df408a8-81b3-5511-9780-792f2f3b9a24';
+    final t = FakeTransport();
+    t.handler = (method, path, body) => switch (path) {
+      '/api/v1/workspaces/$biz/persons' => FakeTransport.json({
+        'persons': [
+          {
+            'id': 'p-robin',
+            'workspace_id': biz,
+            'name': 'Robin',
+            'is_shared': false,
+            'created_at': '2026-12-01T00:00:00Z',
+          },
+        ],
+      }),
+      _ => null,
+    };
+    await pumpOmerta(tester, locale: 'en', transport: t);
+    await tester.tap(find.byType(WorkspaceButton));
+    await settle(tester);
+    await tester.tap(find.text('Nordic Studio UG'));
+    await settle(tester);
+    expect(find.text('Robin'), findsOneWidget);
+    await tester.tap(find.text('Robin'));
+    await settle(tester);
+    expect(find.text('Robin'), findsOneWidget, reason: 'the header names the chosen person');
+    expect(find.text('Nordic Studio UG'), findsNothing, reason: 'choosing the person closes the sheet');
+  });
+
+  testWidgets('alone with one workspace and no persons the header shows the app mark', (tester) async {
+    final t = FakeTransport();
+    t.handler = (method, path, body) => switch (path) {
+      '/api/v1/workspaces' => FakeTransport.json({
+        'workspaces': [(t.fixtures['GET /api/v1/workspaces']! as Map)['workspaces'][0]],
+      }),
+      '/api/v1/workspaces/ws-demo/persons' => FakeTransport.json({'persons': <Object>[]}),
+      _ => null,
+    };
+    await pumpOmerta(tester, locale: 'en', transport: t);
+    expect(find.text('Omerta'), findsOneWidget);
+    await tester.tap(find.byType(WorkspaceButton));
+    await settle(tester);
+    expect(find.text('New workspace'), findsOneWidget);
+    expect(find.text('New person'), findsOneWidget);
+  });
+
+  testWidgets('a workspace without persons shows only its mark in the header', (tester) async {
+    final t = FakeTransport();
+    t.handler = (method, path, body) =>
+        path == '/api/v1/workspaces/ws-demo/persons' ? FakeTransport.json({'persons': <Object>[]}) : null;
+    await pumpOmerta(tester, locale: 'en', transport: t);
+    expect(find.descendant(of: find.byType(WorkspaceButton), matching: find.text('All')), findsNothing);
+    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsNothing);
+    await tester.tap(find.byType(WorkspaceButton));
+    await settle(tester);
+    expect(find.text('Nordic Studio UG'), findsOneWidget, reason: 'the mark still opens the switcher');
   });
 }

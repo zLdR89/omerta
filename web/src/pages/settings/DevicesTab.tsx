@@ -1,41 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Fingerprint, Pencil, ShieldCheck, Smartphone, Trash2, X } from 'lucide-react';
-import qrcode from 'qrcode-generator';
 import { api, type AuditEvent, type Device, type DevicePairingOffer } from '../../lib/api';
 import { useI18n } from '../../i18n/context';
+import { QRCode } from '../../components/QRCode';
 import { Button, EmptyState, GlassPanel, Input, StatusPill } from '../../components/ui';
 
 // Deep link scanned by the mobile app: the server URL plus the single-use pairing secret.
 export function pairingDeepLink(origin: string, secret: string): string {
   return `omerta://pair?url=${encodeURIComponent(origin)}&secret=${encodeURIComponent(secret)}`;
-}
-
-function QRCode({ value, label }: { value: string; label: string }) {
-  const { size, path } = useMemo(() => {
-    const qr = qrcode(0, 'M');
-    qr.addData(value);
-    qr.make();
-    const n = qr.getModuleCount();
-    let d = '';
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (qr.isDark(r, c)) d += `M${c + 4},${r + 4}h1v1h-1z`;
-      }
-    }
-    return { size: n + 8, path: d };
-  }, [value]);
-  // Always dark-on-white with a quiet zone so phone cameras read it in both themes.
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${size} ${size}`}
-      className="h-56 w-56 rounded-md bg-white"
-      shapeRendering="crispEdges"
-    >
-      <path d={path} fill="#0b0d10" />
-    </svg>
-  );
 }
 
 function useCountdown(expiresAt?: string): number {
@@ -281,7 +253,7 @@ export function DevicesTab() {
             {events.map((e) => (
               <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <div className="min-w-0">
-                  <span className="font-medium">{td.actions[e.action] ?? e.action}</span>
+                  <span className="font-medium">{td.actions[e.action] ?? t.sharing.members.actions[e.action] ?? e.action}</span>
                   {e.action === 'admin.action' && e.detail && (
                     <span className="ml-2 font-mono text-xs text-muted-foreground">{e.detail}</span>
                   )}

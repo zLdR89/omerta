@@ -143,6 +143,31 @@ curl -i -c cookies.txt -X POST http://127.0.0.1:8080/api/v1/auth/login \
   }'
 ```
 
+### More People
+
+Registration is invite-only once the first user exists (`OMERTA_REGISTRATION=invite`; `open` lets anyone register who can reach the server).
+
+- **Share a workspace:** **Settings -> Members -> Invite**, choose the role (owner, editor, viewer) and send the link or show the QR code. It works once and for 7 days.
+- **Share single accounts:** the same dialog, "Share accounts". The other person sees them as a separate entry; the rest of your workspace stays private.
+- **Give someone their own space:** as admin under **Settings -> Users**, invite to the server. There you can also disable people and create a password reset link.
+
+- **See everything together:** the switcher offers **Total** once you have more than one workspace or shared account. Pick what belongs to it. It is read only, and other people never see your selection.
+
+Phones open the link in the native app or, without it, in the browser at `https://<your-omerta-host>/m/`. That version can be added to the home screen. It needs HTTPS, like the native app.
+
+**Optional mail.** With an SMTP server Omerta also sends invites, "forgot password" links and security notices:
+
+```ini
+OMERTA_PUBLIC_URL=https://<your-omerta-host>
+OMERTA_SMTP_HOST=smtp.example.com
+OMERTA_SMTP_PORT=587
+OMERTA_SMTP_USERNAME=omerta@example.com
+OMERTA_SMTP_PASSWORD_FILE=/run/secrets/omerta_smtp_password
+OMERTA_SMTP_FROM=Omerta <omerta@example.com>
+```
+
+TLS is required (port 465, or STARTTLS on any other port). **Settings -> Users** has a button for a test mail.
+
 ## 6. Historical Migration (Finanzguru `.xlsx`, Bank CSV & Portfolio CSV)
 
 Import historical transactions or brokerage holdings via the Web UI (`/import` and `/portfolio`) or REST API:

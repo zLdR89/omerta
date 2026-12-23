@@ -85,6 +85,343 @@ class OmertaApi {
     return Principal.fromJson(response.json as Map<String, dynamic>);
   }
 
+  /// Change how other people see the caller
+  ///
+  /// `PATCH /api/v1/auth/me`
+  Future<Principal> updateMe({required UpdateMeRequest body}) async {
+    final response = await transport.send(
+      'PATCH',
+      '/api/v1/auth/me',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return Principal.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Change the own password (current one required); other browser sessions end
+  ///
+  /// `POST /api/v1/auth/me/password`
+  Future<StatusResponse> changePassword({required PasswordChangeRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/auth/me/password',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Mail a reset link; the answer is the same for known and unknown addresses
+  ///
+  /// `POST /api/v1/auth/password-reset`
+  Future<StatusResponse> requestPasswordReset({required PasswordResetRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/auth/password-reset',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// AI provider of this server (instance admin)
+  ///
+  /// `GET /api/v1/admin/ai`
+  Future<AISettings> getAISettings() async {
+    final response = await transport.send('GET', '/api/v1/admin/ai');
+    return AISettings.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Save the AI provider; active at once
+  ///
+  /// `PUT /api/v1/admin/ai`
+  Future<AISettings> updateAISettings({required AISettingsRequest body}) async {
+    final response = await transport.send(
+      'PUT',
+      '/api/v1/admin/ai',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return AISettings.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Remove the saved provider and return to the environment
+  ///
+  /// `DELETE /api/v1/admin/ai`
+  Future<AISettings> deleteAISettings() async {
+    final response = await transport.send('DELETE', '/api/v1/admin/ai');
+    return AISettings.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Categorize a made-up booking with unsaved settings
+  ///
+  /// `POST /api/v1/admin/ai/test`
+  Future<AITestResult> testAISettings({required AISettingsRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/admin/ai/test',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return AITestResult.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Ask the provider for its models, with unsaved settings
+  ///
+  /// `POST /api/v1/admin/ai/models`
+  Future<AIModelList> listAIModels({required AISettingsRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/admin/ai/models',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return AIModelList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Send a test mail to the instance admin
+  ///
+  /// `POST /api/v1/admin/mail/test`
+  Future<StatusResponse> sendTestMail() async {
+    final response = await transport.send('POST', '/api/v1/admin/mail/test');
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Set a new password with a reset link; every session ends
+  ///
+  /// `POST /api/v1/auth/password-reset/redeem`
+  Future<StatusResponse> redeemPasswordReset({required PasswordResetRedeemRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/auth/password-reset/redeem',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Describe an invite to its holder (the secret stays out of the URL)
+  ///
+  /// `POST /api/v1/invites/lookup`
+  Future<InviteInfo> lookupInvite({required InviteSecretRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/invites/lookup',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return InviteInfo.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Join with the signed-in user, or register a new user and sign in
+  ///
+  /// `POST /api/v1/invites/accept`
+  Future<InviteAcceptResponse> acceptInvite({required InviteAcceptRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/invites/accept',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return InviteAcceptResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// App: register or sign in, join and pair the phone in one step
+  ///
+  /// `POST /api/v1/invites/pair`
+  Future<InvitePairResponse> pairInvite({required InvitePairRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/invites/pair',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return InvitePairResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// List the users of this server (instance admin)
+  ///
+  /// `GET /api/v1/admin/users`
+  Future<AdminUserList> listUsers() async {
+    final response = await transport.send('GET', '/api/v1/admin/users');
+    return AdminUserList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Disable or re-enable a user (instance admin); disabling ends every session at once
+  ///
+  /// `PATCH /api/v1/admin/users/{userId}`
+  Future<AdminUserList> updateUser(String userId, {required UpdateUserRequest body}) async {
+    final response = await transport.send(
+      'PATCH',
+      '/api/v1/admin/users/${Uri.encodeComponent(userId)}',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return AdminUserList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Delete a user with their memberships, shares and private workspaces (instance admin)
+  ///
+  /// `DELETE /api/v1/admin/users/{userId}`
+  Future<void> deleteUser(String userId) async {
+    await transport.send('DELETE', '/api/v1/admin/users/${Uri.encodeComponent(userId)}');
+  }
+
+  /// Create a single-use link to set a new password, valid 24 hours (instance admin)
+  ///
+  /// `POST /api/v1/admin/users/{userId}/reset-link`
+  Future<InviteOffer> createPasswordResetLink(String userId) async {
+    final response = await transport.send('POST', '/api/v1/admin/users/${Uri.encodeComponent(userId)}/reset-link');
+    return InviteOffer.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// List open invites for new users of this server (instance admin)
+  ///
+  /// `GET /api/v1/admin/invites`
+  Future<InviteList> listServerInvites() async {
+    final response = await transport.send('GET', '/api/v1/admin/invites');
+    return InviteList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Invite a new user who gets only their own private workspace (instance admin)
+  ///
+  /// `POST /api/v1/admin/invites`
+  Future<InviteOffer> createServerInvite({ServerInviteRequest? body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/admin/invites',
+      body: body?.toJson(),
+      contentType: 'application/json',
+    );
+    return InviteOffer.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Revoke an open server invite (instance admin)
+  ///
+  /// `DELETE /api/v1/admin/invites/{inviteId}`
+  Future<void> revokeServerInvite(String inviteId) async {
+    await transport.send('DELETE', '/api/v1/admin/invites/${Uri.encodeComponent(inviteId)}');
+  }
+
+  /// List the members of a workspace (every member)
+  ///
+  /// `GET /api/v1/workspaces/{workspaceId}/members`
+  Future<MemberList> listMembers(String workspaceId) async {
+    final response = await transport.send('GET', '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/members');
+    return MemberList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Change role or person of a member (owner, critical)
+  ///
+  /// `PATCH /api/v1/workspaces/{workspaceId}/members/{userId}`
+  Future<MemberList> updateMember(String workspaceId, String userId, {required MemberUpdateRequest body}) async {
+    final response = await transport.send(
+      'PATCH',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/members/${Uri.encodeComponent(userId)}',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return MemberList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Remove a member and revoke their API tokens for the workspace (owner, critical)
+  ///
+  /// `DELETE /api/v1/workspaces/{workspaceId}/members/{userId}`
+  Future<void> removeMember(String workspaceId, String userId) async {
+    await transport.send(
+      'DELETE',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/members/${Uri.encodeComponent(userId)}',
+    );
+  }
+
+  /// Leave a workspace (every member, critical)
+  ///
+  /// `DELETE /api/v1/workspaces/{workspaceId}/members/me`
+  Future<void> leaveWorkspace(String workspaceId) async {
+    await transport.send('DELETE', '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/members/me');
+  }
+
+  /// List who sees single accounts of this workspace (owner)
+  ///
+  /// `GET /api/v1/workspaces/{workspaceId}/shares`
+  Future<ShareList> listShares(String workspaceId) async {
+    final response = await transport.send('GET', '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/shares');
+    return ShareList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Change access or accounts of a share (owner, critical)
+  ///
+  /// `PATCH /api/v1/workspaces/{workspaceId}/shares/{shareId}`
+  Future<ShareList> updateShare(String workspaceId, String shareId, {required ShareUpdateRequest body}) async {
+    final response = await transport.send(
+      'PATCH',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/shares/${Uri.encodeComponent(shareId)}',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return ShareList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// End a share (owner)
+  ///
+  /// `DELETE /api/v1/workspaces/{workspaceId}/shares/{shareId}`
+  Future<void> deleteShare(String workspaceId, String shareId) async {
+    await transport.send(
+      'DELETE',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/shares/${Uri.encodeComponent(shareId)}',
+    );
+  }
+
+  /// Give up what this workspace shares with the caller
+  ///
+  /// `DELETE /api/v1/workspaces/{workspaceId}/shares/me`
+  Future<void> leaveShare(String workspaceId) async {
+    await transport.send('DELETE', '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/shares/me');
+  }
+
+  /// List open invites of a workspace (owner)
+  ///
+  /// `GET /api/v1/workspaces/{workspaceId}/invites`
+  Future<InviteList> listInvites(String workspaceId) async {
+    final response = await transport.send('GET', '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/invites');
+    return InviteList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Invite someone as member, or share single accounts (owner, critical)
+  ///
+  /// `POST /api/v1/workspaces/{workspaceId}/invites`
+  Future<InviteOffer> createInvite(String workspaceId, {required InviteCreateRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/invites',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return InviteOffer.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Revoke an open invite (owner)
+  ///
+  /// `DELETE /api/v1/workspaces/{workspaceId}/invites/{inviteId}`
+  Future<void> revokeInvite(String workspaceId, String inviteId) async {
+    await transport.send(
+      'DELETE',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/invites/${Uri.encodeComponent(inviteId)}',
+    );
+  }
+
+  /// List member, share and invite changes of a workspace, newest first (owner)
+  ///
+  /// `GET /api/v1/workspaces/{workspaceId}/audit-events`
+  Future<AuditEventList> listWorkspaceAuditEvents(String workspaceId, {int? limit}) async {
+    final response = await transport.send(
+      'GET',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/audit-events',
+      query: {'limit': limit?.toString()},
+    );
+    return AuditEventList.fromJson(response.json as Map<String, dynamic>);
+  }
+
   /// Return the signed-in user's UI preferences (shared by web and app)
   ///
   /// `GET /api/v1/auth/me/preferences`
@@ -104,6 +441,132 @@ class OmertaApi {
       contentType: 'application/json',
     );
     return (response.json as Map).cast<String, dynamic>();
+  }
+
+  /// The signed-in user's combined views (not available to API tokens)
+  ///
+  /// `GET /api/v1/views`
+  Future<CombinedViewList> listViews() async {
+    final response = await transport.send('GET', '/api/v1/views');
+    return CombinedViewList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Save a combined view of workspaces and shares
+  ///
+  /// `POST /api/v1/views`
+  Future<CombinedView> createView({required CombinedViewRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/views',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return CombinedView.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Replace a combined view
+  ///
+  /// `PUT /api/v1/views/{viewId}`
+  Future<CombinedView> updateView(String viewId, {required CombinedViewRequest body}) async {
+    final response = await transport.send(
+      'PUT',
+      '/api/v1/views/${Uri.encodeComponent(viewId)}',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return CombinedView.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Delete a combined view; its sources are untouched
+  ///
+  /// `DELETE /api/v1/views/{viewId}`
+  Future<StatusResponse> deleteView(String viewId) async {
+    final response = await transport.send('DELETE', '/api/v1/views/${Uri.encodeComponent(viewId)}');
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Balances, income and spending across the sources of a view
+  ///
+  /// `GET /api/v1/views/{viewId}/summary`
+  Future<ViewSummary> getViewSummary(String viewId, {int? months}) async {
+    final response = await transport.send(
+      'GET',
+      '/api/v1/views/${Uri.encodeComponent(viewId)}/summary',
+      query: {'months': months?.toString()},
+    );
+    return ViewSummary.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Accounts across the sources of a view
+  ///
+  /// `GET /api/v1/views/{viewId}/accounts`
+  Future<ViewAccountList> listViewAccounts(String viewId) async {
+    final response = await transport.send('GET', '/api/v1/views/${Uri.encodeComponent(viewId)}/accounts');
+    return ViewAccountList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Bookings across the sources of a view, newest first
+  ///
+  /// `GET /api/v1/views/{viewId}/transactions`
+  Future<ViewTransactionPage> listViewTransactions(
+    String viewId, {
+    String? sourceId,
+    String? accountId,
+    String? category,
+    String? search,
+    String? flow,
+    bool? excludeTransfers,
+    String? from,
+    String? to,
+    int? limit,
+    int? offset,
+  }) async {
+    final response = await transport.send(
+      'GET',
+      '/api/v1/views/${Uri.encodeComponent(viewId)}/transactions',
+      query: {
+        'source_id': sourceId?.toString(),
+        'account_id': accountId?.toString(),
+        'category': category?.toString(),
+        'search': search?.toString(),
+        'flow': flow?.toString(),
+        'exclude_transfers': excludeTransfers?.toString(),
+        'from': from?.toString(),
+        'to': to?.toString(),
+        'limit': limit?.toString(),
+        'offset': offset?.toString(),
+      },
+    );
+    return ViewTransactionPage.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Contracts across the sources of a view
+  ///
+  /// `GET /api/v1/views/{viewId}/contracts`
+  Future<ViewContractList> listViewContracts(String viewId) async {
+    final response = await transport.send('GET', '/api/v1/views/${Uri.encodeComponent(viewId)}/contracts');
+    return ViewContractList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Matched, suggested and rejected transfers between the sources of a view
+  ///
+  /// `GET /api/v1/views/{viewId}/transfers`
+  Future<ViewTransferList> listViewTransfers(String viewId) async {
+    final response = await transport.send('GET', '/api/v1/views/${Uri.encodeComponent(viewId)}/transfers');
+    return ViewTransferList.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Confirm or reject a pair of bookings for the signed-in user (changes no booking)
+  ///
+  /// `PUT /api/v1/views/{viewId}/transfers`
+  Future<StatusResponse> decideViewTransfer(String viewId, {required ViewTransferDecisionRequest body}) async {
+    final response = await transport.send(
+      'PUT',
+      '/api/v1/views/${Uri.encodeComponent(viewId)}/transfers',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
   }
 
   /// Return non-sensitive runtime status (version, DB driver, AI PII redaction mode, demo flags)
@@ -209,12 +672,12 @@ class OmertaApi {
     return ListAuditEventsResponse.fromJson(response.json as Map<String, dynamic>);
   }
 
-  /// List accessible workspaces
+  /// List the caller's workspaces with their role, and what others share with them
   ///
   /// `GET /api/v1/workspaces`
-  Future<ListWorkspacesResponse> listWorkspaces() async {
+  Future<WorkspaceList> listWorkspaces() async {
     final response = await transport.send('GET', '/api/v1/workspaces');
-    return ListWorkspacesResponse.fromJson(response.json as Map<String, dynamic>);
+    return WorkspaceList.fromJson(response.json as Map<String, dynamic>);
   }
 
   /// Create a new workspace with kind (personal, business, household)
@@ -332,6 +795,19 @@ class OmertaApi {
     return Account.fromJson(response.json as Map<String, dynamic>);
   }
 
+  /// What moving this account would change; nothing is written (session admin on both workspaces)
+  ///
+  /// `POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move/preview`
+  Future<MoveResult> previewMoveAccount(String workspaceId, String accountId, {required MoveTargetRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/accounts/${Uri.encodeComponent(accountId)}/move/preview',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return MoveResult.fromJson(response.json as Map<String, dynamic>);
+  }
+
   /// Split a linked account off its primary (or all linked accounts off a primary); the split stays (scope admin)
   ///
   /// `POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/unlink`
@@ -437,7 +913,7 @@ class OmertaApi {
     return ListTransactionsResponse.fromJson(response.json as Map<String, dynamic>);
   }
 
-  /// Update transaction classification (scope admin)
+  /// Update a booking (editors and owners; recipients of an editing share may change category, note and transfer flag)
   ///
   /// `PATCH /api/v1/workspaces/{workspaceId}/transactions/{transactionId}`
   Future<Transaction> updateTransaction(
@@ -729,6 +1205,23 @@ class OmertaApi {
       contentType: 'application/json',
     );
     return Connection.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// What moving this connection would change; nothing is written (session admin on both workspaces)
+  ///
+  /// `POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move/preview`
+  Future<MoveResult> previewMoveConnection(
+    String workspaceId,
+    String connectionId, {
+    required MoveTargetRequest body,
+  }) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/connections/${Uri.encodeComponent(connectionId)}/move/preview',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return MoveResult.fromJson(response.json as Map<String, dynamic>);
   }
 
   /// Generate server-side 4096-bit RSA keypair and self-signed 365-day X.509 PEM certificate (scope admin)

@@ -5,6 +5,7 @@ import {
   CheckCheck,
   Search,
   Sparkles,
+  StickyNote,
   Wand2,
   Repeat,
   X,
@@ -17,6 +18,7 @@ import {
   type CurrencyForecast,
   type Transaction,
 } from '../lib/api';
+import { useAccess } from '../lib/access';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { formatDate, formatMinor } from '../lib/money';
@@ -25,7 +27,7 @@ import { accountTitle } from '../lib/accounts';
 import { BankAvatar } from '../components/AccountsPanel';
 import { TxIcon } from '../components/TxIcon';
 import { ContractFromTxModal } from '../components/ContractFromTxModal';
-import { DuplicateActions, DuplicatePill, TxRow } from '../components/TxRow';
+import { DuplicateActions, DuplicatePill, TxNote, TxRow } from '../components/TxRow';
 import { ActivePersonChip } from '../components/Layout';
 import { buildTxSections, forecastItems, horizonDaysFor, type TxSection } from '../lib/txSections';
 import {
@@ -45,12 +47,14 @@ import {
   Select,
   SkeletonRows,
   StatusPill,
+  Textarea,
 } from '../components/ui';
 
 const PAGE_SIZE = 50;
 
 export function TransactionsPage() {
   const { activeWorkspace, persons, systemStatus, personFilter } = useAuth();
+  const { edit, editBooking } = useAccess();
   const { locale, t } = useI18n();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -94,6 +98,7 @@ export function TransactionsPage() {
   // Rule-from-transaction modal state
   const [ruleModalTx, setRuleModalTx] = useState<Transaction | null>(null);
   const [contractTx, setContractTx] = useState<Transaction | null>(null);
+  const [noteEdit, setNoteEdit] = useState<{ id: string; text: string } | null>(null);
   const [ruleName, setRuleName] = useState('');
   const [ruleCp, setRuleCp] = useState('');
   const [ruleRemit, setRuleRemit] = useState('');
@@ -217,12 +222,16 @@ export function TransactionsPage() {
 
   async function handlePatch(
     txId: string,
-    patch: { category_id?: string; person_id?: string; is_internal_transfer?: boolean }
+    patch: { category_id?: string; person_id?: string; is_internal_transfer?: boolean; note?: string }
   ) {
     if (!activeWorkspace) return;
-    const updated = await api.patchTransaction(activeWorkspace.id, txId, patch);
-    markTransactionRead(activeWorkspace.id, updated);
-    setTransactions((prev) => prev.map((tx) => (tx.id === txId ? updated : tx)));
+    try {
+      const updated = await api.patchTransaction(activeWorkspace.id, txId, patch);
+      markTransactionRead(activeWorkspace.id, updated);
+      setTransactions((prev) => prev.map((tx) => (tx.id === txId ? updated : tx)));
+    } catch (err) {
+      setBanner(err instanceof Error ? err.message : String(err));
+    }
   }
 
   /** Decision on a possible duplicate; a booking that gets hidden leaves the list. */
@@ -265,6 +274,9 @@ export function TransactionsPage() {
         if (item.category_id) sel[item.transaction_id] = true;
       }
       setBatchSelected(sel);
+    } catch (err) {
+      setBatchOpen(false);
+      setBanner(err instanceof Error ? err.message : 'AI suggestion unavailable');
     } finally {
       setBatchLoading(false);
     }
@@ -398,7 +410,7 @@ export function TransactionsPage() {
               <span>{t.transactions.markAllRead}</span>
             </Button>
           )}
-          {systemStatus?.ai_enabled && (
+          {edit && systemStatus?.ai_enabled && (
             <Button variant="secondary" size="sm" onClick={() => void openAIBatchModal()}>
               <Sparkles className="h-4 w-4" />
               <span>{t.phase25.aiBatchSuggest}</span>
@@ -651,7 +663,7 @@ export function TransactionsPage() {
                       >
                         {formatMinor(f.amountMinor, listCurrency, locale, { showSign: true })}
                       </span>
-                      {f.contractId && (
+                      {edit && f.contractId && (
                         <ActionMenu
                           label={`${f.name}: ${t.accounts.menu}`}
                           items={[
@@ -692,7 +704,7 @@ export function TransactionsPage() {
                   }}
                 >
                   <div className="space-y-2 rounded-md bg-muted/30 p-3 mb-2">
-                    <DuplicateActions tx={tx} onDecide={(a) => handleDuplicate(tx, a)} />
+                    {edit && <DuplicateActions tx={tx} onDecide={(a) => handleDuplicate(tx, a)} />}
                     {tx.remittance_info && tx.counterparty_name && (
                       <p className="text-xs text-muted-foreground break-words">{tx.remittance_info}</p>
                     )}
@@ -700,6 +712,7 @@ export function TransactionsPage() {
                       <Select
                         aria-label={t.transactions.allCategories}
                         value={tx.category_id || ''}
+                        disabled={!editBooking(tx.account_id)}
                         onChange={(e) => void handlePatch(tx.id, { category_id: e.target.value })}
                         className="h-9 text-sm"
                       >
@@ -714,6 +727,7 @@ export function TransactionsPage() {
                         <Select
                           aria-label={t.transactions.allPersons}
                           value={effectivePersonId}
+                          disabled={!edit}
                           onChange={(e) => void handlePatch(tx.id, { person_id: e.target.value })}
                           className="h-9 text-sm"
                         >
@@ -726,12 +740,16 @@ export function TransactionsPage() {
                         </Select>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" onClick={() => openRuleModal(tx)}>
+                    {editBooking(tx.account_id) && <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" onClick={() => setNoteEdit({ id: tx.id, text: tx.note || '' })}>
+                        <StickyNote className="h-3.5 w-3.5" />
+                        <span>{tx.note ? t.sharing.note.edit : t.sharing.note.add}</span>
+                      </Button>
+                      {edit && <Button size="sm" variant="outline" onClick={() => openRuleModal(tx)}>
                         <Wand2 className="h-3.5 w-3.5" />
                         <span>{t.transactions.createRuleTitle}</span>
-                      </Button>
-                      {!tx.contract_id && !tx.is_internal_transfer && (
+                      </Button>}
+                      {edit && !tx.contract_id && !tx.is_internal_transfer && (
                         <Button size="sm" variant="outline" onClick={() => setContractTx(tx)}>
                           <Repeat className="h-3.5 w-3.5" />
                           <span>{t.transactions.makeContract}</span>
@@ -747,13 +765,13 @@ export function TransactionsPage() {
                           {tx.is_internal_transfer ? `${t.transactions.internalTransfer} ✓` : t.transactions.markTransfer}
                         </span>
                       </Button>
-                      {systemStatus?.ai_enabled && (
+                      {edit && systemStatus?.ai_enabled && (
                         <Button size="sm" variant="outline" disabled={aiBusyTx === tx.id} onClick={() => void handleAISuggest(tx)}>
                           <Sparkles className="h-3.5 w-3.5" />
                           <span>{t.transactions.aiSuggest}</span>
                         </Button>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 </TxRow>
               );
@@ -819,7 +837,7 @@ export function TransactionsPage() {
                           {formatMinor(f.amountMinor, listCurrency, locale, { showSign: true })}
                         </td>
                         <td className="px-2 py-2 text-right">
-                          {f.contractId && (
+                          {edit && f.contractId && (
                             <ActionMenu
                               label={`${f.name}: ${t.accounts.menu}`}
                               items={[
@@ -903,7 +921,8 @@ export function TransactionsPage() {
                           {tx.remittance_info}
                         </div>
                       )}
-                      {(tx.duplicate_of || tx.duplicate_state === 'suspect') && (
+                      {tx.note && <TxNote note={tx.note} />}
+                      {edit && (tx.duplicate_of || tx.duplicate_state === 'suspect') && (
                         <div className="mt-1.5" title={t.transactions.suspectHint}>
                           <DuplicateActions tx={tx} compact onDecide={(a) => handleDuplicate(tx, a)} />
                         </div>
@@ -916,6 +935,7 @@ export function TransactionsPage() {
                       <Select
                         aria-label="Category"
                         value={tx.category_id || ''}
+                        disabled={!editBooking(tx.account_id)}
                         onChange={(e) => void handlePatch(tx.id, { category_id: e.target.value })}
                         className="h-8 text-xs max-w-[160px]"
                       >
@@ -933,6 +953,7 @@ export function TransactionsPage() {
                         <Select
                           aria-label="Person"
                           value={effectivePersonId}
+                          disabled={!edit}
                           onChange={(e) => void handlePatch(tx.id, { person_id: e.target.value })}
                           className="h-8 text-xs max-w-[130px]"
                         >
@@ -955,14 +976,19 @@ export function TransactionsPage() {
                     </td>
 
                     <td className="py-3 px-4 align-top text-right whitespace-nowrap">
-                      <ActionMenu
+                      {editBooking(tx.account_id) && <ActionMenu
                         items={[
                           {
+                            label: tx.note ? t.sharing.note.edit : t.sharing.note.add,
+                            icon: <StickyNote className="h-3.5 w-3.5 text-primary" />,
+                            onClick: () => setNoteEdit({ id: tx.id, text: tx.note || '' }),
+                          },
+                          ...(edit ? [{
                             label: t.transactions.createRuleTitle,
                             icon: <Wand2 className="h-3.5 w-3.5 text-primary" />,
                             onClick: () => openRuleModal(tx),
-                          },
-                          ...(!tx.contract_id && !tx.is_internal_transfer
+                          }] : []),
+                          ...(edit && !tx.contract_id && !tx.is_internal_transfer
                             ? [
                                 {
                                   label: t.transactions.makeContract,
@@ -978,7 +1004,7 @@ export function TransactionsPage() {
                             icon: <ArrowLeftRight className="h-3.5 w-3.5" />,
                             onClick: () => void handlePatch(tx.id, { is_internal_transfer: !tx.is_internal_transfer }),
                           },
-                          ...(systemStatus?.ai_enabled
+                          ...(edit && systemStatus?.ai_enabled
                             ? [
                                 {
                                   label: t.transactions.aiSuggest,
@@ -989,7 +1015,7 @@ export function TransactionsPage() {
                               ]
                             : []),
                         ]}
-                      />
+                      />}
                     </td>
                   </tr>
                 );
@@ -1007,6 +1033,36 @@ export function TransactionsPage() {
           {loadingMore ? t.transactions.loadingMore : ''}
         </div>
       )}
+
+      <Modal open={!!noteEdit} title={t.sharing.note.label} onClose={() => setNoteEdit(null)} maxWidth="max-w-md">
+        {noteEdit && (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const { id, text } = noteEdit;
+              setNoteEdit(null);
+              void handlePatch(id, { note: text.trim() });
+            }}
+          >
+            <Textarea
+              autoFocus
+              rows={3}
+              maxLength={500}
+              aria-label={t.sharing.note.label}
+              placeholder={t.sharing.note.placeholder}
+              value={noteEdit.text}
+              onChange={(e) => setNoteEdit({ ...noteEdit, text: e.target.value })}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setNoteEdit(null)}>
+                {t.app.cancel}
+              </Button>
+              <Button type="submit">{t.app.save}</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {activeWorkspace && (
         <ContractFromTxModal workspaceId={activeWorkspace.id} tx={contractTx} onClose={() => setContractTx(null)} />

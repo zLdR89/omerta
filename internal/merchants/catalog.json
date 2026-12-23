@@ -1016,5 +1016,165 @@
    "proton ag"
   ],
   "icon": "proton"
+ },
+ {
+  "name": "DKB",
+  "aliases": [
+   "dkb",
+   "deutsche kreditbank"
+  ],
+  "domain": "dkb.de"
+ },
+ {
+  "name": "comdirect",
+  "aliases": [
+   "comdirect"
+  ],
+  "domain": "comdirect.de"
+ },
+ {
+  "name": "Consorsbank",
+  "aliases": [
+   "consorsbank"
+  ],
+  "domain": "consorsbank.de"
+ },
+ {
+  "name": "Postbank",
+  "aliases": [
+   "postbank"
+  ],
+  "domain": "postbank.de"
+ },
+ {
+  "name": "norisbank",
+  "aliases": [
+   "norisbank"
+  ],
+  "domain": "norisbank.de"
+ },
+ {
+  "name": "Volksbank Raiffeisenbank",
+  "aliases": [
+   "volksbank",
+   "vr bank",
+   "raiffeisenbank"
+  ],
+  "domain": "vr.de"
+ },
+ {
+  "name": "GLS Bank",
+  "aliases": [
+   "gls bank",
+   "gls gemeinschaftsbank"
+  ],
+  "domain": "gls.de"
+ },
+ {
+  "name": "HypoVereinsbank",
+  "aliases": [
+   "hypovereinsbank"
+  ],
+  "domain": "hypovereinsbank.de"
+ },
+ {
+  "name": "TARGOBANK",
+  "aliases": [
+   "targobank"
+  ],
+  "domain": "targobank.de"
+ },
+ {
+  "name": "Santander",
+  "aliases": [
+   "santander"
+  ],
+  "domain": "santander.de"
+ },
+ {
+  "name": "Openbank",
+  "aliases": [
+   "openbank"
+  ],
+  "domain": "openbank.de"
+ },
+ {
+  "name": "Barclays",
+  "aliases": [
+   "barclays"
+  ],
+  "domain": "barclays.de"
+ },
+ {
+  "name": "Hanseatic Bank",
+  "aliases": [
+   "hanseatic bank"
+  ],
+  "domain": "hanseaticbank.de"
+ },
+ {
+  "name": "Advanzia",
+  "aliases": [
+   "advanzia"
+  ],
+  "domain": "advanzia.com"
+ },
+ {
+  "name": "bunq",
+  "aliases": [
+   "bunq"
+  ],
+  "domain": "bunq.com"
+ },
+ {
+  "name": "Qonto",
+  "aliases": [
+   "qonto"
+  ],
+  "domain": "qonto.com"
+ },
+ {
+  "name": "Kontist",
+  "aliases": [
+   "kontist"
+  ],
+  "domain": "kontist.com"
+ },
+ {
+  "name": "Holvi",
+  "aliases": [
+   "holvi"
+  ],
+  "domain": "holvi.com"
+ },
+ {
+  "name": "Skrill",
+  "aliases": [
+   "skrill"
+  ],
+  "domain": "skrill.com"
+ },
+ {
+  "name": "American Express",
+  "aliases": [
+   "american express",
+   "amex"
+  ],
+  "domain": "americanexpress.com"
+ },
+ {
+  "name": "PAYBACK",
+  "aliases": [
+   "payback"
+  ],
+  "domain": "payback.de"
+ },
+ {
+  "name": "Miles & More",
+  "aliases": [
+   "miles more",
+   "miles and more"
+  ],
+  "domain": "miles-and-more.com"
  }
 ]

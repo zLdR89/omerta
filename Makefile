@@ -2,7 +2,7 @@ BINARY := bin/omerta
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all web-install web-check web-build site-install site-check site-app-demo site-build site-verify build build-static run demo demo-reset test vet lint security gitleaks check clean docker-build
+.PHONY: all web-install web-check web-build app-web-build site-install site-check site-app-demo site-build site-verify build build-static run demo demo-reset test vet lint security gitleaks check clean docker-build
 
 all: check build
 
@@ -14,6 +14,11 @@ web-check:
 
 web-build:
 	cd web && npm run build
+
+# The app for the browser, served at /m/ (needs Flutter; without it the server answers 404 there).
+# Run it after web-build, which empties web/dist/.
+app-web-build:
+	./mobile/tool/build_server_web.sh
 
 site-install:
 	cd site && npm ci

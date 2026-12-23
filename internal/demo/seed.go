@@ -243,6 +243,7 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		Email:        DemoEmail,
 		PasswordHash: pwHash,
 		Role:         "admin",
+		DisplayName:  "Alex",
 		CreatedAt:    today.AddDate(0, -12, 0),
 	}
 	if err := st.CreateUser(ctx, demoUser); err != nil {
@@ -347,7 +348,17 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		CreatedAt:   today.AddDate(0, -5, 0),
 	}
 
-	for _, c := range []*domain.Connection{connC24, connING, connXLSX} {
+	connPayPal := &domain.Connection{
+		ID:          demoID("conn:personal:paypal"),
+		WorkspaceID: wsPersonal.ID,
+		Provider:    "manual_import",
+		Name:        "PayPal Import",
+		Status:      "active",
+		LastSyncAt:  &lastSync14d,
+		CreatedAt:   today.AddDate(0, -5, 0),
+	}
+
+	for _, c := range []*domain.Connection{connC24, connING, connXLSX, connPayPal} {
 		if err := st.CreateConnection(ctx, c); err != nil {
 			return nil, fmt.Errorf("create connection %s: %w", c.Name, err)
 		}
@@ -376,7 +387,7 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		TransactionsUpdated: 0,
 	})
 
-	// Accounts in Personal (5)
+	// Accounts in Personal (6)
 	primaryIBANHash := vault.HashIBAN(demoPrimaryIBAN)
 	primaryIBANMasked := crypto.MaskIBAN(demoPrimaryIBAN)
 	balUpdated := lastSync2h
@@ -468,11 +479,32 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 		CreatedAt:        today.AddDate(0, -5, 0),
 	}
 
-	for _, a := range []*domain.Account{acctC24Giro, acctPocket, acctINGSavings, acctVisa, acctXLSX} {
+	// A wallet: titled by its provider and shown with the catalog's brand mark.
+	acctPayPal := &domain.Account{
+		ID:               demoID("acct:personal:paypal"),
+		WorkspaceID:      wsPersonal.ID,
+		ConnectionID:     connPayPal.ID,
+		ExternalID:       "paypal-wallet",
+		Name:             "PayPal",
+		BankName:         "PayPal",
+		AccountType:      "wallet",
+		Currency:         "EUR",
+		BalanceMinor:     4215,
+		BalanceUpdatedAt: &lastSync14d,
+		PersonID:         strPtr(alex.ID),
+		CreatedAt:        today.AddDate(0, -5, 0),
+	}
+
+	for _, a := range []*domain.Account{acctC24Giro, acctPocket, acctINGSavings, acctVisa, acctXLSX, acctPayPal} {
 		if err := st.UpsertAccount(ctx, a); err != nil {
 			return nil, fmt.Errorf("upsert account %s: %w", a.Name, err)
 		}
 		summary.Accounts++
+	}
+	// A pocket counts as savings by default. This one pays the household bills, so its type
+	// is set by hand, which later syncs and restarts keep.
+	if err := st.UpdateAccountMetadata(ctx, wsPersonal.ID, acctPocket.ID, store.AccountPatch{AccountType: &acctPocket.AccountType}); err != nil {
+		return nil, fmt.Errorf("set household pocket type: %w", err)
 	}
 
 	// Contracts in Personal (9)
@@ -651,6 +683,18 @@ func Seed(ctx context.Context, st *store.Store, vault *crypto.Vault, opts SeedOp
 	}
 	summary.Devices += devCount
 	summary.AuditEvents += auditCount
+
+	// 5b2. Other people: an editor, a viewer, an open invite and an account share (ADR-0012)
+	if err := seedDemoSharing(ctx, st, vault, demoUser.ID, wsPersonal.ID, alex.ID, sam.ID, today); err != nil {
+		return nil, err
+	}
+
+	// 5b3. A combined view and money moving between its sources (ADR-0013)
+	n, err := seedDemoCombinedView(ctx, st, demoUser.ID, wsPersonal.ID, wsBusiness.ID, personalCats, bizCats, today)
+	if err != nil {
+		return nil, err
+	}
+	summary.Transactions += n
 
 	// 5c. Generated bookings and fixed balances do not add up on their own; lift
 	// balances so the history walked back from today stays plausible.
@@ -1948,7 +1992,7 @@ func seedDemoDevices(ctx context.Context, st *store.Store, userID, personalWSID 
 		Name:        "Demo Phone",
 		Platform:    "ios",
 		Model:       "iPhone",
-		AppVersion:  "0.4.0",
+		AppVersion:  "0.5.0",
 		TokenHash:   auth.HashToken(raw),
 		TokenPrefix: raw[:12],
 		LastSeenAt:  &lastSeen,

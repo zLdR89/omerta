@@ -113,6 +113,10 @@ class Dates {
   Dates._();
 
   static String dayMonth(DateTime d, String locale) => DateFormat('d. MMM', locale).format(d.toLocal());
+
+  /// Without the year: "31.12." or "31 Dec".
+  static String shortDay(DateTime d, String locale) =>
+      DateFormat(locale.startsWith('de') ? 'dd.MM.' : 'd MMM', locale).format(d.toLocal());
   static String short(DateTime d, String locale) =>
       DateFormat(locale.startsWith('de') ? 'dd.MM.yyyy' : 'yyyy-MM-dd', locale).format(d.toLocal());
   static String weekdayLong(DateTime d, String locale) => DateFormat('EEE d. MMM', locale).format(d.toLocal());

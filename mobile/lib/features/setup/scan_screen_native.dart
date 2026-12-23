@@ -7,7 +7,7 @@ import '../../theme/omerta_theme.dart';
 import '../../ui/adaptive.dart';
 import '../../ui/common.dart';
 
-/// Camera QR scanner for the `omerta://pair` code shown in the web settings.
+/// Camera QR scanner for the pairing code of the web settings and for invites.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({super.key});
   @override
@@ -30,16 +30,14 @@ class _ScanScreenState extends State<ScanScreen> {
     for (final b in capture.barcodes) {
       final raw = b.rawValue;
       if (raw == null) continue;
-      final link = PairingLink.parse(raw);
-      if (link == null) {
+      final location = setupLocationFor(raw);
+      if (location == null) {
         setState(() => _hint = context.l10n.setupScanNotOmerta);
         continue;
       }
       _handled = true;
       Haptics.success();
-      context.pushReplacement(
-        Uri(path: '/setup/code', queryParameters: {'url': link.server.toString(), 'secret': link.secret}).toString(),
-      );
+      context.pushReplacement(location);
       return;
     }
   }

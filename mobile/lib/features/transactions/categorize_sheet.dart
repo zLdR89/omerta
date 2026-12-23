@@ -16,7 +16,7 @@ import 'tx_common.dart';
 final txSuggestionProvider = FutureProvider.autoDispose.family<CategorySuggestion?, String>((ref, txId) async {
   final ws = ref.watch(activeWorkspaceProvider);
   final api = ref.watch(apiProvider);
-  if (ws == null || api == null) return null;
+  if (ws == null || api == null || !ref.watch(accessProvider).edit) return null;
   try {
     return await api.suggestCategory(ws.id, txId);
   } catch (_) {
@@ -160,12 +160,13 @@ class _CategoryListState extends ConsumerState<_CategoryList> {
             trailing: c.id == widget.selectedId ? Icon(Icons.check_rounded, color: context.colors.primary) : null,
             onTap: () => Navigator.pop(context, c.id),
           ),
-        ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: const Icon(Icons.add_rounded),
-          title: Text(l.txNewCategory),
-          onTap: _create,
-        ),
+        if (ref.watch(accessProvider).edit)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: const Icon(Icons.add_rounded),
+            title: Text(l.txNewCategory),
+            onTap: _create,
+          ),
       ],
     );
   }

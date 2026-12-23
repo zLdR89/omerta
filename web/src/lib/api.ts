@@ -6,6 +6,11 @@ export type WorkspaceKind = 'personal' | 'business' | 'household';
 export interface AuthStatus {
   initialized: boolean;
   registration_enabled: boolean;
+  registration_mode?: 'invite' | 'open';
+  /** The server can send mail: "forgot password" and the invite's email field. */
+  mail_available?: boolean;
+  /** The server also serves the app for the browser at /m/. */
+  mobile_web?: boolean;
   demo_mode?: boolean;
   demo_sandbox?: boolean;
   demo_hide_badge?: boolean;
@@ -28,6 +33,7 @@ export interface Principal {
   user_id: string;
   email: string;
   role: string;
+  display_name?: string;
   workspace_id?: string;
   scopes?: string[];
   pii_mode?: string;
@@ -39,6 +45,81 @@ export interface Workspace {
   kind: WorkspaceKind;
   default_currency: string;
   created_at: string;
+  /** The caller's role (listings only). */
+  role?: WorkspaceRole;
+  /** The person the caller is in this workspace. */
+  person_id?: string;
+  /** Set by the client on entries that are only accounts someone else shares. */
+  share?: SharedEntry;
+}
+
+export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
+export type ShareAccess = 'view' | 'edit';
+
+/** Accounts another workspace shares with the caller; `id` is that workspace's id. */
+export interface SharedEntry {
+  id: string;
+  shared_by: string;
+  access: ShareAccess;
+  default_currency: string;
+  account_ids: string[];
+  edit_account_ids: string[];
+}
+
+export interface Member {
+  user_id: string;
+  name: string;
+  email?: string;
+  role: WorkspaceRole;
+  person_id?: string;
+  joined_at: string;
+}
+
+export interface Share {
+  id: string;
+  name: string;
+  email: string;
+  access: ShareAccess;
+  accounts: { account_id: string; access: ShareAccess }[];
+  created_at: string;
+}
+
+export interface Invite {
+  id: string;
+  kind: 'workspace' | 'share' | 'server' | 'password_reset';
+  role?: WorkspaceRole;
+  person_id?: string;
+  access?: ShareAccess;
+  account_ids?: string[];
+  created_at: string;
+  expires_at: string;
+}
+
+export interface InviteOffer {
+  invite: Invite;
+  secret: string;
+  path: string;
+  mail_sent: boolean;
+}
+
+export interface InviteInfo {
+  kind: Invite['kind'];
+  workspace_name?: string;
+  invited_by: string;
+  role?: WorkspaceRole;
+  access?: ShareAccess;
+  account_count?: number;
+  expires_at: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  role: 'admin' | 'user';
+  display_name: string;
+  disabled_at?: string;
+  created_at: string;
+  workspace_count: number;
 }
 
 export interface Person {
@@ -69,7 +150,9 @@ export interface Account {
   product?: string;
   /** Own group ("Urlaub") or a pinned purpose ("@savings"); empty: derived from the type. */
   group_name?: string;
-  /** Server path of the bank's stored logo, if Omerta has one. */
+  /** Company a card is co-branded with; the card is titled with its product, not the bank. */
+  brand?: string;
+  /** Server path of the card brand's or bank's logo, if Omerta has one. */
   bank_logo?: string;
   /** The user's own display name; wins over derived names. */
   nickname?: string;
@@ -110,6 +193,8 @@ export interface Transaction {
   /** API path of the recognised merchant's logo (".svg" = brand mark). */
   merchant_logo?: string;
   remittance_info?: string;
+  /** The users' own note. */
+  note?: string;
   status: 'booked' | 'pending';
   category_id?: string | null;
   contract_id?: string | null;
@@ -262,6 +347,8 @@ export interface AuditEvent {
   workspace_id?: string;
   action: string;
   detail: string;
+  /** Who did it (workspace listing only). */
+  actor_name?: string;
   created_at: string;
 }
 
@@ -423,6 +510,91 @@ export interface FXRate {
   updated_at: string;
 }
 
+/** A workspace or a share as part of a combined view; `id` is the workspace id. */
+export interface ViewSource {
+  id: string;
+  kind: 'workspace' | 'share';
+  name?: string;
+  workspace_kind?: string;
+  shared_by?: string;
+  access: string;
+  default_currency: string;
+}
+
+/** A saved selection of sources; `sources` holds only what the user may see now. */
+export interface CombinedView {
+  id: string;
+  name: string;
+  target_currency: string;
+  start: boolean;
+  sources: ViewSource[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CombinedViewInput {
+  name?: string;
+  target_currency?: string;
+  start?: boolean;
+  source_ids: string[];
+}
+
+/** Categories of all sources with the same name, merged. */
+export interface ViewCategory {
+  key: string;
+  name: string;
+  icon?: string;
+  color?: string;
+}
+
+export interface ViewAccount {
+  source_id: string;
+  account: Account;
+}
+
+export type TransferReason = 'confirmed' | 'iban' | 'name' | 'text';
+
+export interface ViewTransaction {
+  source_id: string;
+  transaction: Transaction;
+  category?: ViewCategory;
+  /** Counts as a transfer in this view. */
+  transfer: boolean;
+  /** The matching booking in another source. */
+  partner?: { source_id: string; transaction_id: string; reason: TransferReason };
+}
+
+export interface ViewTransfer {
+  from: ViewTransaction;
+  to: ViewTransaction;
+  reason?: TransferReason;
+}
+
+export interface ViewTransferList {
+  matched: ViewTransfer[];
+  suggestions: ViewTransfer[];
+  rejected: ViewTransfer[];
+}
+
+export interface ViewContractList {
+  contracts: Array<{ source_id: string; contract: Contract; category?: ViewCategory; monthly_minor: number; transfer: boolean }>;
+  target_currency: string;
+  missing_currencies: string[];
+  monthly_expenses_minor: number;
+  monthly_income_minor: number;
+}
+
+export interface ViewSummary {
+  view: CombinedView;
+  net_worth: ConsolidatedNetWorth;
+  by_source: Array<{ source_id: string; cash_minor: number; portfolio_minor: number; total_minor: number; accounts_count: number }>;
+  monthly: MonthlyCashflowBucket[];
+  by_category: MonthlyCategorySpend[];
+  balance_history: MonthlyBalance[];
+  transfers: { matched: number; suggested: number };
+  missing_currencies: string[];
+}
+
 export interface ConsolidatedNetWorth {
   target_currency: string;
   cash_balance_minor: number;
@@ -483,6 +655,24 @@ export interface FinTSSyncResponse {
   challenge_text?: string;
   transactions_added?: number;
   transactions_updated?: number;
+}
+
+export type AIProvider = 'openai_compatible' | 'openai' | 'anthropic' | 'gemini';
+
+export interface AISettingsPayload {
+  provider: AIProvider;
+  base_url: string;
+  model: string;
+  /** Omitted: keep the stored key. Empty: remove it. */
+  api_key?: string;
+  pii_mode: 'disabled' | 'strict' | 'balanced' | 'full';
+  category_prompt: string;
+}
+
+export interface AISettings extends Omit<AISettingsPayload, 'api_key'> {
+  source: 'none' | 'environment' | 'settings';
+  has_api_key: boolean;
+  default_category_prompt: string;
 }
 
 export interface BatchCategorySuggestion {
@@ -600,6 +790,23 @@ export interface AccountMergeResult {
   dry_run: boolean;
 }
 
+/** What moving accounts to another workspace changes; the preview has the same numbers. */
+export interface MoveResult {
+  dry_run: boolean;
+  accounts: number;
+  transactions: number;
+  categorized: number;
+  categories_matched: string[];
+  categories_created: string[];
+  contracts_cleared: number;
+  persons_cleared: number;
+  account_persons_cleared: number;
+  transfers_reopened: number;
+  shares_ended: number;
+  links_split: number;
+  connection_moved: boolean;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -679,8 +886,91 @@ export const api = {
     }),
   logout: () => request<{ status: string }>('/api/v1/auth/logout', { method: 'POST' }),
 
+  // Own account and password reset
+  updateMe: (displayName: string) =>
+    request<Principal>('/api/v1/auth/me', { method: 'PATCH', body: JSON.stringify({ display_name: displayName }) }),
+  changePassword: (current: string, next: string) =>
+    request<{ status: string }>('/api/v1/auth/me/password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: current, new_password: next }),
+    }),
+  requestPasswordReset: (email: string) =>
+    request<{ status: string }>('/api/v1/auth/password-reset', { method: 'POST', body: JSON.stringify({ email }) }),
+  redeemPasswordReset: (secret: string, newPassword: string) =>
+    request<{ status: string }>('/api/v1/auth/password-reset/redeem', {
+      method: 'POST',
+      body: JSON.stringify({ secret, new_password: newPassword }),
+    }),
+
+  // Invites, members and account shares
+  lookupInvite: (secret: string) =>
+    request<InviteInfo>('/api/v1/invites/lookup', { method: 'POST', body: JSON.stringify({ secret }) }),
+  acceptInvite: (payload: { secret: string; email?: string; password?: string; display_name?: string }) =>
+    request<{ kind: Invite['kind']; workspace_id: string | null; registered: boolean }>('/api/v1/invites/accept', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listMembers: (wsId: string) => request<{ members: Member[] }>(`/api/v1/workspaces/${wsId}/members`),
+  updateMember: (wsId: string, userId: string, payload: { role?: WorkspaceRole; person_id?: string }) =>
+    request<{ members: Member[] }>(`/api/v1/workspaces/${wsId}/members/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  removeMember: (wsId: string, userId: string) =>
+    request<void>(`/api/v1/workspaces/${wsId}/members/${userId}`, { method: 'DELETE' }),
+  leaveWorkspace: (wsId: string) => request<void>(`/api/v1/workspaces/${wsId}/members/me`, { method: 'DELETE' }),
+  listShares: (wsId: string) => request<{ shares: Share[] }>(`/api/v1/workspaces/${wsId}/shares`),
+  updateShare: (wsId: string, shareId: string, payload: { access?: ShareAccess; account_ids?: string[] }) =>
+    request<{ shares: Share[] }>(`/api/v1/workspaces/${wsId}/shares/${shareId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  endShare: (wsId: string, shareId: string) =>
+    request<void>(`/api/v1/workspaces/${wsId}/shares/${shareId}`, { method: 'DELETE' }),
+  giveUpShare: (wsId: string) => request<void>(`/api/v1/workspaces/${wsId}/shares/me`, { method: 'DELETE' }),
+  listInvites: (wsId: string) => request<{ invites: Invite[] }>(`/api/v1/workspaces/${wsId}/invites`),
+  createInvite: (
+    wsId: string,
+    payload: {
+      kind: 'workspace' | 'share';
+      role?: WorkspaceRole;
+      person_id?: string;
+      access?: ShareAccess;
+      account_ids?: string[];
+      email?: string;
+    }
+  ) => request<InviteOffer>(`/api/v1/workspaces/${wsId}/invites`, { method: 'POST', body: JSON.stringify(payload) }),
+  revokeInvite: (wsId: string, inviteId: string) =>
+    request<void>(`/api/v1/workspaces/${wsId}/invites/${inviteId}`, { method: 'DELETE' }),
+  listWorkspaceAudit: (wsId: string) => request<{ events: AuditEvent[] }>(`/api/v1/workspaces/${wsId}/audit-events`),
+
+  // Instance admin
+  listUsers: () => request<{ users: AdminUser[] }>('/api/v1/admin/users'),
+  setUserDisabled: (userId: string, disabled: boolean) =>
+    request<{ users: AdminUser[] }>(`/api/v1/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify({ disabled }) }),
+  deleteUser: (userId: string) => request<void>(`/api/v1/admin/users/${userId}`, { method: 'DELETE' }),
+  createResetLink: (userId: string) =>
+    request<InviteOffer>(`/api/v1/admin/users/${userId}/reset-link`, { method: 'POST' }),
+  listServerInvites: () => request<{ invites: Invite[] }>('/api/v1/admin/invites'),
+  createServerInvite: (email?: string) =>
+    request<InviteOffer>('/api/v1/admin/invites', { method: 'POST', body: JSON.stringify(email ? { email } : {}) }),
+  revokeServerInvite: (inviteId: string) => request<void>(`/api/v1/admin/invites/${inviteId}`, { method: 'DELETE' }),
+  sendTestMail: () => request<{ status: string }>('/api/v1/admin/mail/test', { method: 'POST' }),
+
+  getAISettings: () => request<AISettings>('/api/v1/admin/ai'),
+  updateAISettings: (payload: AISettingsPayload) =>
+    request<AISettings>('/api/v1/admin/ai', { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteAISettings: () => request<AISettings>('/api/v1/admin/ai', { method: 'DELETE' }),
+  testAISettings: (payload: AISettingsPayload) =>
+    request<{ category_name: string; confidence: number; duration_ms: number }>('/api/v1/admin/ai/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listAIModels: (payload: AISettingsPayload) =>
+    request<{ models: string[] }>('/api/v1/admin/ai/models', { method: 'POST', body: JSON.stringify(payload) }),
+
   // Workspaces
-  listWorkspaces: () => request<{ workspaces: Workspace[] }>('/api/v1/workspaces'),
+  listWorkspaces: () => request<{ workspaces: Workspace[]; shared?: SharedEntry[] }>('/api/v1/workspaces'),
   createWorkspace: (payload: { name: string; kind: WorkspaceKind; default_currency: string }) =>
     request<Workspace>('/api/v1/workspaces', { method: 'POST', body: JSON.stringify(payload) }),
   updateWorkspace: (wsId: string, payload: { name?: string; kind?: WorkspaceKind; default_currency?: string }) =>
@@ -714,10 +1004,29 @@ export const api = {
       body: JSON.stringify({ account_ids: accountIds }),
     }),
   moveAccount: (wsId: string, accountId: string, targetWorkspaceId: string) =>
-    request<Account>(`/api/v1/workspaces/${wsId}/accounts/${accountId}/move`, {
+    request<Account & { move?: MoveResult }>(`/api/v1/workspaces/${wsId}/accounts/${accountId}/move`, {
       method: 'POST',
       body: JSON.stringify({ target_workspace_id: targetWorkspaceId }),
     }),
+  previewMoveAccount: (wsId: string, accountId: string, targetWorkspaceId: string) =>
+    request<MoveResult>(`/api/v1/workspaces/${wsId}/accounts/${accountId}/move/preview`, {
+      method: 'POST',
+      body: JSON.stringify({ target_workspace_id: targetWorkspaceId }),
+    }),
+  // Combined views: read only, except for the saved selection and the user's own decisions.
+  listViews: () => request<{ views: CombinedView[] }>('/api/v1/views'),
+  createView: (body: CombinedViewInput) => request<CombinedView>('/api/v1/views', { method: 'POST', body: JSON.stringify(body) }),
+  updateView: (id: string, body: CombinedViewInput) =>
+    request<CombinedView>(`/api/v1/views/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteView: (id: string) => request<{ status: string }>(`/api/v1/views/${id}`, { method: 'DELETE' }),
+  viewSummary: (id: string, months: number) => request<ViewSummary>(`/api/v1/views/${id}/summary${qs({ months })}`),
+  viewAccounts: (id: string) => request<{ accounts: ViewAccount[] }>(`/api/v1/views/${id}/accounts`),
+  viewTransactions: (id: string, params: Record<string, string | number | boolean | undefined>) =>
+    request<{ transactions: ViewTransaction[]; total: number }>(`/api/v1/views/${id}/transactions${qs(params)}`),
+  viewContracts: (id: string) => request<ViewContractList>(`/api/v1/views/${id}/contracts`),
+  viewTransfers: (id: string) => request<ViewTransferList>(`/api/v1/views/${id}/transfers`),
+  decideViewTransfer: (id: string, body: { from_id: string; to_id: string; decision: 'confirmed' | 'rejected' | 'auto' }) =>
+    request<{ status: string }>(`/api/v1/views/${id}/transfers`, { method: 'PUT', body: JSON.stringify(body) }),
   listMergeSuggestions: (wsId: string) =>
     request<{ suggestions: AccountMergeSuggestion[] }>(`/api/v1/workspaces/${wsId}/accounts/merge-suggestions`),
   unlinkAccount: (wsId: string, accountId: string) =>
@@ -765,6 +1074,7 @@ export const api = {
       person_id?: string;
       counterparty_name?: string;
       is_internal_transfer?: boolean;
+      note?: string;
     }
   ) =>
     request<Transaction>(`/api/v1/workspaces/${wsId}/transactions/${txId}`, {
@@ -840,7 +1150,12 @@ export const api = {
   deleteConnection: (wsId: string, connId: string) =>
     request<void>(`/api/v1/workspaces/${wsId}/connections/${connId}`, { method: 'DELETE' }),
   moveConnection: (wsId: string, connId: string, targetWorkspaceId: string) =>
-    request<Connection>(`/api/v1/workspaces/${wsId}/connections/${connId}/move`, {
+    request<Connection & { move?: MoveResult }>(`/api/v1/workspaces/${wsId}/connections/${connId}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ target_workspace_id: targetWorkspaceId }),
+    }),
+  previewMoveConnection: (wsId: string, connId: string, targetWorkspaceId: string) =>
+    request<MoveResult>(`/api/v1/workspaces/${wsId}/connections/${connId}/move/preview`, {
       method: 'POST',
       body: JSON.stringify({ target_workspace_id: targetWorkspaceId }),
     }),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../api/generated/models.dart';
 import '../../core/api.dart';
+import '../../data/access.dart';
 import '../../data/providers.dart';
 import '../../theme/omerta_theme.dart';
 import '../../ui/admin.dart';
@@ -11,11 +12,12 @@ import '../../ui/common.dart';
 import '../../ui/glass.dart';
 import '../../ui/page.dart';
 import '../../ui/sheets.dart';
+import 'move_account.dart';
 
 class WorkspacesScreen extends ConsumerWidget {
   const WorkspacesScreen({super.key});
 
-  Future<void> _editWorkspace(BuildContext context, WidgetRef ref, {Workspace? ws}) async {
+  Future<void> editWorkspace(BuildContext context, WidgetRef ref, {Workspace? ws}) async {
     final l = context.l10n;
     final name = await promptText(
       context,
@@ -37,10 +39,10 @@ class WorkspacesScreen extends ConsumerWidget {
             )
           : api.updateWorkspace(ws.id, body: WorkspaceUpdateRequest(name: name)),
     );
-    if (r != null) ref.invalidate(workspacesProvider);
+    if (r != null) ref.invalidate(workspaceListProvider);
   }
 
-  Future<void> _editPerson(BuildContext context, WidgetRef ref, {Person? p}) async {
+  Future<void> editPerson(BuildContext context, WidgetRef ref, {Person? p}) async {
     final l = context.l10n;
     final nameCtrl = TextEditingController(text: p?.name ?? '');
     final shortCtrl = TextEditingController(text: p?.shortName ?? '');
@@ -108,6 +110,30 @@ class WorkspacesScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _giveUp(BuildContext context, WidgetRef ref, SharedEntry s) async {
+    final l = context.l10n;
+    final ok = await confirmAction(
+      context,
+      title: l.shareGiveUpTitle(s.sharedBy),
+      message: l.memberLeaveBody,
+      confirmLabel: l.shareGiveUp,
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    final api = ref.read(apiProvider)!;
+    await runAdmin<bool>(
+      context,
+      ref,
+      title: l.shareGiveUp,
+      subject: s.sharedBy,
+      action: () async {
+        await api.leaveShare(s.id);
+        return true;
+      },
+    );
+    ref.invalidate(workspaceListProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
@@ -115,11 +141,13 @@ class WorkspacesScreen extends ConsumerWidget {
     final persons = ref.watch(personsProvider);
     final allAccounts = ref.watch(allAccountsProvider);
     final active = ref.watch(activeWorkspaceProvider);
+    final access = ref.watch(accessProvider);
+    final shares = ref.watch(sharedEntriesProvider);
     final wsMap = {for (final w in workspaces.value ?? const <Workspace>[]) w.id: w};
     return OmertaPage(
       title: l.workspacesTitle,
       onRefresh: () async {
-        ref.invalidate(workspacesProvider);
+        ref.invalidate(workspaceListProvider);
         ref.invalidate(personsProvider);
         ref.invalidate(allAccountsProvider);
       },
@@ -130,11 +158,11 @@ class WorkspacesScreen extends ConsumerWidget {
             children: [
               GroupHeader(
                 l.workspacesTitle,
-                trailing: TextButton(onPressed: () => _editWorkspace(context, ref), child: Text(l.add)),
+                trailing: TextButton(onPressed: () => editWorkspace(context, ref), child: Text(l.add)),
               ),
               AsyncBody<List<Workspace>>(
                 value: workspaces,
-                onRetry: () => ref.invalidate(workspacesProvider),
+                onRetry: () => ref.invalidate(workspaceListProvider),
                 builder: (list) => GlassCard(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Column(
@@ -147,7 +175,11 @@ class WorkspacesScreen extends ConsumerWidget {
                           ),
                           title: Text(w.name),
                           subtitle: Text(
-                            '${l.workspaceKind(w.kind)} · ${w.defaultCurrency}',
+                            [
+                              l.workspaceKind(w.kind),
+                              w.defaultCurrency,
+                              if (!Access.of(w).manage) l.memberRole(w.role ?? ''),
+                            ].join(' · '),
                             style: dataStyle(
                               context,
                               size: 12,
@@ -157,15 +189,35 @@ class WorkspacesScreen extends ConsumerWidget {
                           ),
                           trailing: w.id == active?.id ? StatusPill(l.active, tone: Tone.brass) : null,
                           onTap: () => selectWorkspace(ref, w.id),
-                          onLongPress: () => _editWorkspace(context, ref, ws: w),
+                          onLongPress: Access.of(w).manage ? () => editWorkspace(context, ref, ws: w) : null,
                         ),
                     ],
                   ),
                 ),
               ),
+              if (shares.isNotEmpty) ...[
+                GroupHeader(l.sharedWithMe),
+                GlassCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Column(
+                    children: [
+                      for (final s in shares)
+                        ListTile(
+                          leading: InitialBadge(InitialBadge.initialOf(s.sharedBy), circle: true, tone: Tone.info),
+                          title: Text(l.sharedBy(s.sharedBy)),
+                          subtitle: Text(l.shareAccess(s.access)),
+                          trailing: TextButton(onPressed: () => _giveUp(context, ref, s), child: Text(l.shareGiveUp)),
+                          onTap: () => selectWorkspace(ref, s.id),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               GroupHeader(
                 l.personsTitle,
-                trailing: TextButton(onPressed: () => _editPerson(context, ref), child: Text(l.add)),
+                trailing: access.edit
+                    ? TextButton(onPressed: () => editPerson(context, ref), child: Text(l.add))
+                    : null,
               ),
               AsyncBody<List<Person>>(
                 value: persons,
@@ -185,38 +237,40 @@ class WorkspacesScreen extends ConsumerWidget {
                                 ),
                                 title: Text(p.name),
                                 subtitle: p.isShared ? Text(l.personShared) : null,
-                                trailing: PopupMenuButton<String>(
-                                  onSelected: (v) async {
-                                    if (v == 'rename') return _editPerson(context, ref, p: p);
-                                    final ok = await confirmAction(
-                                      context,
-                                      title: l.personDeleteTitle(p.name),
-                                      confirmLabel: l.delete,
-                                      destructive: true,
-                                    );
-                                    if (!ok || !context.mounted) return;
-                                    final ws = ref.read(activeWorkspaceProvider)!;
-                                    final api = ref.read(apiProvider)!;
-                                    final r = await runAdmin(
-                                      context,
-                                      ref,
-                                      title: l.delete,
-                                      subject: p.name,
-                                      action: () async {
-                                        await api.deletePerson(ws.id, p.id);
-                                        return true;
-                                      },
-                                    );
-                                    if (r == true) {
-                                      ref.invalidate(personsProvider);
-                                      ref.invalidate(workspacePersonsProvider(ws.id));
-                                    }
-                                  },
-                                  itemBuilder: (_) => [
-                                    PopupMenuItem(value: 'rename', child: Text(l.personRename)),
-                                    PopupMenuItem(value: 'delete', child: Text(l.delete)),
-                                  ],
-                                ),
+                                trailing: !access.edit
+                                    ? null
+                                    : PopupMenuButton<String>(
+                                        onSelected: (v) async {
+                                          if (v == 'rename') return editPerson(context, ref, p: p);
+                                          final ok = await confirmAction(
+                                            context,
+                                            title: l.personDeleteTitle(p.name),
+                                            confirmLabel: l.delete,
+                                            destructive: true,
+                                          );
+                                          if (!ok || !context.mounted) return;
+                                          final ws = ref.read(activeWorkspaceProvider)!;
+                                          final api = ref.read(apiProvider)!;
+                                          final r = await runAdmin(
+                                            context,
+                                            ref,
+                                            title: l.delete,
+                                            subject: p.name,
+                                            action: () async {
+                                              await api.deletePerson(ws.id, p.id);
+                                              return true;
+                                            },
+                                          );
+                                          if (r == true) {
+                                            ref.invalidate(personsProvider);
+                                            ref.invalidate(workspacePersonsProvider(ws.id));
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          PopupMenuItem(value: 'rename', child: Text(l.personRename)),
+                                          PopupMenuItem(value: 'delete', child: Text(l.delete)),
+                                        ],
+                                      ),
                               ),
                           ],
                         ),
@@ -236,12 +290,14 @@ class WorkspacesScreen extends ConsumerWidget {
                               _AllAccountTile(
                                 account: a,
                                 workspace: wsMap[a.workspaceId],
-                                onTap: () => showOmertaSheet<void>(
-                                  context,
-                                  initial: 0.6,
-                                  detents: const [0.6, 0.9],
-                                  builder: (ctx, scroll) => _ManageAccountSheet(account: a, scroll: scroll),
-                                ),
+                                onTap: !Access.of(wsMap[a.workspaceId]).edit
+                                    ? null
+                                    : () => showOmertaSheet<void>(
+                                        context,
+                                        initial: 0.6,
+                                        detents: const [0.6, 0.9],
+                                        builder: (ctx, scroll) => _ManageAccountSheet(account: a, scroll: scroll),
+                                      ),
                               ),
                           ],
                         ),
@@ -259,7 +315,7 @@ class _AllAccountTile extends ConsumerWidget {
   const _AllAccountTile({required this.account, required this.workspace, required this.onTap});
   final Account account;
   final Workspace? workspace;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -298,6 +354,17 @@ class _ManageAccountSheetState extends ConsumerState<_ManageAccountSheet> {
   Future<void> _moveWorkspace(Workspace target) async {
     final api = ref.read(apiProvider);
     if (api == null || _saving || target.id == _workspaceId) return;
+    if (!await confirmMove(
+          context,
+          ref,
+          api,
+          workspaceId: _workspaceId,
+          accountId: widget.account.id,
+          target: target,
+        ) ||
+        !mounted) {
+      return;
+    }
     final prevWs = _workspaceId;
     final prevPerson = _personId;
     setState(() {
@@ -353,7 +420,11 @@ class _ManageAccountSheetState extends ConsumerState<_ManageAccountSheet> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final a = widget.account;
-    final workspaces = ref.watch(workspacesProvider).value ?? const <Workspace>[];
+    final all = ref.watch(workspacesProvider).value ?? const <Workspace>[];
+    // Moving needs both workspaces to be the user's own.
+    final workspaces = Access.of(all.where((w) => w.id == _workspaceId).firstOrNull).manage
+        ? all.where((w) => Access.of(w).manage).toList()
+        : const <Workspace>[];
     final persons = ref.watch(workspacePersonsProvider(_workspaceId)).value ?? const <Person>[];
     return ListView(
       controller: widget.scroll,

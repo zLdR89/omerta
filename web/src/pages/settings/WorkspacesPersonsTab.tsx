@@ -1,22 +1,26 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileJson, FileSpreadsheet, Layers, Plus, Trash2, Upload, Wallet } from 'lucide-react';
+import { Download, FileJson, FileSpreadsheet, Layers, Plus, Share2, Trash2, Upload, Wallet } from 'lucide-react';
 import { api, type Account, type Person, type Workspace, type WorkspaceKind } from '../../lib/api';
+import { accessOf } from '../../lib/access';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { formatMinor } from '../../lib/money';
 import { formatAccountLabel } from '../../lib/formatters';
 import { accountSubtitle } from '../../lib/accounts';
+import { MoveDialog } from '../../components/MoveDialog';
 import {
   Button,
   GlassPanel,
   InfoTip,
   Input,
   Select,
+  StatusPill,
   WorkspaceKindBadge,
 } from '../../components/ui';
 
 export function WorkspacesPersonsTab() {
-  const { workspaces, activeWorkspace, refreshWorkspaces, setActiveWorkspaceId } = useAuth();
+  const { workspaces, sharedWorkspaces = [], activeWorkspace, refreshWorkspaces, setActiveWorkspaceId } = useAuth();
+  const owned = useMemo(() => workspaces.filter((w) => accessOf(w).manage), [workspaces]);
   const { locale, t } = useI18n();
 
   const [wsName, setWsName] = useState('');
@@ -28,7 +32,7 @@ export function WorkspacesPersonsTab() {
 
   const [allAccounts, setAllAccounts] = useState<Account[]>([]);
   const [personsByWorkspace, setPersonsByWorkspace] = useState<Record<string, Person[]>>({});
-  const [movingId, setMovingId] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ account: Account; target: string } | null>(null);
   const [assigningPersonId, setAssigningPersonId] = useState<string | null>(null);
   const [banner, setBanner] = useState('');
   const [error, setError] = useState('');
@@ -76,7 +80,7 @@ export function WorkspacesPersonsTab() {
     return m;
   }, [workspaces]);
 
-  const effectiveExportWsId = exportWsId || activeWorkspace?.id || workspaces[0]?.id || '';
+  const effectiveExportWsId = exportWsId || (owned.find((w) => w.id === activeWorkspace?.id) ?? owned[0])?.id || '';
 
   async function handleCreateWorkspace(e: React.FormEvent) {
     e.preventDefault();
@@ -129,22 +133,17 @@ export function WorkspacesPersonsTab() {
     }
   }
 
-  async function handleReassignWorkspace(acc: Account, targetWorkspaceId: string) {
-    if (!targetWorkspaceId || targetWorkspaceId === acc.workspace_id) return;
-    setMovingId(acc.id);
+  async function handleGiveUp(ws: Workspace) {
+    if (!window.confirm(t.sharing.shared.giveUpConfirm.replace('{name}', ws.share?.shared_by ?? ''))) return;
     setError('');
-    setBanner('');
     try {
-      await api.moveAccount(acc.workspace_id, acc.id, targetWorkspaceId);
-      const dstName = workspaceMap.get(targetWorkspaceId)?.name || targetWorkspaceId;
-      setBanner(`"${formatAccountLabel(acc, t.accountTypes)}" → ${dstName}`);
-      await loadAllAccounts();
+      await api.giveUpShare(ws.id);
+      await refreshWorkspaces();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to move account');
-    } finally {
-      setMovingId(null);
+      setError(err instanceof Error ? err.message : String(err));
     }
   }
+
 
   async function handleAssignPerson(acc: Account, newPersonId: string) {
     if ((acc.person_id || '') === newPersonId) return;
@@ -214,14 +213,16 @@ export function WorkspacesPersonsTab() {
               <div className="flex items-center gap-2 flex-wrap">
                 <Input
                   defaultValue={ws.name}
+                  disabled={!accessOf(ws).manage}
                   onBlur={(e) => void handleRenameWorkspace(ws, e.target.value)}
                   className="h-8 w-44 font-semibold"
                 />
                 <WorkspaceKindBadge kind={ws.kind} label={t.workspaceKinds[ws.kind] || ws.kind} />
                 <span className="font-data text-xs text-muted-foreground">{ws.default_currency}</span>
+                {!accessOf(ws).manage && <StatusPill tone="neutral">{t.sharing.roles[accessOf(ws).role]}</StatusPill>}
               </div>
 
-              <div className="flex items-center gap-2">
+              {accessOf(ws).manage && <div className="flex items-center gap-2">
                 <Select
                   value={ws.kind}
                   onChange={(e) => void handleUpdateWorkspaceKind(ws, e.target.value as WorkspaceKind)}
@@ -231,12 +232,12 @@ export function WorkspacesPersonsTab() {
                   <option value="business">{t.workspaceKinds.business}</option>
                   <option value="household">{t.workspaceKinds.household}</option>
                 </Select>
-                {workspaces.length > 1 && (
+                {owned.length > 1 && (
                   <Button size="sm" variant="ghost" onClick={() => void handleDeleteWorkspace(ws)} aria-label={t.app.delete}>
                     <Trash2 className="h-3.5 w-3.5 status-critical" />
                   </Button>
                 )}
-              </div>
+              </div>}
             </div>
           ))}
         </div>
@@ -266,6 +267,31 @@ export function WorkspacesPersonsTab() {
         </form>
       </GlassPanel>
 
+      {sharedWorkspaces.length > 0 && (
+        <GlassPanel className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Share2 className="h-4 w-4 text-primary" />
+            <div>
+              <h2 className="text-base font-bold">{t.sharing.shared.title}</h2>
+              <p className="text-xs text-muted-foreground">{t.sharing.shared.subtitle}</p>
+            </div>
+          </div>
+          <ul className="divide-y divide-border">
+            {sharedWorkspaces.map((ws) => (
+              <li key={ws.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  {ws.name}
+                  <StatusPill tone="neutral">{t.sharing.access[ws.share?.access ?? 'view']}</StatusPill>
+                </span>
+                <Button size="sm" variant="outline" onClick={() => void handleGiveUp(ws)}>
+                  {t.sharing.shared.giveUp}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </GlassPanel>
+      )}
+
       {/* Unified All-Accounts Table Across ALL Workspaces */}
       <GlassPanel className="space-y-4">
         <div className="flex items-start justify-between gap-2">
@@ -287,7 +313,7 @@ export function WorkspacesPersonsTab() {
             {allAccounts.map((acc) => {
               const ownerWs = workspaceMap.get(acc.workspace_id);
               const wsPersons = personsByWorkspace[acc.workspace_id] || [];
-              const busy = movingId === acc.id || assigningPersonId === acc.id;
+              const busy = assigningPersonId === acc.id;
               return (
                 <div
                   key={acc.id}
@@ -314,12 +340,14 @@ export function WorkspacesPersonsTab() {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Select
                       value={acc.workspace_id}
-                      disabled={workspaces.length < 2 || busy}
-                      onChange={(e) => void handleReassignWorkspace(acc, e.target.value)}
+                      disabled={owned.length < 2 || !accessOf(ownerWs).manage || busy}
+                      onChange={(e) => {
+                        if (e.target.value !== acc.workspace_id) setMoving({ account: acc, target: e.target.value });
+                      }}
                       className="h-8 text-xs min-w-[160px]"
                       aria-label={t.settings.workspaces.targetWorkspace}
                     >
-                      {workspaces.map((w) => (
+                      {workspaces.filter((w) => w.id === acc.workspace_id || accessOf(w).manage).map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.name} ({t.workspaceKinds[w.kind] || w.kind})
                         </option>
@@ -327,7 +355,7 @@ export function WorkspacesPersonsTab() {
                     </Select>
                     <Select
                       value={acc.person_id || ''}
-                      disabled={(wsPersons.length === 0 && !acc.person_id) || busy}
+                      disabled={(wsPersons.length === 0 && !acc.person_id) || !accessOf(ownerWs).edit || busy}
                       onChange={(e) => void handleAssignPerson(acc, e.target.value)}
                       className="h-8 text-xs min-w-[140px]"
                       aria-label={t.dashboard.assignPerson}
@@ -347,6 +375,25 @@ export function WorkspacesPersonsTab() {
         )}
       </GlassPanel>
 
+      {moving && (
+        <MoveDialog
+          subject={{
+            kind: 'account',
+            id: moving.account.id,
+            label: formatAccountLabel(moving.account, t.accountTypes),
+            workspaceId: moving.account.workspace_id,
+          }}
+          targets={owned.filter((w) => w.id !== moving.account.workspace_id)}
+          initialTarget={moving.target}
+          onClose={() => setMoving(null)}
+          onMoved={(target) => {
+            setBanner(`"${formatAccountLabel(moving.account, t.accountTypes)}" → ${target.name}`);
+            setMoving(null);
+            void loadAllAccounts();
+          }}
+        />
+      )}
+
       {/* Zero Lock-In Data Export & Backup */}
       {effectiveExportWsId && (
         <GlassPanel className="space-y-4">
@@ -358,14 +405,14 @@ export function WorkspacesPersonsTab() {
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">{t.phase25.exportSubtitle}</p>
             </div>
-            {workspaces.length > 1 && (
+            {owned.length > 1 && (
               <Select
                 aria-label="Export workspace"
                 value={effectiveExportWsId}
                 onChange={(e) => setExportWsId(e.target.value)}
                 className="h-9 text-xs sm:min-w-[180px]"
               >
-                {workspaces.map((w) => (
+                {owned.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name} ({t.workspaceKinds[w.kind] || w.kind})
                   </option>

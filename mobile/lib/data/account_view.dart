@@ -22,13 +22,17 @@ String accountLast4(Account a) {
   return '';
 }
 
-/// Display name: nickname, else bank plus product (or type), else the stored name
+/// Display name: nickname, else bank plus product (or type; a co-branded card is just its
+/// product, a wallet just its provider), else the stored name
 /// unless it is technical. The holder's name some banks report is never shown.
 String accountTitle(Account a, String Function(String type) typeLabel) {
   final nick = (a.nickname ?? '').trim();
   if (nick.isNotEmpty) return nick;
   final bank = (a.bankName ?? '').trim();
   final product = (a.product ?? '').trim();
+  final brand = (a.brand ?? '').trim();
+  if (brand.isNotEmpty) return product.isNotEmpty ? product : '$brand ${typeLabel(a.accountType)}'.trim();
+  if (bank.isNotEmpty && product.isEmpty && a.accountType == 'wallet') return bank;
   if (bank.isNotEmpty) {
     if (product.isNotEmpty && product.toLowerCase().startsWith(bank.toLowerCase())) return product;
     return '$bank ${product.isNotEmpty ? product : typeLabel(a.accountType)}'.trim();
@@ -100,6 +104,7 @@ const _purposeByType = {
   'current': AccountPurpose.everyday,
   'card': AccountPurpose.everyday,
   'credit_card': AccountPurpose.everyday,
+  'wallet': AccountPurpose.everyday,
   'cash': AccountPurpose.everyday,
   'savings': AccountPurpose.savings,
   'deposit': AccountPurpose.savings,

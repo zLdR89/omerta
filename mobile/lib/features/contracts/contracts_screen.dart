@@ -65,12 +65,18 @@ class ContractsScreen extends ConsumerWidget {
         ref.invalidate(priceIncreasesProvider);
       },
       actions: [
-        IconButton(
-          tooltip: l.contractDetect,
-          onPressed: () => _detect(context, ref),
-          icon: const Icon(Icons.auto_fix_high_outlined),
-        ),
-        IconButton(tooltip: l.contractNew, onPressed: () => _create(context, ref), icon: const Icon(Icons.add_rounded)),
+        if (ref.watch(accessProvider).edit) ...[
+          IconButton(
+            tooltip: l.contractDetect,
+            onPressed: () => _detect(context, ref),
+            icon: const Icon(Icons.auto_fix_high_outlined),
+          ),
+          IconButton(
+            tooltip: l.contractNew,
+            onPressed: () => _create(context, ref),
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ],
       ],
       slivers: [
         SliverToBoxAdapter(
@@ -223,6 +229,7 @@ class _Suggestions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final loc = context.localeTag;
+    final edit = ref.watch(accessProvider).edit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -279,28 +286,31 @@ class _Suggestions extends ConsumerWidget {
                         _ => _answer(context, ref, c, accept: false),
                       },
                       itemBuilder: (_) => [
-                        PopupMenuItem(value: 'accept', child: Text(l.contractAccept)),
-                        PopupMenuItem(value: 'dismiss', child: Text(l.contractDismiss)),
+                        if (edit) ...[
+                          PopupMenuItem(value: 'accept', child: Text(l.contractAccept)),
+                          PopupMenuItem(value: 'dismiss', child: Text(l.contractDismiss)),
+                        ],
                         PopupMenuItem(value: 'details', child: Text(l.contractDetails)),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => _answer(context, ref, c, accept: false),
-                      child: Text(l.contractDismiss),
-                    ),
-                    const SizedBox(width: 4),
-                    FilledButton.tonal(
-                      onPressed: () => _answer(context, ref, c, accept: true),
-                      child: Text(l.contractAccept),
-                    ),
-                  ],
-                ),
+                if (edit) const SizedBox(height: 6),
+                if (edit)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => _answer(context, ref, c, accept: false),
+                        child: Text(l.contractDismiss),
+                      ),
+                      const SizedBox(width: 4),
+                      FilledButton.tonal(
+                        onPressed: () => _answer(context, ref, c, accept: true),
+                        child: Text(l.contractAccept),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ),

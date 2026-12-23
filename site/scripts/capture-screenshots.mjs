@@ -4,6 +4,7 @@
  *
  * 1. Start an isolated, sandboxed demo instance (never a production database or the shared demo port):
  *      ./bin/omerta demo --addr 127.0.0.1:8082 --db /tmp/omerta-site-capture.db --reset --sandbox --clean-ui
+ *    and build the app demo, which the phone preview is taken from: make site-app-demo
  * 2. Run from `site/`:
  *      npm run capture
  * 3. Stop the demo server and remove /tmp/omerta-site-capture.db* afterwards.
@@ -28,10 +29,9 @@ const OUT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public',
 const BUSINESS_WORKSPACE = 'Nordic Studio UG';
 
 const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 2 };
-const MOBILE = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: false, hasTouch: true };
-// v0.2.0 web header overflows narrow viewports, so the mobile frame shows the KPI area below the sticky header.
-const MOBILE_HEADER_PX = 64;
-const MOBILE_CLIP = { x: 0, y: MOBILE_HEADER_PX, width: 390, height: 780 };
+// The app area of the phone frame on the landing page.
+const MOBILE = { width: 374, height: 760 };
+const APP_DEMO = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'app-demo');
 
 /** Views to capture. `prepare` runs after navigation and may interact or scroll. */
 const VIEWS = [
@@ -107,8 +107,6 @@ async function newSession(browser, viewport, theme) {
   const context = await browser.newContext({
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: viewport.deviceScaleFactor,
-    isMobile: viewport.isMobile ?? false,
-    hasTouch: viewport.hasTouch ?? false,
     colorScheme: theme,
     reducedMotion: 'reduce',
     locale: 'en-US',
@@ -117,7 +115,7 @@ async function newSession(browser, viewport, theme) {
   return { context, workspaces };
 }
 
-async function captureView(context, workspaces, view, theme, file, clip) {
+async function captureView(context, workspaces, view, theme, file) {
   const workspaceId = workspaces[view.workspace];
   if (!workspaceId) throw new Error(`Workspace "${view.workspace}" not found in demo data`);
   const page = await context.newPage();
@@ -135,8 +133,24 @@ async function captureView(context, workspaces, view, theme, file, clip) {
   if (view.prepare) await view.prepare(page);
   // Hide caret/scrollbars for crisp, stable captures.
   await page.addStyleTag({ content: '*{caret-color:transparent!important}::-webkit-scrollbar{display:none}' });
-  await page.screenshot({ path: file, type: 'png', ...(clip ? { clip } : {}) });
+  await page.screenshot({ path: file, type: 'png' });
   await page.close();
+}
+
+/** Phone preview: the real app from the interactive demo build (`make site-app-demo`). */
+async function captureApp(browser, file) {
+  const context = await browser.newContext({ viewport: MOBILE, deviceScaleFactor: 2, hasTouch: true, reducedMotion: 'reduce' });
+  // Served from disk through request interception, so no second server is needed.
+  await context.route('http://app-demo.test/**', (route) => {
+    const path = resolve(APP_DEMO, `.${decodeURIComponent(new URL(route.request().url()).pathname)}`);
+    return path.startsWith(APP_DEMO) && existsSync(path) ? route.fulfill({ path }) : route.fulfill({ status: 404 });
+  });
+  const page = await context.newPage();
+  await page.goto('http://app-demo.test/index.html?demo=1&embed=1&theme=dark&lang=en');
+  await page.waitForSelector('flutter-view, flt-glass-pane', { state: 'attached' });
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: file, type: 'png' });
+  await context.close();
 }
 
 function toWebp(png, webp, quality = 80, width = 0) {
@@ -174,21 +188,11 @@ async function main() {
       await context.close();
     }
 
-    const { context, workspaces } = await newSession(browser, MOBILE, 'dark');
     const mobilePng = join(work, 'dashboard-mobile-dark.png');
-    const mobileView = {
-      ...VIEWS[0],
-      prepare: async (page) => {
-        await scrollTextIntoView(page, /free to spend/i, 'start');
-        await page.evaluate((offset) => window.scrollBy(0, -offset), MOBILE_HEADER_PX + 44);
-        await page.waitForTimeout(300);
-      },
-    };
-    await captureView(context, workspaces, mobileView, 'dark', mobilePng, MOBILE_CLIP);
+    await captureApp(browser, mobilePng);
     const mobileWebp = join(OUT_DIR, 'dashboard-mobile-dark.webp');
     toWebp(mobilePng, mobileWebp, 82);
     outputs.push(mobileWebp);
-    await context.close();
   } finally {
     await browser.close();
     rmSync(work, { recursive: true, force: true });

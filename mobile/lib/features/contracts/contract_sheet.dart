@@ -102,67 +102,69 @@ class _ContractDetail extends ConsumerWidget {
           '${l.contractSourceName(c.detectionSource)} · ${Money.percent(c.confidenceScore, context.localeTag)}',
         ),
         const SizedBox(height: 18),
-        if (isSuggestion(c))
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: FilledButton.icon(
-              icon: const Icon(Icons.check_rounded),
-              label: Text(l.contractConfirm),
-              onPressed: () =>
-                  _save(context, ref, requestFrom(c, detectionSource: 'manual', confidence: 100), l.contractConfirm),
+        if (ref.watch(accessProvider).edit) ...[
+          if (isSuggestion(c))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.check_rounded),
+                label: Text(l.contractConfirm),
+                onPressed: () =>
+                    _save(context, ref, requestFrom(c, detectionSource: 'manual', confidence: 100), l.contractConfirm),
+              ),
             ),
-          ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.edit_outlined),
-          label: Text(l.edit),
-          onPressed: () async {
-            final body = await showContractForm(context, existing: c);
-            if (body != null && context.mounted) await _save(context, ref, body, l.contractEdit);
-          },
-        ),
-        const SizedBox(height: 8),
-        if (c.status != 'cancelled')
           OutlinedButton.icon(
-            icon: Icon(c.status == 'active' ? Icons.pause_rounded : Icons.play_arrow_rounded),
-            label: Text(c.status == 'active' ? l.contractPause : l.contractResume),
-            onPressed: () => _save(
-              context,
-              ref,
-              requestFrom(c, status: c.status == 'active' ? 'paused' : 'active'),
-              c.status == 'active' ? l.contractPause : l.contractResume,
-            ),
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(l.edit),
+            onPressed: () async {
+              final body = await showContractForm(context, existing: c);
+              if (body != null && context.mounted) await _save(context, ref, body, l.contractEdit);
+            },
           ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: context.tokens.critical),
-          icon: const Icon(Icons.delete_outline_rounded),
-          label: Text(l.delete),
-          onPressed: () async {
-            final ok = await confirmAction(
-              context,
-              title: l.contractDeleteTitle(c.name),
-              confirmLabel: l.delete,
-              destructive: true,
-            );
-            if (!ok || !context.mounted) return;
-            final ws = ref.read(activeWorkspaceProvider)!;
-            final api = ref.read(apiProvider)!;
-            final r = await runAdmin(
-              context,
-              ref,
-              title: l.contractDelete,
-              subject: c.name,
-              action: () async {
-                await api.deleteContract(ws.id, c.id);
-                return true;
-              },
-            );
-            if (r == true) {
-              ref.invalidate(contractsProvider);
-              if (context.mounted) Navigator.pop(context);
-            }
-          },
-        ),
+          const SizedBox(height: 8),
+          if (c.status != 'cancelled')
+            OutlinedButton.icon(
+              icon: Icon(c.status == 'active' ? Icons.pause_rounded : Icons.play_arrow_rounded),
+              label: Text(c.status == 'active' ? l.contractPause : l.contractResume),
+              onPressed: () => _save(
+                context,
+                ref,
+                requestFrom(c, status: c.status == 'active' ? 'paused' : 'active'),
+                c.status == 'active' ? l.contractPause : l.contractResume,
+              ),
+            ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: context.tokens.critical),
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: Text(l.delete),
+            onPressed: () async {
+              final ok = await confirmAction(
+                context,
+                title: l.contractDeleteTitle(c.name),
+                confirmLabel: l.delete,
+                destructive: true,
+              );
+              if (!ok || !context.mounted) return;
+              final ws = ref.read(activeWorkspaceProvider)!;
+              final api = ref.read(apiProvider)!;
+              final r = await runAdmin(
+                context,
+                ref,
+                title: l.contractDelete,
+                subject: c.name,
+                action: () async {
+                  await api.deleteContract(ws.id, c.id);
+                  return true;
+                },
+              );
+              if (r == true) {
+                ref.invalidate(contractsProvider);
+                if (context.mounted) Navigator.pop(context);
+              }
+            },
+          ),
+        ],
       ],
     );
   }

@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { I18nProvider, useI18n } from './i18n/context';
 import { ThemeProvider } from './lib/theme';
@@ -19,10 +19,19 @@ import { RulesCategoriesTab } from './pages/settings/RulesCategoriesTab';
 import { NotificationsTab } from './pages/settings/NotificationsTab';
 import { AIMCPTab } from './pages/settings/AIMCPTab';
 import { DevicesTab } from './pages/settings/DevicesTab';
+import { AccountTab } from './pages/settings/AccountTab';
+import { MembersTab } from './pages/settings/MembersTab';
+import { UsersTab } from './pages/settings/UsersTab';
+import { ViewContractsPage, ViewOverviewPage, ViewTransactionsPage } from './pages/ViewPages';
+import { InvitePage } from './pages/InvitePage';
+import { ResetPage } from './pages/ResetPage';
+import { useAccess } from './lib/access';
 
 function AppRoutes() {
-  const { loading, principal } = useAuth();
+  const { loading, principal, activeView } = useAuth();
   const { t } = useI18n();
+  const { manage, share } = useAccess();
+  const { pathname } = useLocation();
 
   if (loading) {
     return (
@@ -33,8 +42,26 @@ function AppRoutes() {
     );
   }
 
+  // Links that work with or without a session.
+  if (pathname === '/invite') return <InvitePage />;
+  if (pathname === '/reset') return <ResetPage />;
+
   if (!principal) {
     return <AuthPage />;
+  }
+
+  // A combined view has its own, read-only pages; everything else belongs to a workspace.
+  if (activeView) {
+    return (
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<ViewOverviewPage key={activeView.id} view={activeView} />} />
+          <Route path="/transactions" element={<ViewTransactionsPage key={activeView.id} view={activeView} />} />
+          <Route path="/contracts" element={<ViewContractsPage key={activeView.id} view={activeView} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    );
   }
 
   return (
@@ -43,18 +70,25 @@ function AppRoutes() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
         <Route path="/contracts" element={<ContractsPage />} />
-        <Route path="/portfolio" element={<PortfolioPage />} />
+        {!share && <Route path="/portfolio" element={<PortfolioPage />} />}
         <Route path="/analytics" element={<AnalyticsPage />} />
-        <Route path="/import" element={<ImportMergePage />} />
+        {manage && <Route path="/import" element={<ImportMergePage />} />}
         <Route path="/settings" element={<SettingsPage />}>
           <Route index element={<Navigate to="/settings/workspaces" replace />} />
           <Route path="workspaces" element={<WorkspacesPersonsTab />} />
           <Route path="notifications" element={<NotificationsTab />} />
           <Route path="ai" element={<AIMCPTab />} />
           <Route path="devices" element={<DevicesTab />} />
-          <Route path="connections" element={<ConnectionsTab />} />
-          <Route path="persons" element={<PersonsTab />} />
-          <Route path="rules" element={<RulesCategoriesTab />} />
+          <Route path="account" element={<AccountTab />} />
+          {principal.role === 'admin' && <Route path="users" element={<UsersTab />} />}
+          {!share && (
+            <>
+              <Route path="members" element={<MembersTab />} />
+              <Route path="connections" element={<ConnectionsTab />} />
+              <Route path="persons" element={<PersonsTab />} />
+              <Route path="rules" element={<RulesCategoriesTab />} />
+            </>
+          )}
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

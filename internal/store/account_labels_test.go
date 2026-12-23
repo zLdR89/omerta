@@ -110,6 +110,53 @@ func runAccountPresentationParitySuite(t *testing.T, st *Store, workspaceID stri
 		t.Fatalf("account b: %+v", gotB)
 	}
 
+	// Types: derived ones are refined, one set by hand survives both backfill and sync.
+	pocket := &domain.Account{WorkspaceID: workspaceID, ConnectionID: live.ID, ExternalID: "pres-pocket", Name: "Holder Name", BankName: "Example Bank", Product: "Example Pocket", IBANHash: "pres-pocket-hash"}
+	card := &domain.Account{WorkspaceID: workspaceID, ConnectionID: live.ID, ExternalID: "pres-card", Name: "Holder Name", BankName: "Example Bank", Product: "PayPal Visa", AccountType: "card"}
+	for _, x := range []*domain.Account{pocket, card} {
+		if err := st.UpsertAccount(ctx, x); err != nil {
+			t.Fatalf("UpsertAccount: %v", err)
+		}
+	}
+	typeOf := func(id string) string {
+		t.Helper()
+		x, err := st.GetAccount(ctx, workspaceID, id)
+		if err != nil {
+			t.Fatalf("GetAccount: %v", err)
+		}
+		return x.AccountType
+	}
+	if _, err := st.BackfillAccountTypes(ctx); err != nil {
+		t.Fatalf("BackfillAccountTypes: %v", err)
+	}
+	if typeOf(pocket.ID) != "savings" || typeOf(b.ID) != "wallet" || typeOf(a.ID) != "checking" || typeOf(card.ID) != "card" {
+		t.Fatalf("types: pocket=%s paypal=%s giro=%s card=%s", typeOf(pocket.ID), typeOf(b.ID), typeOf(a.ID), typeOf(card.ID))
+	}
+	checking := "checking"
+	if err := st.UpdateAccountMetadata(ctx, workspaceID, pocket.ID, AccountPatch{AccountType: &checking}); err != nil {
+		t.Fatalf("set type: %v", err)
+	}
+	// An unrelated edit must not drop the lock.
+	if err := st.UpdateAccountMetadata(ctx, workspaceID, pocket.ID, AccountPatch{Nickname: &nick}); err != nil {
+		t.Fatalf("set nickname: %v", err)
+	}
+	pocket.AccountType = "savings"
+	if err := st.UpsertAccount(ctx, pocket); err != nil {
+		t.Fatalf("resync pocket: %v", err)
+	}
+	if n, err := st.BackfillAccountTypes(ctx); err != nil || n != 0 || typeOf(pocket.ID) != "checking" {
+		t.Fatalf("hand-set type must stay: n=%d err=%v type=%s", n, err, typeOf(pocket.ID))
+	}
+	listed, err := st.ListAccounts(ctx, workspaceID)
+	if err != nil {
+		t.Fatalf("ListAccounts: %v", err)
+	}
+	for _, x := range listed {
+		if x.ID == card.ID && (x.Brand != "PayPal" || x.BankLogo != "/api/v1/merchant-logos/paypal.svg") {
+			t.Fatalf("co-branded card: brand=%q logo=%q", x.Brand, x.BankLogo)
+		}
+	}
+
 	// Non-IBAN identity backfill (PayPal e-mail + masked card_last4) + ADR-0010 AutoLinkAccounts.
 	hashID := func(kind, val string) string { return kind + ":" + val }
 	backfilled, err := st.BackfillAccountIdentities(ctx, hashID)

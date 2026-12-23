@@ -39,7 +39,7 @@ type AccountSnapshot struct {
 	Name             string
 	IBAN             string // raw IBAN from provider; immediately masked & HMAC-hashed before storage
 	Identity         string // raw non-IBAN account identity (e.g. "email:user@example.com"); HMAC-hashed before storage
-	AccountType      string // checking, savings, card, cash, brokerage_cash
+	AccountType      string // checking, savings, card, credit_card, cash, brokerage_cash; refined by banks.ClassifyAccount
 	Currency         string
 	BalanceMinor     int64
 	BalanceUpdatedAt *time.Time

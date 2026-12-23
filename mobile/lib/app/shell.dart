@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/tx_seen.dart';
+import '../data/views.dart';
 import '../theme/brand_tokens.dart';
 import '../theme/omerta_theme.dart';
 import '../ui/adaptive.dart';
@@ -54,7 +55,8 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final compact = context.isCompact;
     final apple = context.isApple;
-    final hasUnread = ref.watch(unreadTxCountProvider) > 0;
+    // Unread bookings belong to the workspace, not to a combined view.
+    final hasUnread = ref.watch(activeViewProvider) == null && ref.watch(unreadTxCountProvider) > 0;
     final dests = destinations(context, unreadTransactions: hasUnread);
     if (compact && apple) {
       final mq = MediaQuery.of(context);

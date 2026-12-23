@@ -36,6 +36,12 @@ func (s *Store) SetMetadata(ctx context.Context, key, value string) error {
 	return err
 }
 
+// DeleteMetadata removes an instance-level metadata value; a missing key is no error.
+func (s *Store) DeleteMetadata(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, s.rebind(`DELETE FROM instance_metadata WHERE key = ?`), strings.TrimSpace(key))
+	return err
+}
+
 // IsEmptyDatabase returns true when no user or financial records exist yet.
 func (s *Store) IsEmptyDatabase(ctx context.Context) (bool, error) {
 	queries := []string{
@@ -66,6 +72,12 @@ func (s *Store) ResetAllData(ctx context.Context) error {
 	defer func() { _ = tx.Rollback() }()
 
 	statements := []string{
+		"DELETE FROM view_transfer_decisions",
+		"DELETE FROM combined_view_sources",
+		"DELETE FROM combined_views",
+		"DELETE FROM invite_accounts",
+		"DELETE FROM invites",
+		"DELETE FROM account_shares",
 		"DELETE FROM holdings",
 		"DELETE FROM securities",
 		"DELETE FROM budgets",

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Pencil, Plus, Trash2, Users, X } from 'lucide-react';
 import { api, type Person } from '../../lib/api';
+import { useAccess } from '../../lib/access';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { Button, GlassPanel, Input, PersonBadge, personShortLabel } from '../../components/ui';
@@ -8,6 +9,7 @@ import { Button, GlassPanel, Input, PersonBadge, personShortLabel } from '../../
 export function PersonsTab() {
   const { activeWorkspace, persons, refreshPersons } = useAuth();
   const { t } = useI18n();
+  const { edit } = useAccess();
 
   const [personName, setPersonName] = useState('');
   const [personShortName, setPersonShortName] = useState('');
@@ -151,7 +153,7 @@ export function PersonsTab() {
                     <PersonBadge name={p.name} shortName={p.short_name} isShared={p.is_shared} compact />
                     <span className="text-sm font-medium truncate">{p.name}</span>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  {edit && <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => startEdit(p)}
@@ -168,14 +170,14 @@ export function PersonsTab() {
                     >
                       <Trash2 className="h-3.5 w-3.5 status-critical" />
                     </button>
-                  </div>
+                  </div>}
                 </div>
               )
             )}
           </div>
         )}
 
-        <form onSubmit={handleCreatePerson} className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+        {edit && <form onSubmit={handleCreatePerson} className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
           <Input
             placeholder={t.settings.workspaces.personName}
             value={personName}
@@ -204,7 +206,7 @@ export function PersonsTab() {
             <Plus className="h-3.5 w-3.5" />
             <span>{t.app.create}</span>
           </Button>
-        </form>
+        </form>}
       </GlassPanel>
     </div>
   );

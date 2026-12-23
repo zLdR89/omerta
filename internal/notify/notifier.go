@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/zLdR89/omerta/internal/crypto"
 	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/intel"
+	"github.com/zLdR89/omerta/internal/safehttp"
 	"github.com/zLdR89/omerta/internal/store"
 )
 
@@ -87,7 +87,7 @@ func ValidateChannelConfig(preset string, cfg ChannelConfig) error {
 	if err != nil || u == nil || (u.Scheme != "http" && u.Scheme != "https") || strings.TrimSpace(u.Host) == "" {
 		return errors.New("url must be a valid http(s) URL with host")
 	}
-	if isBlockedMetadataHost(u.Hostname()) {
+	if safehttp.BlockedHost(u.Hostname()) {
 		return errors.New("url host targets a blocked link-local or cloud metadata endpoint")
 	}
 	switch preset {
@@ -103,29 +103,6 @@ func ValidateChannelConfig(preset string, cfg ChannelConfig) error {
 	return nil
 }
 
-// isBlockedMetadataHost blocks cloud instance metadata and link-local addresses
-// while intentionally permitting homelab LAN targets (e.g. Home Assistant, ntfy, Matrix).
-func isBlockedMetadataHost(host string) bool {
-	h := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-	if h == "" {
-		return true
-	}
-	switch h {
-	case "metadata.google.internal", "metadata.goog", "metadata.azure.com", "instance-data":
-		return true
-	}
-	if ip := net.ParseIP(h); ip != nil {
-		if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() {
-			return true
-		}
-		// AWS IMDSv2 IPv6 endpoint (fd00:ec2::254)
-		if ip.Equal(net.ParseIP("fd00:ec2::254")) {
-			return true
-		}
-	}
-	return false
-}
-
 // Service evaluates workspace alerts and dispatches deduplicated webhook notifications.
 type Service struct {
 	store      *store.Store
@@ -137,7 +114,7 @@ type Service struct {
 // NewService constructs a Notifier Service.
 func NewService(st *store.Store, vault *crypto.Vault, httpClient *http.Client, logger *slog.Logger) *Service {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 15 * time.Second}
+		httpClient = safehttp.NewClient(15 * time.Second)
 	}
 	if logger == nil {
 		logger = slog.Default()

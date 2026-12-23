@@ -10,6 +10,9 @@ String pairingErrorText(BuildContext context, PairingFailure e) {
     PairingFailureKind.unreachable => l.setupUnreachable,
     PairingFailureKind.invalidCode => l.setupCodeRejected,
     PairingFailureKind.demoUnavailable => l.setupDemoUnavailable,
+    PairingFailureKind.invalidInvite => l.joinInvalid,
+    PairingFailureKind.wrongPassword => l.joinWrongPassword,
+    PairingFailureKind.accountConflict => l.joinConflict,
     PairingFailureKind.unknown => e.detail ?? l.errorGeneric,
   };
 }

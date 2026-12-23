@@ -32,6 +32,7 @@ import (
 	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/fx"
 	"github.com/zLdR89/omerta/internal/intel"
+	"github.com/zLdR89/omerta/internal/mail"
 	"github.com/zLdR89/omerta/internal/mcp"
 	"github.com/zLdR89/omerta/internal/notify"
 	"github.com/zLdR89/omerta/internal/privacy"
@@ -181,6 +182,7 @@ func runDemo(args []string, out io.Writer) error {
 		DisableRegistration: true,
 		SyncEnabled:         false,
 		AIPII:               envCfg.AIPII,
+		AIProvider:          envCfg.AIProvider,
 		AIBase:              envCfg.AIBase,
 		AIModel:             envCfg.AIModel,
 		AIKey:               envCfg.AIKey,
@@ -264,6 +266,11 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 	} else if n > 0 {
 		logger.Info("derived account bank names", "accounts", n)
 	}
+	if n, err := st.BackfillAccountTypes(ctx); err != nil {
+		return fmt.Errorf("derive account types: %w", err)
+	} else if n > 0 {
+		logger.Info("derived account types", "accounts", n)
+	}
 
 	if cfg.DemoMode {
 		summary, err := demo.Seed(ctx, st, vault, demo.SeedOptions{
@@ -334,26 +341,25 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 	})
 
 	var aiCli *ai.Client
-	aiPII := cfg.AIPII
-	aiModel := cfg.AIModel
 	piiMode, _ := privacy.ParseMode(cfg.AIPII)
-	if cfg.DemoSandbox || (cfg.DemoMode && (piiMode == privacy.ModeDisabled || cfg.AIBase == "" || cfg.AIModel == "")) {
-		aiPII = string(privacy.ModeStrict)
-		aiModel = "omerta-demo-classifier"
+	custom := cfg.AIProvider == "" || cfg.AIProvider == string(ai.ProviderCompatible)
+	aiFromEnv := piiMode != privacy.ModeDisabled && cfg.AIModel != "" && (cfg.AIBase != "" || !custom)
+	if cfg.DemoSandbox || (cfg.DemoMode && !aiFromEnv) {
 		aiCli, err = ai.NewClient(ai.Config{
 			BaseURL: "https://sandbox.omerta.local/v1",
-			Model:   aiModel,
+			Model:   "omerta-demo-classifier",
 			PIIMode: privacy.ModeStrict,
 		}, &http.Client{Transport: demo.NewSandboxAITransport()})
 		if err != nil {
 			return fmt.Errorf("init demo AI client: %w", err)
 		}
-	} else if piiMode != privacy.ModeDisabled && cfg.AIBase != "" && cfg.AIModel != "" {
+	} else if aiFromEnv {
 		aiCli, err = ai.NewClient(ai.Config{
-			BaseURL: cfg.AIBase,
-			Model:   cfg.AIModel,
-			APIKey:  cfg.AIKey,
-			PIIMode: piiMode,
+			Provider: ai.Provider(cfg.AIProvider),
+			BaseURL:  cfg.AIBase,
+			Model:    cfg.AIModel,
+			APIKey:   cfg.AIKey,
+			PIIMode:  piiMode,
 		}, nil)
 		if err != nil {
 			return fmt.Errorf("init AI client: %w", err)
@@ -375,6 +381,15 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 		}
 		apiSrv.SetTrustedProxies(proxies)
 	}
+	if cfg.SMTPHost != "" && !cfg.DemoMode && !cfg.DemoSandbox { // the demo never sends mail
+		mailer, err := mail.NewSMTP(mail.Config{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.SMTPFrom,
+		})
+		if err != nil {
+			return fmt.Errorf("mail settings: %w", err)
+		}
+		apiSrv.SetMailer(mailer, cfg.PublicURL)
+	}
 	apiSrv.SetNotifier(notifier)
 	apiSrv.SetFXService(fxSvc)
 	if portalSyncCli != nil {
@@ -382,12 +397,15 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 	}
 	apiSrv.SetSystemInfo(api.SystemInfo{
 		Version:       version,
-		AIPII:         aiPII,
-		AIModel:       aiModel,
 		DemoMode:      cfg.DemoMode,
 		DemoSandbox:   cfg.DemoSandbox,
 		DemoHideBadge: cfg.DemoHideBadge,
 	})
+	if !cfg.DemoMode && !cfg.DemoSandbox {
+		if err := apiSrv.LoadAISettings(ctx); err != nil {
+			logger.Error("AI is off until the settings are saved again", "error", err)
+		}
+	}
 	if webFS := web.DistFS(); webFS != nil {
 		apiSrv.SetFrontendFS(webFS)
 	}
@@ -414,7 +432,6 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 			"version", version,
 			"listen_addr", cfg.ListenAddr,
 			"db_driver", cfg.DBDriver,
-			"ai_pii_mode", aiPII,
 			"demo_mode", cfg.DemoMode,
 			"demo_sandbox", cfg.DemoSandbox,
 		)
@@ -700,7 +717,7 @@ func backfillEnableBankingApps(ctx context.Context, st *store.Store, vault *cryp
 }
 
 // refreshMerchantIcons fetches the website icons of catalog brands without an embedded
-// brand mark: missing ones at once, failed ones after a week, stored ones every 90 days.
+// brand mark: missing ones at once, failed ones after a day, stored ones every 90 days.
 // It contacts only the catalog's brand domains, one at a time, and repeats daily.
 func refreshMerchantIcons(ctx context.Context, st *store.Store, logger *slog.Logger) {
 	client := merchants.NewFetchClient()
@@ -719,7 +736,7 @@ func refreshMerchantIcons(ctx context.Context, st *store.Store, logger *slog.Log
 			}
 			if state, ok := states[m.Key]; ok {
 				age := time.Since(state.FetchedAt)
-				if (state.HasIcon && age < 90*24*time.Hour) || (!state.HasIcon && age < 7*24*time.Hour) {
+				if (state.HasIcon && age < 90*24*time.Hour) || (!state.HasIcon && age < 24*time.Hour) {
 					continue
 				}
 			}

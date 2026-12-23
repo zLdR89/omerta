@@ -21,6 +21,7 @@ import {
   type Contract,
   type PriceIncreaseAlert,
 } from '../lib/api';
+import { useAccess } from '../lib/access';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { formatDate, formatMinor, parseMajorToMinor } from '../lib/money';
@@ -55,6 +56,7 @@ import {
 
 export function ContractsPage() {
   const { activeWorkspace, persons, personFilter } = useAuth();
+  const { edit: canEdit } = useAccess();
   const [searchParams, setSearchParams] = useSearchParams();
   const { locale, t } = useI18n();
   const navigate = useNavigate();
@@ -108,7 +110,7 @@ export function ContractsPage() {
     const id = searchParams.get('open');
     if (!id || contracts.length === 0) return;
     const c = contracts.find((x) => x.id === id);
-    if (c) openEdit(c);
+    if (c && canEdit) openEdit(c);
     setSearchParams({}, { replace: true });
     // openEdit only fills the form state
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -270,7 +272,7 @@ export function ContractsPage() {
           </div>
           <p className="text-sm text-muted-foreground">{t.contracts.subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {canEdit && <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" onClick={() => void handleDetect()} disabled={detecting}>
             <Sparkles className="h-4 w-4" />
             <span>{detecting ? t.app.loading : t.contracts.detectButton}</span>
@@ -279,7 +281,7 @@ export function ContractsPage() {
             <Plus className="h-4 w-4" />
             <span>{t.contracts.addContract}</span>
           </Button>
-        </div>
+        </div>}
       </div>
 
       {banner && (
@@ -300,7 +302,7 @@ export function ContractsPage() {
               <PriceAlertCard
                 key={alertKey(a)}
                 alert={a}
-                onOpenContract={c ? () => openEdit(c) : undefined}
+                onOpenContract={c && canEdit ? () => openEdit(c) : undefined}
                 onIgnore={() => setDismissedAlerts((prev) => [...prev, alertKey(a)])}
               />
             );
@@ -466,7 +468,7 @@ export function ContractsPage() {
                           <ActionMenu
                             label={`${c.name}: ${t.accounts.menu}`}
                             items={[
-                              ...(g.key === 'suggestions'
+                              ...(canEdit && g.key === 'suggestions'
                                 ? [
                                     {
                                       label: t.contracts.accept,
@@ -485,6 +487,7 @@ export function ContractsPage() {
                                 icon: <ArrowUpRight className="h-3.5 w-3.5" />,
                                 onClick: () => navigate(`/transactions?contract_id=${c.id}`),
                               },
+                              ...(canEdit ? [
                               { label: t.app.edit, icon: <Pencil className="h-3.5 w-3.5" />, onClick: () => openEdit(c) },
                               {
                                 label: c.status === 'active' ? t.contracts.pause : t.contracts.resume,
@@ -497,6 +500,7 @@ export function ContractsPage() {
                                 destructive: true,
                                 onClick: () => void handleDelete(c),
                               },
+                              ] : []),
                             ]}
                           />
                         </li>

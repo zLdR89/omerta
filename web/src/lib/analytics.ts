@@ -74,7 +74,7 @@ export function wealthSplit(accounts: Account[], currency: string, depotMinor: n
     if (a.currency !== currency) continue;
     const g = accountGroupOf(a);
     const purpose = 'purpose' in g ? g.purpose : typePurpose(a.account_type);
-    sums[a.account_type === 'card' ? 'everyday' : purpose] += a.balance_minor;
+    sums[a.account_type === 'card' || a.account_type === 'credit_card' ? 'everyday' : purpose] += a.balance_minor;
   }
   return (['everyday', 'savings', 'invest', 'other'] as AccountPurpose[]).map((key) => ({ key, minor: sums[key] }));
 }

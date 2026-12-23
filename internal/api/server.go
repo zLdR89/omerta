@@ -12,7 +12,10 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/zLdR89/omerta/internal/ai"
 	"github.com/zLdR89/omerta/internal/auth"
@@ -23,11 +26,14 @@ import (
 	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/fx"
 	"github.com/zLdR89/omerta/internal/intel"
+	"github.com/zLdR89/omerta/internal/mail"
 	"github.com/zLdR89/omerta/internal/mcp"
 	"github.com/zLdR89/omerta/internal/notify"
 	"github.com/zLdR89/omerta/internal/privacy"
 	"github.com/zLdR89/omerta/internal/store"
 )
+
+const maxNoteLength = 500
 
 // Server wires all REST API endpoints, auth middleware, and the read-only MCP endpoint.
 type Server struct {
@@ -35,7 +41,9 @@ type Server struct {
 	vault           *crypto.Vault
 	authSvc         *auth.Service
 	syncSvc         *connector.SyncService
-	aiCli           *ai.Client
+	ai              atomic.Pointer[aiState] // never nil
+	aiEnv           *aiState                // applies while no settings are saved
+	aiWrite         sync.Mutex
 	mcpSrv          *mcp.Server
 	notifier        *notify.Service
 	fxSvc           *fx.Service
@@ -47,8 +55,13 @@ type Server struct {
 	fintsHTTPClient *http.Client
 	portalSync      *openbankpay.Client
 	frontendFS      fs.FS
+	mobileWebETags  sync.Map // path -> ETag, see mobileWebETag
 	sysInfo         SystemInfo
 	authLimiter     *authRateLimiter
+	inviteLimiter   *authRateLimiter
+	resetLimiter    *authRateLimiter
+	mailer          mail.Sender
+	publicURL       string
 	trustedProxies  []netip.Prefix
 	routePatterns   []string
 }
@@ -67,16 +80,22 @@ func NewServer(
 		logger = slog.Default()
 	}
 	s := &Server{
-		store:       st,
-		vault:       vault,
-		authSvc:     authSvc,
-		syncSvc:     syncSvc,
-		aiCli:       aiCli,
-		mcpSrv:      mcpSrv,
-		logger:      logger,
-		mux:         http.NewServeMux(),
-		authLimiter: newAuthRateLimiter(defaultAuthRateLimit, defaultAuthRateWindow),
+		store:         st,
+		vault:         vault,
+		authSvc:       authSvc,
+		syncSvc:       syncSvc,
+		mcpSrv:        mcpSrv,
+		logger:        logger,
+		mux:           http.NewServeMux(),
+		authLimiter:   newAuthRateLimiter(defaultAuthRateLimit, defaultAuthRateWindow),
+		inviteLimiter: newAuthRateLimiter(inviteAttemptLimit, defaultAuthRateWindow),
+		resetLimiter:  newAuthRateLimiter(resetMailLimit, resetMailWindow),
 	}
+	s.aiEnv = &aiState{cfg: ai.Config{Provider: ai.ProviderCompatible, PIIMode: privacy.ModeDisabled}, source: aiSourceNone}
+	if aiCli != nil {
+		s.aiEnv = &aiState{client: aiCli, cfg: aiCli.Config(), source: aiSourceEnv}
+	}
+	s.ai.Store(s.aiEnv)
 	s.routes()
 	return s
 }
@@ -129,9 +148,34 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/auth/demo-login", s.rateLimitAuth(s.handleDemoLogin))
 	s.handle("POST /api/v1/auth/logout", s.requireAuth(s.handleLogout))
 	s.handle("GET /api/v1/auth/me", s.requireAuth(s.handleMe))
+	s.handle("PATCH /api/v1/auth/me", s.requireAuth(s.handleUpdateMe))
+	s.handle("POST /api/v1/auth/me/password", s.requireAuth(s.handleChangePassword))
 	s.handle("GET /api/v1/auth/me/preferences", s.requireAuth(s.handleGetPreferences))
 	s.handle("PUT /api/v1/auth/me/preferences", s.requireAuth(s.handlePutPreferences))
 	s.handle("GET /api/v1/system/status", s.requireAuth(s.handleSystemStatus))
+
+	// Invites: the secret travels only in request bodies (ADR-0012). Public, rate limited per
+	// IP and per invite.
+	s.handle("POST /api/v1/invites/lookup", s.rateLimitAuth(s.handleLookupInvite))
+	s.handle("POST /api/v1/invites/accept", s.rateLimitAuth(s.handleAcceptInvite))
+	s.handle("POST /api/v1/invites/pair", s.rateLimitAuth(s.handlePairInvite))
+	s.handle("POST /api/v1/auth/password-reset", s.rateLimitAuth(s.handleRequestPasswordReset))
+	s.handle("POST /api/v1/auth/password-reset/redeem", s.rateLimitAuth(s.handleRedeemPasswordReset))
+
+	// Instance admin: users and server invites (no access to anyone's financial data)
+	s.handle("GET /api/v1/admin/users", s.requireAdmin(userAny, s.handleListUsers))
+	s.handle("PATCH /api/v1/admin/users/{userId}", s.requireAdmin(userCritical, s.handleUpdateUser))
+	s.handle("DELETE /api/v1/admin/users/{userId}", s.requireAdmin(userCritical, s.handleDeleteUser))
+	s.handle("POST /api/v1/admin/users/{userId}/reset-link", s.requireAdmin(userCritical, s.handleCreateResetLink))
+	s.handle("POST /api/v1/admin/mail/test", s.requireAdmin(userAdmin, s.handleTestMail))
+	s.handle("GET /api/v1/admin/ai", s.requireAdmin(userAny, s.handleGetAISettings))
+	s.handle("PUT /api/v1/admin/ai", s.requireAdmin(userCritical, s.handlePutAISettings))
+	s.handle("DELETE /api/v1/admin/ai", s.requireAdmin(userCritical, s.handleDeleteAISettings))
+	s.handle("POST /api/v1/admin/ai/test", s.requireAdmin(userAdmin, s.handleTestAISettings))
+	s.handle("POST /api/v1/admin/ai/models", s.requireAdmin(userAdmin, s.handleListAIModels))
+	s.handle("GET /api/v1/admin/invites", s.requireAdmin(userAny, s.handleListServerInvites))
+	s.handle("POST /api/v1/admin/invites", s.requireAdmin(userCritical, s.handleCreateServerInvite))
+	s.handle("DELETE /api/v1/admin/invites/{inviteId}", s.requireAdmin(userAdmin, s.revokeInvite))
 
 	// Mobile device pairing, per-device tokens, biometric admin elevation & audit log (ADR-0009)
 	s.handle("POST /api/v1/devices/pair", s.rateLimitAuth(s.handleRedeemPairing))
@@ -150,6 +194,18 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/workspaces", s.requireAuth(s.handleCreateWorkspace))
 	s.handle("PUT /api/v1/workspaces/{workspaceId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateWorkspace))
 	s.handle("DELETE /api/v1/workspaces/{workspaceId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleDeleteWorkspace))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/members", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListMembers))
+	s.handle("PATCH /api/v1/workspaces/{workspaceId}/members/{userId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleUpdateMember))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/members/{userId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleRemoveMember))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/members/me", s.requireAuth(s.handleLeaveWorkspace))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/shares", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListShares))
+	s.handle("PATCH /api/v1/workspaces/{workspaceId}/shares/{shareId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleUpdateShare))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/shares/{shareId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteShare))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/shares/me", s.requireAuth(s.handleLeaveShare))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/invites", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListInvites))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/invites", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateInvite))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/invites/{inviteId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleRevokeInvite))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/audit-events", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListWorkspaceAudit))
 	s.handle("GET /api/v1/accounts", s.requireAuth(s.handleListAllAccounts))
 	s.handle("GET /api/v1/tokens", s.requireAuth(s.handleListGlobalTokens))
 	s.handle("POST /api/v1/tokens", s.requireAuth(s.handleCreateGlobalToken))
@@ -167,27 +223,28 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/fx/refresh", s.requireAuth(s.handleRefreshFXRates))
 
 	// Persons (workspace-scoped owner/household attribution)
-	s.handle("GET /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListPersons))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreatePerson))
-	s.handle("PUT /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdatePerson))
-	s.handle("DELETE /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeletePerson))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceOrShare(auth.ScopeReadAccounts, s.handleListPersons))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/persons", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleCreatePerson))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleUpdatePerson))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/persons/{personId}", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleDeletePerson))
 
 	// Accounts, Merge & Cross-Workspace Move
-	s.handle("GET /api/v1/workspaces/{workspaceId}/accounts", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleListAccounts))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/accounts", s.requireWorkspaceOrShare(auth.ScopeReadAccounts, s.handleListAccounts))
 	s.handle("GET /api/v1/workspaces/{workspaceId}/accounts/merge-suggestions", s.requireWorkspaceScope(auth.ScopeReadAccounts, s.handleAccountMergeSuggestions))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/order", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleReorderAccounts))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/order", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleReorderAccounts))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/merge", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMergeAccounts))
-	s.handle("PATCH /api/v1/workspaces/{workspaceId}/accounts/{accountId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handlePatchAccount))
+	s.handle("PATCH /api/v1/workspaces/{workspaceId}/accounts/{accountId}", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handlePatchAccount))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMoveAccount))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move/preview", s.requireWorkspaceScope(auth.ScopeAdmin, s.handlePreviewMoveAccount))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/accounts/{accountId}/unlink", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUnlinkAccount))
 
 	// Transactions
-	s.handle("GET /api/v1/workspaces/{workspaceId}/transactions", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListTransactions))
-	s.handle("PATCH /api/v1/workspaces/{workspaceId}/transactions/{transactionId}", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handlePatchTransaction))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/transactions", s.requireWorkspaceOrShare(auth.ScopeReadTransactions, s.handleListTransactions))
+	s.handle("PATCH /api/v1/workspaces/{workspaceId}/transactions/{transactionId}", s.requireWorkspaceOrShare(auth.ScopeWriteTransactions, s.handlePatchTransaction))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/duplicate", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleTransactionDuplicate))
 
 	// Categories
-	s.handle("GET /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListCategories))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceOrShare(auth.ScopeReadTransactions, s.handleListCategories))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/categories", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleCreateCategory))
 
 	// Rules
@@ -198,19 +255,31 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/workspaces/{workspaceId}/rules/apply", s.requireWorkspaceScope(auth.ScopeWriteRules, s.handleApplyRules))
 
 	// Contracts
-	s.handle("GET /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeReadContracts, s.handleListContracts))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleCreateContract))
-	s.handle("PUT /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleUpdateContract))
-	s.handle("DELETE /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDeleteContract))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts/detect", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleDetectContracts))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts/from-transactions", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleContractFromTransactions))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceOrShare(auth.ScopeReadContracts, s.handleListContracts))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleCreateContract))
+	s.handle("PUT /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleUpdateContract))
+	s.handle("DELETE /api/v1/workspaces/{workspaceId}/contracts/{contractId}", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleDeleteContract))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts/detect", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleDetectContracts))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/contracts/from-transactions", s.requireWorkspaceScope(auth.ScopeWriteWorkspace, s.handleContractFromTransactions))
 
 	// Analytics & Net Worth
-	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/spending", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleSpendingSummary))
-	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/forecast", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleCashflowForecast))
-	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/price-increases", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handlePriceIncreases))
-	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/cashflow", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleCashflowAnalytics))
-	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/net-worth", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleNetWorth))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/spending", s.requireWorkspaceOrShare(auth.ScopeReadAnalytics, s.handleSpendingSummary))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/forecast", s.requireWorkspaceOrShare(auth.ScopeReadAnalytics, s.handleCashflowForecast))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/price-increases", s.requireWorkspaceOrShare(auth.ScopeReadAnalytics, s.handlePriceIncreases))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/cashflow", s.requireWorkspaceOrShare(auth.ScopeReadAnalytics, s.handleCashflowAnalytics))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/analytics/net-worth", s.requireWorkspaceOrShare(auth.ScopeReadAnalytics, s.handleNetWorth))
+
+	// Combined views across workspaces and shares: signed-in people only, read only
+	s.handle("GET /api/v1/views", s.viewUser(s.handleListViews))
+	s.handle("POST /api/v1/views", s.viewUser(s.handleCreateView))
+	s.handle("PUT /api/v1/views/{viewId}", s.viewUser(s.handleUpdateView))
+	s.handle("DELETE /api/v1/views/{viewId}", s.viewUser(s.handleDeleteView))
+	s.handle("GET /api/v1/views/{viewId}/summary", s.viewUser(s.handleViewSummary))
+	s.handle("GET /api/v1/views/{viewId}/accounts", s.viewUser(s.handleViewAccounts))
+	s.handle("GET /api/v1/views/{viewId}/transactions", s.viewUser(s.handleViewTransactions))
+	s.handle("GET /api/v1/views/{viewId}/contracts", s.viewUser(s.handleViewContracts))
+	s.handle("GET /api/v1/views/{viewId}/transfers", s.viewUser(s.handleViewTransfers))
+	s.handle("PUT /api/v1/views/{viewId}/transfers", s.viewUser(s.handleDecideViewTransfer))
 
 	// Budgets
 	s.handle("GET /api/v1/workspaces/{workspaceId}/budgets", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleListBudgets))
@@ -232,8 +301,8 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/workspaces/{workspaceId}/connections", s.requireWorkspaceScope(auth.ScopeReadConnections, s.handleListConnections))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateConnection))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateFinTSConnection))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleFinTSSync))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/tan-submit", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleFinTSTANSubmit))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleFinTSSync))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/fints/{connectionId}/tan-submit", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleFinTSTANSubmit))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/generate-key", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleEnableBankingGenerateKey))
 	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListEnableBankingApps))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/apps", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleCreateEnableBankingApp))
@@ -242,8 +311,9 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/aspsps", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleEnableBankingListASPSPs))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/authorize", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleEnableBankingAuthorize))
 	s.handle("GET /api/v1/connections/enable-banking/callback", s.handleEnableBankingCallback)
-	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/complete", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleEnableBankingComplete))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/enable-banking/complete", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleEnableBankingComplete))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleMoveConnection))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move/preview", s.requireWorkspaceScope(auth.ScopeAdmin, s.handlePreviewMoveConnection))
 	s.handle("DELETE /api/v1/workspaces/{workspaceId}/connections/{connectionId}", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleDeleteConnection))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleTriggerSync))
 	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync-runs", s.requireWorkspaceScope(auth.ScopeReadConnections, s.handleListSyncRuns))
@@ -253,16 +323,16 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/finanzguru-xlsx", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportFinanzguruXLSX))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/portfolio-csv", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportPortfolioCSV))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/imports/openbankpay-json", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleImportOpenbankPayJSON))
-	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/openbankpay/status", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleOpenbankPayStatus))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/connections/openbankpay/status", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleOpenbankPayStatus))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/configure", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleConfigureOpenbankPay))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/sync", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleSyncOpenbankPay))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/2fa", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleSubmitOpenbankPay2FA))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/sync", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleSyncOpenbankPay))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/connections/openbankpay/2fa", s.requireWorkspaceScope(auth.ScopeSyncTrigger, s.handleSubmitOpenbankPay2FA))
 
 	// Zero Lock-In Data Exports & Backup Restore
-	s.handle("GET /api/v1/workspaces/{workspaceId}/export/transactions.csv", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleExportTransactionsCSV))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/export/transactions.csv", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.ownerOnly(s.handleExportTransactionsCSV)))
 	s.handle("GET /api/v1/workspaces/{workspaceId}/export/backup.json", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleExportWorkspaceBackupJSON))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/import/backup.json", s.requireWorkspaceScope(auth.ScopeAdminCritical, s.handleImportWorkspaceBackupJSON))
-	s.handle("POST /api/v1/workspaces/{workspaceId}/notifications/digest", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleWorkspaceDigest))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/notifications/digest", s.requireWorkspaceScope(auth.ScopeReadAnalytics, s.handleWorkspaceDigest))
 
 	// Scoped API / MCP Token Management (admin only)
 	s.handle("GET /api/v1/workspaces/{workspaceId}/tokens", s.requireWorkspaceScope(auth.ScopeAdmin, s.handleListTokens))
@@ -305,6 +375,32 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) requireWorkspaceScope(scope string, next http.HandlerFunc) http.HandlerFunc {
+	return s.requireWorkspace(scope, false, next)
+}
+
+// ownerOnly narrows a read route to owners while keeping its token scope: exports take data
+// out of Omerta, but existing read-only tokens of an owner may still fetch them.
+func (s *Server) ownerOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, _ := auth.PrincipalFromContext(r.Context())
+		m, err := s.store.GetWorkspaceMembership(r.Context(), r.PathValue("workspaceId"), p.UserID)
+		if err != nil || m.Role != domain.RoleOwner {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		next(w, r)
+	}
+}
+
+// requireWorkspaceOrShare also lets the recipient of an account share in. It is the
+// allowlist of ADR-0012: every other workspace route refuses shares. The request context
+// then carries an account scope which the store applies to each query, and every route
+// using this needs a case in TestShareLeaks.
+func (s *Server) requireWorkspaceOrShare(scope string, next http.HandlerFunc) http.HandlerFunc {
+	return s.requireWorkspace(scope, true, next)
+}
+
+func (s *Server) requireWorkspace(scope string, shareable bool, next http.HandlerFunc) http.HandlerFunc {
 	return s.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		p, _ := auth.PrincipalFromContext(r.Context())
 		wsID := r.PathValue("workspaceId")
@@ -313,14 +409,37 @@ func (s *Server) requireWorkspaceScope(scope string, next http.HandlerFunc) http
 				writeError(w, http.StatusForbidden, elevationRequiredMsg)
 				return
 			}
+			if shareable {
+				if sc := s.shareScope(r.Context(), p, wsID, scope); sc != nil {
+					next(w, r.WithContext(store.WithAccountScope(r.Context(), sc)))
+					return
+				}
+			}
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if auth.IsAdminScope(scope) {
+		if auth.IsAdminScope(scope) || scope == auth.ScopeWriteWorkspace {
 			s.auditAdminAction(r, p, wsID)
 		}
 		next(w, r)
 	})
+}
+
+// shareScope returns what an account share lets the user see of a workspace, or nil.
+// Members never get here with a share: their role decides alone. API/MCP tokens never use
+// shares, and a share without editable accounts cannot write.
+func (s *Server) shareScope(ctx context.Context, p *auth.Principal, wsID, scope string) *store.AccountScope {
+	if !p.IsUser() {
+		return nil
+	}
+	if _, err := s.store.GetWorkspaceMembership(ctx, wsID, p.UserID); err == nil {
+		return nil
+	}
+	sc, err := s.store.ShareScope(ctx, wsID, p.UserID)
+	if err != nil || (!auth.IsReadScope(scope) && len(sc.Edit) == 0) {
+		return nil
+	}
+	return sc
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
@@ -339,6 +458,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Email           string `json:"email"`
 		Password        string `json:"password"`
+		DisplayName     string `json:"display_name"`
 		WorkspaceName   string `json:"workspace_name"`
 		DefaultCurrency string `json:"default_currency"`
 	}
@@ -346,16 +466,12 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	u, ws, err := s.authSvc.Register(r.Context(), req.Email, req.Password, req.WorkspaceName, req.DefaultCurrency)
+	u, ws, err := s.authSvc.RegisterAccount(r.Context(), auth.NewAccount{
+		Email: req.Email, Password: req.Password, DisplayName: req.DisplayName,
+		WorkspaceName: req.WorkspaceName, DefaultCurrency: req.DefaultCurrency,
+	})
 	if err != nil {
-		status := http.StatusBadRequest
-		switch {
-		case errors.Is(err, auth.ErrRegistrationDisabled):
-			status = http.StatusForbidden
-		case errors.Is(err, auth.ErrEmailExists):
-			status = http.StatusConflict
-		}
-		writeError(w, status, err.Error())
+		s.writeAuthError(w, err, "failed to register")
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"user": u, "workspace": ws})
@@ -372,7 +488,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	u, cookie, err := s.authSvc.Login(r.Context(), req.Email, req.Password)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, "invalid credentials")
+		s.writeAuthError(w, err, "failed to sign in")
 		return
 	}
 	http.SetCookie(w, cookie)
@@ -396,6 +512,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"user_id":        p.UserID,
 		"email":          p.Email,
 		"role":           p.UserRole,
+		"display_name":   p.DisplayName,
 		"workspace_id":   p.WorkspaceID,
 		"scopes":         p.Scopes,
 		"pii_mode":       p.PIIMode,
@@ -414,7 +531,14 @@ func (s *Server) handleListWorkspaces(w http.ResponseWriter, r *http.Request) {
 	if list == nil {
 		list = []domain.Workspace{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"workspaces": list})
+	shared := []domain.SharedEntry{}
+	if p.IsUser() {
+		if shared, err = s.store.ListSharedEntries(r.Context(), p.UserID); err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to list shared accounts")
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workspaces": list, "shared": shared})
 }
 
 func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -454,6 +578,7 @@ func (s *Server) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.store.SeedDefaultCategories(r.Context(), ws.ID)
+	ws.Role = domain.RoleOwner
 	writeJSON(w, http.StatusCreated, ws)
 }
 
@@ -538,11 +663,44 @@ func (s *Server) handlePatchTransaction(w http.ResponseWriter, r *http.Request) 
 		ContractID         *string `json:"contract_id"`
 		PersonID           *string `json:"person_id"`
 		CounterpartyName   *string `json:"counterparty_name"`
+		Note               *string `json:"note"`
 		IsInternalTransfer *bool   `json:"is_internal_transfer"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if req.Note != nil && utf8.RuneCountInString(*req.Note) > maxNoteLength {
+		writeError(w, http.StatusBadRequest, "note must be at most 500 characters")
+		return
+	}
+	if sc := store.AccountScopeFrom(r.Context()); sc != nil {
+		// An editing share covers category, note and the transfer flag, nothing else.
+		if req.ContractID != nil || req.PersonID != nil || req.CounterpartyName != nil {
+			writeError(w, http.StatusForbidden, "shared accounts only allow changing category, note and transfer flag")
+			return
+		}
+		acct, err := s.store.PrimaryAccountOfTransaction(r.Context(), wsID, txID)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "transaction not found")
+			return
+		}
+		if !sc.Edit[acct] {
+			writeError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+	}
+	if req.CategoryID != nil && strings.TrimSpace(*req.CategoryID) != "" {
+		if ok, err := s.store.CategoryInWorkspace(r.Context(), wsID, strings.TrimSpace(*req.CategoryID)); err != nil || !ok {
+			writeError(w, http.StatusBadRequest, "category_id does not belong to workspace")
+			return
+		}
+	}
+	if req.ContractID != nil && strings.TrimSpace(*req.ContractID) != "" {
+		if _, err := s.store.GetContract(r.Context(), wsID, strings.TrimSpace(*req.ContractID)); err != nil {
+			writeError(w, http.StatusBadRequest, "contract_id does not belong to workspace")
+			return
+		}
 	}
 	if req.PersonID != nil && strings.TrimSpace(*req.PersonID) != "" {
 		if _, err := s.store.GetPerson(r.Context(), wsID, strings.TrimSpace(*req.PersonID)); err != nil {
@@ -555,6 +713,7 @@ func (s *Server) handlePatchTransaction(w http.ResponseWriter, r *http.Request) 
 		ContractID:         req.ContractID,
 		PersonID:           req.PersonID,
 		CounterpartyName:   req.CounterpartyName,
+		Note:               req.Note,
 		IsInternalTransfer: req.IsInternalTransfer,
 	}); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -599,6 +758,9 @@ func (s *Server) handleCreateCategory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "category name is required")
 		return
 	}
+	if !s.checkRefs(w, r, r.PathValue("workspaceId"), workspaceRefs{category: req.ParentID}) {
+		return
+	}
 	cat := &domain.Category{
 		WorkspaceID: r.PathValue("workspaceId"),
 		ParentID:    req.ParentID,
@@ -641,6 +803,9 @@ func (s *Server) handleCreateRule(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "rule name is required")
 		return
 	}
+	if !s.checkRuleRefs(w, r, r.PathValue("workspaceId"), req.MatchConditions, req.Actions) {
+		return
+	}
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
@@ -670,6 +835,9 @@ func (s *Server) handleUpdateRule(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !s.checkRuleRefs(w, r, r.PathValue("workspaceId"), req.MatchConditions, req.Actions) {
 		return
 	}
 	rule := &domain.Rule{
@@ -713,9 +881,26 @@ func (s *Server) handleApplyRules(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"transactions_updated": updated})
 }
 
+// contractsOfPerson lists the workspace's contracts, for one person when personID is set.
+func (s *Server) contractsOfPerson(ctx context.Context, wsID, personID string) ([]domain.Contract, error) {
+	contracts, err := s.store.ListContracts(ctx, wsID)
+	if err != nil || personID == "" {
+		return contracts, err
+	}
+	accounts, err := s.store.ListAccountsWithLinked(ctx, wsID)
+	if err != nil {
+		return nil, err
+	}
+	txs, err := s.store.ListTransactions(ctx, domain.TransactionFilter{WorkspaceID: wsID, Unlimited: true})
+	if err != nil {
+		return nil, err
+	}
+	return intel.ContractsOfPerson(contracts, accounts, txs, personID), nil
+}
+
 func (s *Server) handleListContracts(w http.ResponseWriter, r *http.Request) {
 	personID := strings.TrimSpace(r.URL.Query().Get("person_id"))
-	list, err := s.store.ListContractsFiltered(r.Context(), r.PathValue("workspaceId"), personID)
+	list, err := s.contractsOfPerson(r.Context(), r.PathValue("workspaceId"), personID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to list contracts")
 		return
@@ -736,6 +921,7 @@ func (s *Server) handleCreateContract(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	c.ID, c.CreatedAt = "", time.Time{} // both are the server's to choose
 	c.WorkspaceID = r.PathValue("workspaceId")
 	if strings.TrimSpace(c.Name) == "" || strings.TrimSpace(c.ProviderName) == "" {
 		writeError(w, http.StatusBadRequest, "name and provider_name are required")
@@ -749,11 +935,8 @@ func (s *Server) handleCreateContract(w http.ResponseWriter, r *http.Request) {
 		}
 		c.Currency = cur
 	}
-	if c.PersonID != nil && strings.TrimSpace(*c.PersonID) != "" {
-		if _, err := s.store.GetPerson(r.Context(), c.WorkspaceID, strings.TrimSpace(*c.PersonID)); err != nil {
-			writeError(w, http.StatusBadRequest, "person_id does not belong to workspace")
-			return
-		}
+	if !s.checkRefs(w, r, c.WorkspaceID, workspaceRefs{category: c.CategoryID, person: c.PersonID}) {
+		return
 	}
 	if err := s.store.CreateContract(r.Context(), &c); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create contract")
@@ -783,11 +966,8 @@ func (s *Server) handleUpdateContract(w http.ResponseWriter, r *http.Request) {
 			c.Kind = prev.Kind
 		}
 	}
-	if c.PersonID != nil && strings.TrimSpace(*c.PersonID) != "" {
-		if _, err := s.store.GetPerson(r.Context(), c.WorkspaceID, strings.TrimSpace(*c.PersonID)); err != nil {
-			writeError(w, http.StatusBadRequest, "person_id does not belong to workspace")
-			return
-		}
+	if !s.checkRefs(w, r, c.WorkspaceID, workspaceRefs{category: c.CategoryID, person: c.PersonID}) {
+		return
 	}
 	if err := s.store.UpdateContract(r.Context(), &c); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -1006,7 +1186,7 @@ func (s *Server) handleCashflowForecast(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "failed to load accounts")
 		return
 	}
-	contracts, err := s.store.ListContractsFiltered(r.Context(), wsID, personID)
+	contracts, err := s.contractsOfPerson(r.Context(), wsID, personID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load contracts")
 		return
@@ -1023,7 +1203,7 @@ func (s *Server) handleCashflowForecast(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handlePriceIncreases(w http.ResponseWriter, r *http.Request) {
 	wsID := r.PathValue("workspaceId")
 	personID := strings.TrimSpace(r.URL.Query().Get("person_id"))
-	contracts, err := s.store.ListContractsFiltered(r.Context(), wsID, personID)
+	contracts, err := s.contractsOfPerson(r.Context(), wsID, personID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load contracts")
 		return
@@ -1126,6 +1306,9 @@ func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Openbank Pay connections sync interactively via the portal capture flow (or enable OMERTA_PORTAL_SYNC_URL)")
 		return
 	}
+	if !s.allowManualSync(w, r, connID) {
+		return
+	}
 	run, err := s.syncSvc.SyncConnection(r.Context(), wsID, connID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -1136,6 +1319,26 @@ func (s *Server) handleTriggerSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, run)
+}
+
+// allowManualSync holds a manual sync back once the connection's daily bank budget is used
+// up, however many members start one. The demo has no bank behind it.
+func (s *Server) allowManualSync(w http.ResponseWriter, r *http.Request, connID string) bool {
+	if s.sysInfo.DemoMode {
+		return true
+	}
+	runs, err := s.store.ListSyncRuns(r.Context(), connID, 20)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to check the sync budget")
+		return false
+	}
+	now := time.Now().UTC()
+	ok, next := connector.ManualSyncAllowed(runs, now)
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(next.Sub(now).Seconds()))))
+		writeError(w, http.StatusTooManyRequests, "this bank connection was synced as often as the bank allows per day; next sync possible at "+next.Format(time.RFC3339))
+	}
+	return ok
 }
 
 func (s *Server) handleListSyncRuns(w http.ResponseWriter, r *http.Request) {
@@ -1325,7 +1528,8 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSuggestCategory(w http.ResponseWriter, r *http.Request) {
-	if s.aiCli == nil || s.aiCli.Mode() == privacy.ModeDisabled {
+	aiNow := s.ai.Load()
+	if !aiNow.enabled() {
 		writeError(w, http.StatusServiceUnavailable, privacy.ErrAIDisabled.Error())
 		return
 	}
@@ -1337,7 +1541,7 @@ func (s *Server) handleSuggestCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cats, _ := s.store.ListCategories(r.Context(), wsID)
-	sugg, err := s.aiCli.SuggestCategory(r.Context(), *txItem, cats)
+	sugg, err := aiNow.client.SuggestCategory(r.Context(), *txItem, cats)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

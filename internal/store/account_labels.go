@@ -164,6 +164,45 @@ func (s *Store) BackfillBankNames(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
+// BackfillAccountTypes re-derives the type of accounts synced before it was refined with
+// bank, product and label. Types set by the user stay. Safe to run on every start.
+func (s *Store) BackfillAccountTypes(ctx context.Context) (int, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT a.id, a.account_type, a.bank_name, a.product, a.name, a.iban_hash,
+		       EXISTS (SELECT 1 FROM accounts o
+		               WHERE o.connection_id = a.connection_id AND o.iban_hash = a.iban_hash
+		                 AND a.iban_hash <> '' AND o.currency <> a.currency)
+		FROM accounts a WHERE a.account_type_locked = FALSE`)
+	if err != nil {
+		return 0, err
+	}
+	type fix struct{ id, typ string }
+	var fixes []fix
+	for rows.Next() {
+		var id, ibanHash string
+		var f banks.AccountFacts
+		if err := rows.Scan(&id, &f.ReportedType, &f.BankName, &f.Product, &f.Name, &ibanHash, &f.CurrencyPocket); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		f.HasIBAN = ibanHash != ""
+		if typ := banks.ClassifyAccount(f); typ != f.ReportedType {
+			fixes = append(fixes, fix{id, typ})
+		}
+	}
+	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	now := formatTime(time.Now().UTC())
+	for _, f := range fixes {
+		if _, err := s.db.ExecContext(ctx, s.rebind(`UPDATE accounts SET account_type = ?, updated_at = ? WHERE id = ?`), f.typ, now, f.id); err != nil {
+			return 0, err
+		}
+	}
+	return len(fixes), nil
+}
+
 // fillLastTransactionDates sets LastTransactionAt on each account from its newest booking,
 // so clients can tell active accounts from dormant ones (closed cards, empty currency pockets).
 func (s *Store) fillLastTransactionDates(ctx context.Context, accts []domain.Account) error {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,6 +53,11 @@ func TestStoreSQLiteParity(t *testing.T) {
 	}
 
 	runRepositoryParitySuite(t, st)
+	runMembersParitySuite(t, st)
+	runMoveParitySuite(t, st)
+	runViewsParitySuite(t, st)
+	runViewTransfersParitySuite(t, st)
+	runMetadataParitySuite(t, st)
 }
 
 func TestStorePostgresParity(t *testing.T) {
@@ -75,6 +81,7 @@ func TestStorePostgresParity(t *testing.T) {
 
 	// Clean tables for isolated parity run.
 	for _, tbl := range []string{
+		"view_transfer_decisions", "combined_view_sources", "combined_views", "invite_accounts", "invites", "account_shares",
 		"holdings", "securities", "budgets", "notification_deliveries", "notification_channels",
 		"enable_banking_apps", "oauth_states", "sync_runs", "api_tokens", "audit_events", "device_pairings", "devices", "rules", "transactions", "contracts",
 		"categories", "accounts", "persons", "connections", "workspace_members",
@@ -86,6 +93,11 @@ func TestStorePostgresParity(t *testing.T) {
 	}
 
 	runRepositoryParitySuite(t, st)
+	runMembersParitySuite(t, st)
+	runMoveParitySuite(t, st)
+	runViewsParitySuite(t, st)
+	runViewTransfersParitySuite(t, st)
+	runMetadataParitySuite(t, st)
 }
 
 func runRepositoryParitySuite(t *testing.T, st *Store) {
@@ -543,13 +555,13 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 
 	// 13. Phase 2: Move Connection Between Workspaces with AAD Re-Encryption
 	reencCalled := false
-	err = st.MoveConnectionToWorkspace(ctx, wsPersonal.ID, conn.ID, wsBusiness.ID, func(ct, oldAAD, newAAD string) (string, error) {
+	_, err = st.MoveConnectionToWorkspace(ctx, wsPersonal.ID, conn.ID, wsBusiness.ID, func(ct, oldAAD, newAAD string) (string, error) {
 		reencCalled = true
 		if !strings.Contains(oldAAD, wsPersonal.ID) || !strings.Contains(newAAD, wsBusiness.ID) {
 			t.Fatalf("unexpected AAD transition: %q -> %q", oldAAD, newAAD)
 		}
 		return "reencrypted:" + newAAD, nil
-	})
+	}, false)
 	if err != nil || !reencCalled {
 		t.Fatalf("MoveConnectionToWorkspace: err=%v reencCalled=%v", err, reencCalled)
 	}
@@ -666,4 +678,25 @@ func runRepositoryParitySuite(t *testing.T, st *Store) {
 		t.Fatalf("CreateWorkspace presentation: %v", err)
 	}
 	runAccountPresentationParitySuite(t, st, presWS.ID)
+}
+
+func runMetadataParitySuite(t *testing.T, st *Store) {
+	t.Helper()
+	ctx := context.Background()
+	for _, v := range []string{"one", "two"} {
+		if err := st.SetMetadata(ctx, "parity", v); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := st.GetMetadata(ctx, "parity"); err != nil || got != v {
+			t.Fatalf("metadata = %q, %v", got, err)
+		}
+	}
+	for range 2 { // removing a missing key is no error
+		if err := st.DeleteMetadata(ctx, "parity"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := st.GetMetadata(ctx, "parity"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("metadata still there: %v", err)
+	}
 }

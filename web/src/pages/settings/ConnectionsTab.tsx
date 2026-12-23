@@ -27,10 +27,12 @@ import {
   type FinTSSyncResponse,
   type SyncRun,
 } from '../../lib/api';
+import { accessOf, useAccess } from '../../lib/access';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { BANK_GUIDES, matchBankGuide } from '../../lib/bankGuides';
 import { daysUntil, formatDate, formatDateTime } from '../../lib/money';
+import { MoveDialog } from '../../components/MoveDialog';
 import { OpenbankPayCard } from '../../components/OpenbankPayCard';
 import {
   Button,
@@ -47,6 +49,7 @@ const COUNTRIES = ['DE', 'AT', 'CH', 'NL', 'FR', 'ES', 'IT', 'BE', 'FI', 'IE', '
 
 export function ConnectionsTab() {
   const { activeWorkspace, workspaces } = useAuth();
+  const { manage, edit } = useAccess();
   const { locale, t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -57,7 +60,6 @@ export function ConnectionsTab() {
   const [auditConn, setAuditConn] = useState<Connection | null>(null);
   const [syncRuns, setSyncRuns] = useState<SyncRun[]>([]);
   const [moveConn, setMoveConn] = useState<Connection | null>(null);
-  const [moveTargetWs, setMoveTargetWs] = useState('');
   const [banner, setBanner] = useState('');
   const [error, setError] = useState('');
 
@@ -107,7 +109,7 @@ export function ConnectionsTab() {
     if (!activeWorkspace) return;
     const [cRes, aRes, fbRes] = await Promise.all([
       api.listConnections(activeWorkspace.id),
-      api.listEnableBankingApps(activeWorkspace.id),
+      manage ? api.listEnableBankingApps(activeWorkspace.id) : { apps: [], recommended_callback: '' },
       api.listFinTSBanks().catch(() => ({ banks: [] })),
     ]);
     setConnections(cRes.connections || []);
@@ -120,7 +122,7 @@ export function ConnectionsTab() {
       if (prev && appList.some((a) => a.id === prev)) return prev;
       return appList[0]?.id || '';
     });
-  }, [activeWorkspace]);
+  }, [activeWorkspace, manage]);
 
   useEffect(() => {
     void loadAll();
@@ -305,19 +307,6 @@ export function ConnectionsTab() {
     setSyncRuns(res.sync_runs || []);
   }
 
-  async function handleMoveConnection() {
-    if (!activeWorkspace || !moveConn || !moveTargetWs) return;
-    setError('');
-    try {
-      await api.moveConnection(activeWorkspace.id, moveConn.id, moveTargetWs);
-      setMoveConn(null);
-      setBanner('Connection moved and re-encrypted with target workspace AAD.');
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Move failed');
-    }
-  }
-
   async function handleDeleteConnection(conn: Connection) {
     if (!activeWorkspace) return;
     await api.deleteConnection(activeWorkspace.id, conn.id);
@@ -429,7 +418,7 @@ export function ConnectionsTab() {
     [selectedBank]
   );
 
-  const otherWorkspaces = workspaces.filter((w) => w.id !== activeWorkspace?.id);
+  const otherWorkspaces = manage ? workspaces.filter((w) => w.id !== activeWorkspace?.id && accessOf(w).manage) : [];
   const effectiveCallback = callbackUrl || recommendedCallback || `${window.location.origin}/api/v1/connections/enable-banking/callback`;
 
   return (
@@ -501,7 +490,7 @@ export function ConnectionsTab() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {conn.provider === 'enable_banking' && (
+                    {edit && conn.provider === 'enable_banking' && (
                       <>
                         <Button
                           size="sm"
@@ -512,7 +501,7 @@ export function ConnectionsTab() {
                           <RefreshCw className={`h-3.5 w-3.5 ${syncingId === conn.id ? 'animate-spin' : ''}`} />
                           <span>{syncingId === conn.id ? t.settings.connections.syncing : t.settings.connections.syncNow}</span>
                         </Button>
-                        <Button
+                        {manage && <Button
                           size="sm"
                           variant="outline"
                           onClick={() => {
@@ -521,10 +510,10 @@ export function ConnectionsTab() {
                           }}
                         >
                           {t.settings.connections.renew}
-                        </Button>
+                        </Button>}
                       </>
                     )}
-                    {conn.provider === 'fints' && (
+                    {edit && conn.provider === 'fints' && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -539,7 +528,7 @@ export function ConnectionsTab() {
                         <span>{t.phase25.fintsSyncNow}</span>
                       </Button>
                     )}
-                    {conn.provider === 'openbankpay' && (
+                    {edit && conn.provider === 'openbankpay' && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -560,16 +549,15 @@ export function ConnectionsTab() {
                         variant="ghost"
                         onClick={() => {
                           setMoveConn(conn);
-                          setMoveTargetWs(otherWorkspaces[0].id);
                         }}
                         title={t.settings.connections.moveWorkspace}
                       >
                         <ArrowRightLeft className="h-3.5 w-3.5" />
                       </Button>
                     )}
-                    <Button size="sm" variant="ghost" onClick={() => void handleDeleteConnection(conn)} aria-label={t.app.delete}>
+                    {manage && <Button size="sm" variant="ghost" onClick={() => void handleDeleteConnection(conn)} aria-label={t.app.delete}>
                       <Trash2 className="h-3.5 w-3.5 status-critical" />
-                    </Button>
+                    </Button>}
                   </div>
                 </div>
               );
@@ -578,7 +566,8 @@ export function ConnectionsTab() {
         )}
       </GlassPanel>
 
-      {/* 5-Step Visual Enable Banking Wizard */}
+      {/* 5-Step Visual Enable Banking Wizard and FinTS setup: owners only */}
+      {manage && <>
       <GlassPanel variant="featured" className="space-y-6">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div className="space-y-1">
@@ -1038,9 +1027,12 @@ export function ConnectionsTab() {
           </div>
         </form>
       </GlassPanel>
+      </>}
 
       {/* Amazon Visa (Openbank Pay) — Experimental Portal Sync */}
-      <OpenbankPayCard id="openbankpay-portal-sync" onSynced={() => void loadAll()} />
+      {(manage || (edit && connections.some((c) => c.provider === 'openbankpay'))) && (
+        <OpenbankPayCard id="openbankpay-portal-sync" onSynced={() => void loadAll()} />
+      )}
 
       {/* Interactive FinTS Ephemeral PIN & TAN Modal */}
       <Modal
@@ -1145,29 +1137,18 @@ export function ConnectionsTab() {
         )}
       </Modal>
 
-      {/* Move Connection Modal */}
-      <Modal
-        open={!!moveConn}
-        title={`${t.settings.connections.moveWorkspace}: ${moveConn?.name || ''}`}
-        onClose={() => setMoveConn(null)}
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">{t.settings.workspaces.moveDesc}</p>
-          <Select value={moveTargetWs} onChange={(e) => setMoveTargetWs(e.target.value)} className="w-full">
-            {otherWorkspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name} ({t.workspaceKinds[w.kind] || w.kind})
-              </option>
-            ))}
-          </Select>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setMoveConn(null)}>
-              {t.app.cancel}
-            </Button>
-            <Button onClick={() => void handleMoveConnection()}>{t.settings.workspaces.moveButton}</Button>
-          </div>
-        </div>
-      </Modal>
+      {activeWorkspace && moveConn && (
+        <MoveDialog
+          subject={{ kind: 'connection', id: moveConn.id, label: moveConn.name, workspaceId: activeWorkspace.id }}
+          targets={otherWorkspaces}
+          onClose={() => setMoveConn(null)}
+          onMoved={(target) => {
+            setBanner(`"${moveConn.name}" → ${target.name}`);
+            setMoveConn(null);
+            void loadAll();
+          }}
+        />
+      )}
     </div>
   );
 }

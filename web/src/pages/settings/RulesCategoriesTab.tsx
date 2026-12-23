@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PiggyBank, Play, Plus, Tag, Trash2, Wand2 } from 'lucide-react';
 import { api, type BudgetStatus, type Category, type Rule } from '../../lib/api';
+import { useAccess } from '../../lib/access';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { formatMinor, parseMajorToMinor } from '../../lib/money';
@@ -18,6 +19,7 @@ import {
 export function RulesCategoriesTab() {
   const { activeWorkspace } = useAuth();
   const { locale, t } = useI18n();
+  const { edit } = useAccess();
 
   const [rules, setRules] = useState<Rule[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -198,14 +200,14 @@ export function RulesCategoriesTab() {
                       <StatusPill tone={tone}>{b.percent_used}%</StatusPill>
                       <span className="text-[11px] font-data text-muted-foreground">{b.period_label}</span>
                     </div>
-                    <Button
+                    {edit && <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => void handleDeleteBudget(b.budget_id)}
                       aria-label={t.app.delete}
                     >
                       <Trash2 className="h-3.5 w-3.5 status-critical" />
-                    </Button>
+                    </Button>}
                   </div>
                   <ProgressMeter percent={Math.min(100, b.percent_used)} tone={tone} />
                   <div className="flex items-center justify-between text-xs font-data text-muted-foreground">
@@ -223,7 +225,7 @@ export function RulesCategoriesTab() {
           </div>
         )}
 
-        <form onSubmit={handleCreateBudget} className="grid gap-2.5 sm:grid-cols-5 border-t border-border pt-4">
+        {edit && <form onSubmit={handleCreateBudget} className="grid gap-2.5 sm:grid-cols-5 border-t border-border pt-4">
           <Select value={bCat} onChange={(e) => setBCat(e.target.value)} required>
             <option value="">{t.transactions.assignCategory}</option>
             {categories.map((c) => (
@@ -257,7 +259,7 @@ export function RulesCategoriesTab() {
             <Plus className="h-4 w-4" />
             <span>{t.phase25.addBudget}</span>
           </Button>
-        </form>
+        </form>}
       </GlassPanel>
 
       {/* Deterministic Rules */}
@@ -267,10 +269,10 @@ export function RulesCategoriesTab() {
             <Wand2 className="h-4 w-4 text-primary" />
             <h2 className="text-base font-bold">{t.settings.rules.title}</h2>
           </div>
-          <Button size="sm" variant="secondary" disabled={applying} onClick={() => void handleApplyRules()}>
+          {edit && <Button size="sm" variant="secondary" disabled={applying} onClick={() => void handleApplyRules()}>
             <Play className="h-3.5 w-3.5" />
             <span>{applying ? t.app.loading : t.settings.rules.applyNow}</span>
-          </Button>
+          </Button>}
         </div>
 
         <div className="space-y-2">
@@ -294,18 +296,18 @@ export function RulesCategoriesTab() {
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                <Button size="sm" variant="outline" onClick={() => void handleToggleRule(r)}>
+                {edit && <Button size="sm" variant="outline" onClick={() => void handleToggleRule(r)}>
                   {r.enabled ? t.settings.rules.disabled : t.settings.rules.enabled}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => void handleDeleteRule(r.id)} aria-label={t.app.delete}>
+                </Button>}
+                {edit && <Button size="sm" variant="ghost" onClick={() => void handleDeleteRule(r.id)} aria-label={t.app.delete}>
                   <Trash2 className="h-3.5 w-3.5 status-critical" />
-                </Button>
+                </Button>}
               </div>
             </div>
           ))}
         </div>
 
-        <form onSubmit={handleCreateRule} className="grid gap-2.5 sm:grid-cols-5 border-t border-border pt-4">
+        {edit && <form onSubmit={handleCreateRule} className="grid gap-2.5 sm:grid-cols-5 border-t border-border pt-4">
           <Input placeholder={t.transactions.ruleName} value={rName} onChange={(e) => setRName(e.target.value)} required />
           <Input placeholder={t.transactions.counterpartyContains} value={rCp} onChange={(e) => setRCp(e.target.value)} />
           <Input placeholder={t.transactions.remittanceContains} value={rRemit} onChange={(e) => setRRemit(e.target.value)} />
@@ -330,7 +332,7 @@ export function RulesCategoriesTab() {
               <span>{t.app.create}</span>
             </Button>
           </div>
-        </form>
+        </form>}
       </GlassPanel>
 
       {/* Categories */}
@@ -349,7 +351,7 @@ export function RulesCategoriesTab() {
           ))}
         </div>
 
-        <form onSubmit={handleCreateCategory} className="flex gap-2 border-t border-border pt-4">
+        {edit && <form onSubmit={handleCreateCategory} className="flex gap-2 border-t border-border pt-4">
           <Input
             placeholder={t.settings.rules.categoryName}
             value={catName}
@@ -361,7 +363,7 @@ export function RulesCategoriesTab() {
             <Plus className="h-3.5 w-3.5" />
             <span>{t.settings.rules.addCategory}</span>
           </Button>
-        </form>
+        </form>}
       </GlassPanel>
     </div>
   );

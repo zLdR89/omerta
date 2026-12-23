@@ -41,6 +41,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="omerta" android:host="pair" />
             </intent-filter>
+            <!-- "Open in the app" on the invite page: omerta://invite?url=...&secret=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="omerta" android:host="invite" />
+            </intent-filter>
         </activity>
         <!-- Enable Banking consent returns to omerta://enable-banking/callback (in-app browser session). -->
         <activity

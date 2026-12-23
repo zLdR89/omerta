@@ -7,6 +7,8 @@ import 'package:omerta/app/app.dart';
 import 'package:omerta/core/api.dart';
 import 'package:omerta/core/app_lock.dart';
 import 'package:omerta/core/clock.dart';
+import 'package:omerta/core/device_keys.dart';
+import 'package:omerta/core/pairing.dart';
 import 'package:omerta/core/preferences.dart';
 import 'package:omerta/core/session.dart';
 import 'package:omerta/core/storage.dart';
@@ -31,6 +33,9 @@ Future<FakeTransport> pumpOmerta(
   TargetPlatform platform = TargetPlatform.android,
   FakeTransport? transport,
   double pixelRatio = 3,
+  bool paired = true,
+  bool demo = true,
+  String? workspaceId,
 }) async {
   AppClock.freeze(fixtureNow);
   addTearDown(AppClock.reset);
@@ -41,7 +46,12 @@ Future<FakeTransport> pumpOmerta(
   tester.view.devicePixelRatio = pixelRatio;
   addTearDown(tester.view.reset);
 
-  SharedPreferences.setMockInitialValues({'theme_mode': theme.name, 'locale': locale, 'haptics': false});
+  SharedPreferences.setMockInitialValues({
+    'theme_mode': theme.name,
+    'locale': locale,
+    'haptics': false,
+    'workspace_id': ?workspaceId,
+  });
   final prefs = await SharedPreferences.getInstance();
   final fake = transport ?? FakeTransport();
   await tester.pumpWidget(
@@ -51,23 +61,34 @@ Future<FakeTransport> pumpOmerta(
         secureStoreProvider.overrideWithValue(MemorySecureStore()),
         sharedPreferencesProvider.overrideWithValue(prefs),
         initialSessionProvider.overrideWithValue(
-          ServerSession(
-            serverId: 'demo',
-            baseUrl: Uri.parse('https://demo.omerta.example'),
-            token: 'omrd_fixture',
-            deviceId: 'device-fixture',
-            deviceName: 'Pixel',
-            demo: true,
-          ),
+          !paired
+              ? null
+              : ServerSession(
+                  serverId: demo ? 'demo' : ServerSession.serverIdFor(Uri.parse('https://demo.omerta.example')),
+                  baseUrl: Uri.parse('https://demo.omerta.example'),
+                  token: 'omrd_fixture',
+                  deviceId: 'device-fixture',
+                  deviceName: 'Pixel',
+                  demo: demo,
+                ),
         ),
-        initialLockProvider.overrideWithValue(const LockState(locked: false, hasPin: false)),
+        initialLockProvider.overrideWithValue(LockState(locked: false, hasPin: paired && !demo)),
         transportFactoryProvider.overrideWithValue((_, _) => fake),
+        deviceKeysProvider.overrideWithValue(_NoDeviceKeys()),
       ],
       child: const OmertaApp(),
     ),
   );
   await settle(tester);
   return fake;
+}
+
+/// A device without biometrics; the plugin has no host in tests.
+class _NoDeviceKeys implements DeviceKeyService {
+  @override
+  Future<bool> isAvailable() async => false;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw StateError('no device keys in tests');
 }
 
 /// pumpAndSettle with a bound: progress indicators would otherwise never settle.

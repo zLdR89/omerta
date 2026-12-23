@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/zLdR89/omerta/internal/auth"
 	"github.com/zLdR89/omerta/internal/connector"
 	"github.com/zLdR89/omerta/internal/connector/importer"
 	"github.com/zLdR89/omerta/internal/connector/openbankpay"
@@ -206,10 +207,22 @@ func (s *Server) handleSyncOpenbankPay(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		_ = decodeJSON(r, &req)
 	}
+	p, _ := auth.PrincipalFromContext(r.Context())
+	owner := s.authSvc.AuthorizeWorkspace(r.Context(), p, wsID, auth.ScopeAdmin) == nil
+	if req.SaveCredentials && !owner {
+		writeError(w, http.StatusForbidden, "only owners can store bank credentials")
+		return
+	}
+	if !s.mayUseOpenbankPay(w, r, wsID) {
+		return
+	}
 
 	conn, err := s.openbankPayConnection(r.Context(), wsID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to prepare Openbank Pay connection")
+		return
+	}
+	if !s.allowManualSync(w, r, conn.ID) {
 		return
 	}
 
@@ -258,6 +271,19 @@ func (s *Server) handleSyncOpenbankPay(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// mayUseOpenbankPay lets editors sync an existing connection; only owners create one.
+func (s *Server) mayUseOpenbankPay(w http.ResponseWriter, r *http.Request, wsID string) bool {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	if s.authSvc.AuthorizeWorkspace(r.Context(), p, wsID, auth.ScopeAdmin) == nil {
+		return true
+	}
+	if c, err := s.findOpenbankPayConnection(r.Context(), wsID); err != nil || c == nil {
+		writeError(w, http.StatusForbidden, "only owners can set up bank connections")
+		return false
+	}
+	return true
+}
+
 // handleSubmitOpenbankPay2FA completes a pending interactive SMS 2FA challenge.
 func (s *Server) handleSubmitOpenbankPay2FA(w http.ResponseWriter, r *http.Request) {
 	if s.portalSync == nil {
@@ -277,6 +303,9 @@ func (s *Server) handleSubmitOpenbankPay2FA(w http.ResponseWriter, r *http.Reque
 	}
 	if strings.TrimSpace(req.ChallengeID) == "" || strings.TrimSpace(req.Code) == "" {
 		writeError(w, http.StatusBadRequest, "challenge_id and code are required")
+		return
+	}
+	if !s.mayUseOpenbankPay(w, r, wsID) {
 		return
 	}
 

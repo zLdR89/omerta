@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bot, Check, Copy, Key, Shield, Trash2 } from 'lucide-react';
 import { api, type APIToken } from '../../lib/api';
+import { accessOf } from '../../lib/access';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { formatDateTime } from '../../lib/money';
+import { AIProviderForm } from './AIProviderForm';
 import { Button, GlassPanel, InfoTip, Input, Select, StatusPill } from '../../components/ui';
 
 const READ_ONLY_SCOPES = [
@@ -18,7 +20,10 @@ const READ_ONLY_SCOPES = [
 type WorkspaceScopeMode = 'all' | 'multi' | 'single';
 
 export function AIMCPTab() {
-  const { activeWorkspace, workspaces, systemStatus } = useAuth();
+  const { activeWorkspace: current, workspaces: all, systemStatus, principal } = useAuth();
+  // Tokens only work in workspaces their user owns.
+  const workspaces = useMemo(() => all.filter((w) => accessOf(w).manage), [all]);
+  const activeWorkspace = workspaces.find((w) => w.id === current?.id) ?? workspaces[0] ?? null;
   const { locale, t } = useI18n();
 
   const [tokens, setTokens] = useState<APIToken[]>([]);
@@ -230,6 +235,8 @@ export function AIMCPTab() {
           <span>{piiDesc}</span>
         </div>
       </GlassPanel>
+
+      {principal?.role === 'admin' && <AIProviderForm />}
 
       {/* Global Read-Only MCP & API Token Manager */}
       <GlassPanel variant="featured" className="space-y-5">

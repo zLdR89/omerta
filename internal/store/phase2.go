@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -20,6 +19,7 @@ type TransactionPatch struct {
 	ContractID         *string
 	PersonID           *string
 	CounterpartyName   *string
+	Note               *string
 	IsInternalTransfer *bool
 }
 
@@ -80,14 +80,29 @@ func (s *Store) CreatePerson(ctx context.Context, p *domain.Person) error {
 	return err
 }
 
+// scopedPersons limits a person query to the persons shared accounts, their bookings and
+// their contracts use.
+func scopedPersons(ctx context.Context) (string, []any) {
+	byTx, args := scopedUse(ctx, "id", "person_id")
+	if byTx == "" {
+		return "", nil
+	}
+	byAcct, a2 := scopeCondition(ctx, "id")
+	byContract, a3 := scopedUse(ctx, "id", "contract_id")
+	args = append(append(append([]any{}, args...), a2...), a3...)
+	return ` AND (` + byTx + `
+		OR id IN (SELECT person_id FROM accounts WHERE person_id IS NOT NULL AND ` + byAcct + `)
+		OR id IN (SELECT person_id FROM contracts WHERE person_id IS NOT NULL AND ` + byContract + `))`, args
+}
+
 func (s *Store) GetPerson(ctx context.Context, workspaceID, id string) (*domain.Person, error) {
+	cond, args := scopedPersons(ctx)
 	var p domain.Person
 	var createdAt string
 	err := s.db.QueryRowContext(ctx, s.rebind(`
 		SELECT id, workspace_id, name, short_name, color, is_shared, created_at
 		FROM persons
-		WHERE workspace_id = ? AND id = ?
-	`), workspaceID, id).Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.ShortName, &p.Color, &p.IsShared, &createdAt)
+		WHERE workspace_id = ? AND id = ?`+cond), append([]any{workspaceID, id}, args...)...).Scan(&p.ID, &p.WorkspaceID, &p.Name, &p.ShortName, &p.Color, &p.IsShared, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -99,12 +114,13 @@ func (s *Store) GetPerson(ctx context.Context, workspaceID, id string) (*domain.
 }
 
 func (s *Store) ListPersons(ctx context.Context, workspaceID string) ([]domain.Person, error) {
+	cond, args := scopedPersons(ctx)
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, workspace_id, name, short_name, color, is_shared, created_at
 		FROM persons
-		WHERE workspace_id = ?
+		WHERE workspace_id = ?`+cond+`
 		ORDER BY is_shared ASC, name ASC
-	`), workspaceID)
+	`), append([]any{workspaceID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +183,12 @@ func (s *Store) ListAccountsFiltered(ctx context.Context, workspaceID, personID 
 	if err := s.fillAccountLinks(ctx, workspaceID, out); err != nil {
 		return nil, err
 	}
+	if AccountScopeFrom(ctx) != nil {
+		// Connections and import sources stay the owner's business.
+		for i := range out {
+			out[i].ConnectionID, out[i].ExternalID, out[i].LinkedSources = "", "", nil
+		}
+	}
 	return out, nil
 }
 
@@ -176,6 +198,10 @@ func (s *Store) ListAccountsWithLinked(ctx context.Context, workspaceID string) 
 }
 
 func (s *Store) listAccounts(ctx context.Context, workspaceID, personID string, includeLinked bool) ([]domain.Account, error) {
+	cond, ids := scopeCondition(ctx, "COALESCE(linked_account_id, id)")
+	if cond != "" {
+		cond = " AND " + cond
+	}
 	var rows *sql.Rows
 	var err error
 	if strings.TrimSpace(personID) != "" {
@@ -186,9 +212,9 @@ func (s *Store) listAccounts(ctx context.Context, workspaceID, personID string, 
 			       bank_name, product, nickname, hidden, sort_order, group_name,
 			       linked_account_id, link_locked
 			FROM accounts
-			WHERE workspace_id = ? AND person_id = ? AND linked_account_id IS NULL
+			WHERE workspace_id = ? AND person_id = ? AND linked_account_id IS NULL`+cond+`
 			ORDER BY sort_order ASC, created_at ASC, name ASC
-		`), workspaceID, strings.TrimSpace(personID))
+		`), append([]any{workspaceID, strings.TrimSpace(personID)}, ids...)...)
 	} else {
 		rows, err = s.db.QueryContext(ctx, s.rebind(`
 			SELECT id, workspace_id, connection_id, external_id, name,
@@ -197,9 +223,9 @@ func (s *Store) listAccounts(ctx context.Context, workspaceID, personID string, 
 			       bank_name, product, nickname, hidden, sort_order, group_name,
 			       linked_account_id, link_locked
 			FROM accounts
-			WHERE workspace_id = ? AND (linked_account_id IS NULL OR ? = TRUE)
+			WHERE workspace_id = ? AND (linked_account_id IS NULL OR ? = TRUE)`+cond+`
 			ORDER BY sort_order ASC, created_at ASC, name ASC
-		`), workspaceID, includeLinked)
+		`), append([]any{workspaceID, includeLinked}, ids...)...)
 	}
 	if err != nil {
 		return nil, err
@@ -231,7 +257,7 @@ func (s *Store) listAccounts(ctx context.Context, workspaceID, personID string, 
 type AccountPatch struct {
 	Name        *string
 	Nickname    *string // empty string clears the nickname
-	AccountType *string
+	AccountType *string // a type set by hand is kept by later syncs
 	PersonID    *string // empty string clears the assignment
 	Hidden      *bool
 	GroupName   *string // empty string returns the account to its derived group
@@ -248,7 +274,8 @@ func (s *Store) UpdateAccountMetadata(ctx context.Context, workspaceID, accountI
 	if patch.Nickname != nil {
 		existing.Nickname = strings.TrimSpace(*patch.Nickname)
 	}
-	if patch.AccountType != nil && strings.TrimSpace(*patch.AccountType) != "" {
+	lockType := patch.AccountType != nil && strings.TrimSpace(*patch.AccountType) != ""
+	if lockType {
 		existing.AccountType = strings.TrimSpace(*patch.AccountType)
 	}
 	if patch.PersonID != nil {
@@ -273,10 +300,11 @@ func (s *Store) UpdateAccountMetadata(ctx context.Context, workspaceID, accountI
 
 	_, err = s.db.ExecContext(ctx, s.rebind(`
 		UPDATE accounts
-		SET name = ?, nickname = ?, account_type = ?, person_id = ?, hidden = ?, group_name = ?, updated_at = ?
+		SET name = ?, nickname = ?, account_type = ?, person_id = ?, hidden = ?, group_name = ?, updated_at = ?,
+		    account_type_locked = CASE WHEN ? = TRUE THEN TRUE ELSE account_type_locked END
 		WHERE workspace_id = ? AND id = ?
 	`), existing.Name, existing.Nickname, existing.AccountType, nullStringPtr(existing.PersonID), existing.Hidden, existing.GroupName,
-		formatTime(existing.UpdatedAt), workspaceID, accountID)
+		formatTime(existing.UpdatedAt), lockType, workspaceID, accountID)
 	return err
 }
 
@@ -303,46 +331,6 @@ func (s *Store) ReorderAccounts(ctx context.Context, workspaceID string, account
 		}
 	}
 	return tx.Commit()
-}
-
-func (s *Store) ListContractsFiltered(ctx context.Context, workspaceID, personID string) ([]domain.Contract, error) {
-	var rows *sql.Rows
-	var err error
-	if strings.TrimSpace(personID) != "" {
-		rows, err = s.db.QueryContext(ctx, s.rebind(`
-			SELECT id, workspace_id, name, provider_name, category_id, person_id,
-			       amount_minor, previous_amount_minor, currency, interval, interval_days,
-			       next_due_date, cancellation_notice_days, renewal_date,
-			       confidence_score, detection_source, status, created_at, updated_at, kind
-			FROM contracts
-			WHERE workspace_id = ? AND person_id = ?
-			ORDER BY status ASC, name ASC
-		`), workspaceID, strings.TrimSpace(personID))
-	} else {
-		rows, err = s.db.QueryContext(ctx, s.rebind(`
-			SELECT id, workspace_id, name, provider_name, category_id, person_id,
-			       amount_minor, previous_amount_minor, currency, interval, interval_days,
-			       next_due_date, cancellation_notice_days, renewal_date,
-			       confidence_score, detection_source, status, created_at, updated_at, kind
-			FROM contracts
-			WHERE workspace_id = ?
-			ORDER BY status ASC, name ASC
-		`), workspaceID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []domain.Contract
-	for rows.Next() {
-		c, err := scanContract(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *c)
-	}
-	return out, rows.Err()
 }
 
 func (s *Store) UpdateTransactionPatch(ctx context.Context, workspaceID, txID string, patch TransactionPatch) error {
@@ -377,6 +365,9 @@ func (s *Store) UpdateTransactionPatch(ctx context.Context, workspaceID, txID st
 	if patch.CounterpartyName != nil && strings.TrimSpace(*patch.CounterpartyName) != "" {
 		existing.CounterpartyName = strings.TrimSpace(*patch.CounterpartyName)
 	}
+	if patch.Note != nil {
+		existing.Note = strings.TrimSpace(*patch.Note)
+	}
 	if patch.IsInternalTransfer != nil {
 		existing.IsInternalTransfer = *patch.IsInternalTransfer
 	}
@@ -385,10 +376,10 @@ func (s *Store) UpdateTransactionPatch(ctx context.Context, workspaceID, txID st
 	_, err = s.db.ExecContext(ctx, s.rebind(`
 		UPDATE transactions
 		SET category_id = ?, contract_id = ?, person_id = ?, counterparty_name = ?,
-		    is_internal_transfer = ?, updated_at = ?
+		    is_internal_transfer = ?, note = ?, updated_at = ?
 		WHERE workspace_id = ? AND id = ?
 	`), nullStringPtr(existing.CategoryID), nullStringPtr(existing.ContractID), nullStringPtr(existing.PersonID),
-		existing.CounterpartyName, existing.IsInternalTransfer, formatTime(existing.UpdatedAt),
+		existing.CounterpartyName, existing.IsInternalTransfer, existing.Note, formatTime(existing.UpdatedAt),
 		workspaceID, txID)
 	return err
 }
@@ -450,19 +441,20 @@ func (s *Store) ListEnableBankingApps(ctx context.Context, workspaceID string) (
 	return out, rows.Err()
 }
 
-// GetEnableBankingAppForUser loads an Enable Banking app by ID if userID belongs to its owning workspace.
+// GetEnableBankingAppForUser loads an Enable Banking app by ID if userID owns its workspace:
+// the private key is a bank credential other members must not be able to use.
 func (s *Store) GetEnableBankingAppForUser(ctx context.Context, userID, id string) (*domain.EnableBankingApp, error) {
 	row := s.db.QueryRowContext(ctx, s.rebind(`
 		SELECT a.id, a.workspace_id, a.name, a.app_id, a.certificate_pem,
 		       a.encrypted_private_key, a.redirect_url, a.created_at, a.updated_at
 		FROM enable_banking_apps a
 		INNER JOIN workspace_members m ON m.workspace_id = a.workspace_id
-		WHERE m.user_id = ? AND a.id = ?
+		WHERE m.user_id = ? AND m.role = 'owner' AND a.id = ?
 	`), userID, id)
 	return scanEnableBankingApp(row)
 }
 
-// ListEnableBankingAppsForUser lists all Enable Banking apps across workspaces that userID belongs to,
+// ListEnableBankingAppsForUser lists all Enable Banking apps across workspaces that userID owns,
 // ordering apps from preferredWorkspaceID first so a single setup can be reused across workspaces.
 func (s *Store) ListEnableBankingAppsForUser(ctx context.Context, userID, preferredWorkspaceID string) ([]domain.EnableBankingApp, error) {
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
@@ -470,7 +462,7 @@ func (s *Store) ListEnableBankingAppsForUser(ctx context.Context, userID, prefer
 		       a.encrypted_private_key, a.redirect_url, a.created_at, a.updated_at
 		FROM enable_banking_apps a
 		INNER JOIN workspace_members m ON m.workspace_id = a.workspace_id
-		WHERE m.user_id = ?
+		WHERE m.user_id = ? AND m.role = 'owner'
 		ORDER BY CASE WHEN a.workspace_id = ? THEN 0 ELSE 1 END ASC,
 		         a.updated_at DESC, a.created_at DESC
 	`), userID, preferredWorkspaceID)
@@ -778,289 +770,6 @@ func counterpartiesCompatible(a, b string) bool {
 		return true
 	}
 	return false
-}
-
-// ---------------- Cross-Workspace Transfer (with AAD Re-Encryption) ----------------
-
-// MoveConnectionToWorkspace atomically moves a connection and all its accounts & transactions
-// from srcWorkspaceID to dstWorkspaceID, updating encrypted_config with new workspace AAD
-// and re-encrypting any per-transaction encrypted raw payloads.
-func (s *Store) MoveConnectionToWorkspace(
-	ctx context.Context,
-	srcWorkspaceID, connectionID, dstWorkspaceID string,
-	reencrypt ReencryptFunc,
-) error {
-	if srcWorkspaceID == dstWorkspaceID {
-		return errors.New("source and target workspace must be different")
-	}
-	conn, err := s.GetConnection(ctx, srcWorkspaceID, connectionID)
-	if err != nil {
-		return err
-	}
-
-	newEncConfig := conn.EncryptedConfig
-	if newEncConfig != "" {
-		if reencrypt == nil {
-			return errors.New("vault re-encryption callback required to move encrypted connection")
-		}
-		oldAAD := fmt.Sprintf("workspace:%s:connection:%s", srcWorkspaceID, conn.ID)
-		newAAD := fmt.Sprintf("workspace:%s:connection:%s", dstWorkspaceID, conn.ID)
-		newEncConfig, err = reencrypt(conn.EncryptedConfig, oldAAD, newAAD)
-		if err != nil {
-			return fmt.Errorf("re-encrypt connection config: %w", err)
-		}
-	}
-
-	// Preload accounts and any transactions with encrypted raw payloads for AAD re-encryption.
-	allAccts, err := s.ListAccountsWithLinked(ctx, srcWorkspaceID)
-	if err != nil {
-		return err
-	}
-	var acctIDs []string
-	for _, a := range allAccts {
-		if a.ConnectionID == connectionID {
-			acctIDs = append(acctIDs, a.ID)
-		}
-	}
-
-	// Links and duplicate marks never span workspaces: split them before the move.
-	if err := s.DetachLinks(ctx, srcWorkspaceID, acctIDs); err != nil {
-		return err
-	}
-
-	type rawReenc struct {
-		txID   string
-		newEnc string
-	}
-	var rawUpdates []rawReenc
-	for _, acctID := range acctIDs {
-		txs, err := s.ListTransactions(ctx, domain.TransactionFilter{
-			WorkspaceID:       srcWorkspaceID,
-			AccountID:         acctID,
-			ExactAccount:      true,
-			IncludeDuplicates: true,
-			Unlimited:         true,
-		})
-		if err != nil {
-			return err
-		}
-		oldRawAAD := fmt.Sprintf("workspace:%s:account:%s", srcWorkspaceID, acctID)
-		newRawAAD := fmt.Sprintf("workspace:%s:account:%s", dstWorkspaceID, acctID)
-		for _, t := range txs {
-			if t.RawPayloadEncrypted != "" && reencrypt != nil {
-				enc, err := reencrypt(t.RawPayloadEncrypted, oldRawAAD, newRawAAD)
-				if err != nil {
-					return fmt.Errorf("re-encrypt transaction payload: %w", err)
-				}
-				rawUpdates = append(rawUpdates, rawReenc{txID: t.ID, newEnc: enc})
-			}
-		}
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	nowStr := formatTime(time.Now().UTC())
-
-	if _, err := tx.ExecContext(ctx, s.rebind(`
-		UPDATE connections
-		SET workspace_id = ?, encrypted_config = ?, updated_at = ?
-		WHERE workspace_id = ? AND id = ?
-	`), dstWorkspaceID, newEncConfig, nowStr, srcWorkspaceID, connectionID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-
-	if _, err := tx.ExecContext(ctx, s.rebind(`
-		UPDATE oauth_states
-		SET workspace_id = ?
-		WHERE workspace_id = ? AND connection_id = ?
-	`), dstWorkspaceID, srcWorkspaceID, connectionID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-
-	if _, err := tx.ExecContext(ctx, s.rebind(`
-		UPDATE accounts
-		SET workspace_id = ?, person_id = NULL, updated_at = ?
-		WHERE workspace_id = ? AND connection_id = ?
-	`), dstWorkspaceID, nowStr, srcWorkspaceID, connectionID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-
-	for _, acctID := range acctIDs {
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE transactions
-			SET workspace_id = ?, category_id = NULL, contract_id = NULL, person_id = NULL, updated_at = ?
-			WHERE workspace_id = ? AND account_id = ?
-		`), dstWorkspaceID, nowStr, srcWorkspaceID, acctID); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-	}
-
-	for _, u := range rawUpdates {
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE transactions
-			SET raw_payload_encrypted = ?, updated_at = ?
-			WHERE workspace_id = ? AND id = ?
-		`), u.newEnc, nowStr, dstWorkspaceID, u.txID); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	return s.RefreshLinks(ctx, srcWorkspaceID, dstWorkspaceID)
-}
-
-// MoveAccountToWorkspace moves a single account (and its transactions) into dstWorkspaceID
-// without cloning its bank connection (preventing duplicate OAuth sessions and duplicate synced accounts).
-// If no accounts remain in the connection's previous workspace after the move, the connection itself
-// is atomically relocated to dstWorkspaceID with AES-256-GCM AAD re-encryption.
-func (s *Store) MoveAccountToWorkspace(
-	ctx context.Context,
-	srcWorkspaceID, accountID, dstWorkspaceID string,
-	reencrypt ReencryptFunc,
-) error {
-	if srcWorkspaceID == dstWorkspaceID {
-		return errors.New("source and target workspace must be different")
-	}
-	acct, err := s.GetAccount(ctx, srcWorkspaceID, accountID)
-	if err != nil {
-		return err
-	}
-	// Links and duplicate marks never span workspaces: split them before the move.
-	if err := s.DetachLinks(ctx, srcWorkspaceID, []string{accountID}); err != nil {
-		return err
-	}
-
-	// Look up owning connection by ID (it may live in another workspace if sibling accounts were split).
-	connRow := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT id, workspace_id, provider, name, status,
-		       consent_expires_at, encrypted_config, last_sync_at, created_at, updated_at
-		FROM connections
-		WHERE id = ?
-	`), acct.ConnectionID)
-	conn, err := scanConnection(connRow)
-	if err != nil {
-		return err
-	}
-
-	// Count other accounts on the same connection that still live in conn.WorkspaceID.
-	var remainingInConnWS int
-	if err := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT COUNT(*) FROM accounts
-		WHERE connection_id = ? AND workspace_id = ? AND id <> ?
-	`), conn.ID, conn.WorkspaceID, accountID).Scan(&remainingInConnWS); err != nil {
-		return err
-	}
-
-	// Relocate the connection itself when no accounts remain in its current workspace.
-	moveConn := conn.WorkspaceID != dstWorkspaceID && remainingInConnWS == 0
-	newConnEncConfig := conn.EncryptedConfig
-	if moveConn && conn.EncryptedConfig != "" {
-		if reencrypt == nil {
-			return errors.New("vault re-encryption callback required to move encrypted connection")
-		}
-		oldAAD := fmt.Sprintf("workspace:%s:connection:%s", conn.WorkspaceID, conn.ID)
-		newAAD := fmt.Sprintf("workspace:%s:connection:%s", dstWorkspaceID, conn.ID)
-		newConnEncConfig, err = reencrypt(conn.EncryptedConfig, oldAAD, newAAD)
-		if err != nil {
-			return fmt.Errorf("re-encrypt connection config: %w", err)
-		}
-	}
-
-	// Re-encrypt transaction raw payloads if present.
-	txs, err := s.ListTransactions(ctx, domain.TransactionFilter{
-		WorkspaceID:       srcWorkspaceID,
-		AccountID:         accountID,
-		ExactAccount:      true,
-		IncludeDuplicates: true,
-		Unlimited:         true,
-	})
-	if err != nil {
-		return err
-	}
-	oldRawAAD := fmt.Sprintf("workspace:%s:account:%s", srcWorkspaceID, accountID)
-	newRawAAD := fmt.Sprintf("workspace:%s:account:%s", dstWorkspaceID, accountID)
-	type rawReenc struct {
-		txID   string
-		newEnc string
-	}
-	var rawUpdates []rawReenc
-	for _, t := range txs {
-		if t.RawPayloadEncrypted != "" && reencrypt != nil {
-			enc, err := reencrypt(t.RawPayloadEncrypted, oldRawAAD, newRawAAD)
-			if err != nil {
-				return fmt.Errorf("re-encrypt transaction payload: %w", err)
-			}
-			rawUpdates = append(rawUpdates, rawReenc{txID: t.ID, newEnc: enc})
-		}
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	nowStr := formatTime(time.Now().UTC())
-
-	if moveConn {
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE connections
-			SET workspace_id = ?, encrypted_config = ?, updated_at = ?
-			WHERE workspace_id = ? AND id = ?
-		`), dstWorkspaceID, newConnEncConfig, nowStr, conn.WorkspaceID, conn.ID); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE oauth_states
-			SET workspace_id = ?
-			WHERE workspace_id = ? AND connection_id = ?
-		`), dstWorkspaceID, conn.WorkspaceID, conn.ID); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-	}
-
-	if _, err := tx.ExecContext(ctx, s.rebind(`
-		UPDATE accounts
-		SET workspace_id = ?, person_id = NULL, updated_at = ?
-		WHERE workspace_id = ? AND id = ?
-	`), dstWorkspaceID, nowStr, srcWorkspaceID, accountID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-
-	if _, err := tx.ExecContext(ctx, s.rebind(`
-		UPDATE transactions
-		SET workspace_id = ?, category_id = NULL, contract_id = NULL, person_id = NULL, updated_at = ?
-		WHERE workspace_id = ? AND account_id = ?
-	`), dstWorkspaceID, nowStr, srcWorkspaceID, accountID); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-
-	for _, u := range rawUpdates {
-		if _, err := tx.ExecContext(ctx, s.rebind(`
-			UPDATE transactions
-			SET raw_payload_encrypted = ?, updated_at = ?
-			WHERE workspace_id = ? AND id = ?
-		`), u.newEnc, nowStr, dstWorkspaceID, u.txID); err != nil {
-			_ = tx.Rollback()
-			return err
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	return s.RefreshLinks(ctx, srcWorkspaceID, dstWorkspaceID)
 }
 
 // SetAccountBalance overwrites the stored balance of one account; the demo seed

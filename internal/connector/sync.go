@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -280,6 +281,14 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 				return added, updated, fmt.Errorf("match account identity %s: %w", snap.ExternalID, err)
 			}
 		}
+		accountType := banks.ClassifyAccount(banks.AccountFacts{
+			ReportedType:   snap.AccountType,
+			BankName:       bankName,
+			Product:        snap.Product,
+			Name:           snap.Name,
+			HasIBAN:        ibanHash != "",
+			CurrencyPocket: isCurrencyPocket(res.Accounts, snap),
+		})
 		acct := &domain.Account{
 			BankName:         bankName,
 			Product:          strings.TrimSpace(snap.Product),
@@ -290,7 +299,7 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 			IBANMasked:       ibanMasked,
 			IBANHash:         ibanHash,
 			IdentityHash:     identityHash,
-			AccountType:      snap.AccountType,
+			AccountType:      accountType,
 			Currency:         cur,
 			BalanceMinor:     snap.BalanceMinor,
 			BalanceUpdatedAt: snap.BalanceUpdatedAt,
@@ -544,6 +553,28 @@ func ShouldAutoSync(conn domain.Connection, recentRuns []domain.SyncRun, baseInt
 	return true, "due"
 }
 
+// manualRunsPer24h is the most syncs of a connection per 24 hours once a manual one is
+// asked for: the PSD2 cap of 4 per consent, shared by the scheduler and all members.
+const manualRunsPer24h = 4
+
+// ManualSyncAllowed reports whether someone may start a sync now, and if not, when the next
+// slot of the daily budget opens. FinTS is not covered: each run needs the user's PIN and
+// the bank does not count it as unattended access.
+func ManualSyncAllowed(recentRuns []domain.SyncRun, now time.Time) (bool, time.Time) {
+	cutoff := now.UTC().Add(-24 * time.Hour)
+	var started []time.Time
+	for _, r := range recentRuns {
+		if t := r.StartedAt.UTC(); t.After(cutoff) {
+			started = append(started, t)
+		}
+	}
+	if len(started) < manualRunsPer24h {
+		return true, time.Time{}
+	}
+	slices.SortFunc(started, func(a, b time.Time) int { return b.Compare(a) })
+	return false, started[manualRunsPer24h-1].Add(24 * time.Hour)
+}
+
 func connectionJitter(connID string, now time.Time) time.Duration {
 	sum := sha256.Sum256([]byte(fmt.Sprintf("%s|%04d-%02d-%02d", connID, now.Year(), now.Month(), now.Day())))
 	mins := int(sum[0]) % 16 // 0..15 minutes
@@ -670,6 +701,20 @@ func (s *SyncService) storeBankLogo(ctx context.Context, bankName, logoURL strin
 	if err := s.store.PutBankLogo(ctx, key, ct, data, logoURL); err != nil {
 		s.logger.Warn("store bank logo failed", "bank", bankName, "error", err.Error())
 	}
+}
+
+// isCurrencyPocket reports whether another account of the same sync has the same IBAN in
+// another currency.
+func isCurrencyPocket(all []AccountSnapshot, a AccountSnapshot) bool {
+	if strings.TrimSpace(a.IBAN) == "" {
+		return false
+	}
+	for _, o := range all {
+		if o.IBAN == a.IBAN && !strings.EqualFold(o.Currency, a.Currency) {
+			return true
+		}
+	}
+	return false
 }
 
 func splitIdentityKey(raw string) (kind, value string) {

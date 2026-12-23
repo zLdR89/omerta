@@ -1,7 +1,7 @@
 // Omerta PWA Service Worker — App Shell Only.
 // Security invariant: NEVER cache /api/*, /mcp, /healthz, /readyz, or any sensitive financial data.
 
-const CACHE_NAME = 'omerta-shell-v1';
+const CACHE_NAME = 'omerta-shell-v2';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -39,7 +39,10 @@ self.addEventListener('fetch', (event) => {
     url.pathname === '/api' ||
     url.pathname.startsWith('/mcp') ||
     url.pathname === '/healthz' ||
-    url.pathname === '/readyz'
+    url.pathname === '/readyz' ||
+    // The app's web version looks after itself; offline it must not get this app's shell.
+    url.pathname === '/m' ||
+    url.pathname.startsWith('/m/')
   ) {
     return;
   }

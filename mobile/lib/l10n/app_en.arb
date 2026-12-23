@@ -27,7 +27,7 @@
   "errorTitle": "Could not load",
   "errorNetwork": "Server not reachable. Check your connection.",
   "errorServer": "The server reported an error.",
-  "errorForbidden": "This device is not allowed to do that.",
+  "errorForbidden": "You are not allowed to do this here. An owner of the workspace can.",
   "errorElevationRequired": "Confirm with biometrics to continue.",
   "errorGeneric": "Something went wrong.",
   "daysCount": "{count, plural, =1{1 day} other{{count} days}}",
@@ -219,7 +219,7 @@
   "dashNoAccountsHint": "Connect a bank or import a CSV export.",
   "dashUpcoming": "Upcoming fixed costs",
   "dashNoUpcoming": "Nothing due in this period",
-  "accountType": "{type, select, checking{Checking} savings{Savings} card{Credit card} credit_card{Credit card} credit{Credit card} depot{Securities} brokerage{Securities} brokerage_cash{Brokerage cash} cash{Cash} loan{Loan} other{Account}}",
+  "accountType": "{type, select, checking{Checking} savings{Savings} card{Credit card} credit_card{Credit card} wallet{Wallet} credit{Credit card} depot{Securities} brokerage{Securities} brokerage_cash{Brokerage cash} cash{Cash} loan{Loan} other{Account}}",
   "@accountType": {
     "placeholders": {
       "type": {
@@ -1088,7 +1088,7 @@
       }
     }
   },
-  "aiDisabledHint": "AI is configured on the server.",
+  "aiDisabledHint": "The admin sets up AI in the browser under Settings, AI & MCP.",
   "mcpTitle": "MCP",
   "mcpHint": "Connect an AI assistant with a token to this endpoint:",
   "tokensTitle": "Tokens",
@@ -1522,7 +1522,412 @@
   "forecastOpenContract": "Edit contract",
   "forecastDismissed": "Forecast dismissed",
   "forecastPaused": "Contract paused",
+  "txFilterActive": "Filters on",
+  "workspaceAccounts": "{count, plural, =1{1 account} other{{count} accounts}}",
+  "@workspaceAccounts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "workspaceNewHint": "For example for a business or the household",
+  "personNewHint": "For example to assign accounts and spending to someone",
+  "txFilterKind": "Type",
+  "txFilterRemove": "Remove filter",
   "txMarkAllRead": "Mark all read",
   "txMarkedAllRead": "All transactions marked as read",
-  "txUnreadBadge": "Unread"
+  "txUnreadBadge": "Unread",
+  "memberRole": "{role, select, owner{Owner} editor{Editor} viewer{Viewer} other{Member}}",
+  "@memberRole": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "memberRoleHint": "{role, select, owner{Everything, including bank connections, imports, members and deleting the workspace.} editor{Daily work: categories, notes, rules, budgets, contracts, account names and syncing.} other{Sees everything in this workspace, changes nothing.}}",
+  "@memberRoleHint": {
+    "placeholders": {
+      "role": {
+        "type": "String"
+      }
+    }
+  },
+  "shareAccess": "{access, select, edit{Can edit bookings} other{View only}}",
+  "@shareAccess": {
+    "placeholders": {
+      "access": {
+        "type": "String"
+      }
+    }
+  },
+  "shareAccessHint": "{access, select, edit{Also changes category, note and transfer flag of their bookings.} other{Sees balances, bookings and analytics of these accounts.}}",
+  "@shareAccessHint": {
+    "placeholders": {
+      "access": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedBy": "Shared by {name}",
+  "@sharedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bannerViewer": "You can look at everything here but not change it.",
+  "bannerShareView": "{name} shares these accounts with you. You can look, but not change anything.",
+  "@bannerShareView": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bannerShareEdit": "{name} shares these accounts with you. You can change category, note and transfer flag of bookings.",
+  "@bannerShareEdit": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "personMe": "Me",
+  "note": "Note",
+  "noteHint": "e.g. split with Sam",
+  "membersTitle": "Members & sharing",
+  "membersSubtitle": "Invite people or share single accounts",
+  "membersHint": "Everyone here sees the whole workspace. To show single accounts only, share those instead.",
+  "membersGroup": "Members",
+  "membersInvite": "Invite",
+  "memberYou": "{name} (you)",
+  "@memberYou": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "memberSince": "since {date}",
+  "@memberSince": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "memberPerson": "Person",
+  "memberPersonHint": "Linked people get a “Me” filter that is on by default.",
+  "memberRoleTitle": "Role",
+  "memberRemove": "Remove from workspace",
+  "memberRemoveTitle": "Remove {name}?",
+  "@memberRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "memberRemoveBody": "Their access ends at once and their API tokens for this workspace are revoked.",
+  "memberLeave": "Leave workspace",
+  "memberLeaveTitle": "Leave “{name}”?",
+  "@memberLeaveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "memberLeaveBody": "You need a new invite to come back.",
+  "memberOwnerTitle": "Make {name} an owner?",
+  "@memberOwnerTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "memberOwnerBody": "Owners can remove members, export data and delete the workspace.",
+  "sharesTitle": "Shared accounts",
+  "sharesHint": "These people see only the listed accounts, not the rest of the workspace.",
+  "sharesNone": "No accounts are shared.",
+  "shareEnd": "Stop sharing",
+  "shareEndTitle": "Stop sharing with {name}?",
+  "@shareEndTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "shareEndBody": "Their access ends at once.",
+  "invitesTitle": "Open invites",
+  "invitesNone": "No open invites.",
+  "inviteRevoke": "Revoke invite",
+  "inviteUntil": "until {date}",
+  "@inviteUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "membersHistory": "History",
+  "auditAction": "{action, select, invite_created{Invite created} invite_revoked{Invite revoked} invite_accepted{Joined} member_role_changed{Role changed} member_person_changed{Person changed} member_removed{Member removed} member_left{Left} share_changed{Share changed} share_ended{Share ended} share_left{Share given up} other{Change}}",
+  "@auditAction": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteTitle": "Invite someone",
+  "inviteAsMember": "As a member",
+  "inviteAsShare": "Share accounts",
+  "inviteAsMemberHint": "Sees the whole workspace.",
+  "inviteAsShareHint": "Sees only the accounts you pick.",
+  "invitePersonOptional": "Who is this? (optional)",
+  "inviteAccounts": "Accounts",
+  "inviteAccess": "Access",
+  "inviteShareNote": "Categories and contracts of these accounts are visible too. Booking texts can name transfers to accounts you do not share. New accounts are never added on their own.",
+  "inviteEmailOptional": "Email (optional)",
+  "inviteEmailHint": "The link is also mailed there.",
+  "inviteCreate": "Create invite",
+  "inviteDemoNote": "In the demo you can create an invite, but nobody can accept it.",
+  "inviteLinkHint": "Whoever opens the link or scans the code can accept the invite. It is shown only now, works once and until {date}.",
+  "@inviteLinkHint": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteQr": "QR code of the invite",
+  "inviteShareLink": "Share link",
+  "inviteCopy": "Copy link",
+  "inviteCopied": "Link copied",
+  "inviteMailSent": "Mailed to {email}.",
+  "@inviteMailSent": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteMailFailed": "The mail to {email} could not be sent. Share the link yourself.",
+  "@inviteMailFailed": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "sharedWithMe": "Shared with me",
+  "sharedWithMeHint": "Accounts other people show you. They stay in their workspace.",
+  "shareGiveUp": "Give up",
+  "shareGiveUpTitle": "Give up the accounts {name} shares with you?",
+  "@shareGiveUpTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "joinTitle": "You are invited",
+  "joinWorkspace": "{name} invites you to the workspace “{workspace}”.",
+  "@joinWorkspace": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "workspace": {
+        "type": "String"
+      }
+    }
+  },
+  "joinShare": "{count, plural, =1{{name} wants to share an account with you.} other{{name} wants to share {count} accounts with you.}}",
+  "@joinShare": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "joinServer": "{name} invites you to this Omerta server. You get a workspace only you can see.",
+  "@joinServer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "joinInvalid": "This invite does not work (any more). Ask for a new one.",
+  "joinNew": "I am new here",
+  "joinExisting": "I have an account",
+  "joinName": "Your name",
+  "joinNameHint": "People you share with see this name.",
+  "email": "Email",
+  "password": "Password",
+  "passwordTooShort": "At least 10 characters.",
+  "fieldRequired": "Please fill this in.",
+  "joinRegister": "Create account and accept",
+  "joinSignIn": "Sign in and accept",
+  "joinAccept": "Accept",
+  "joinWrongPassword": "Email or password is wrong.",
+  "joinConflict": "This address already has an account, or you are already part of it. Choose “I have an account”.",
+  "joinOtherServer": "This invite is for {server}, but the app is connected to {current}. Open the link in a browser, or disconnect the app first.",
+  "@joinOtherServer": {
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "current": {
+        "type": "String"
+      }
+    }
+  },
+  "joinDemo": "This is a demo: invites cannot be accepted here.",
+  "joinDone": "Invite accepted",
+  "accountMoveBookings": "{count, plural, =1{1 booking moves along.} other{{count} bookings move along.}}",
+  "@accountMoveBookings": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountMoveCategorized": "{count, plural, =1{1 of them keeps its category, matched by name.} other{{count} of them keep their category, matched by name.}}",
+  "@accountMoveCategorized": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountMoveCreated": "New categories in the target: {names}.",
+  "@accountMoveCreated": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "accountMoveContracts": "{count, plural, =1{1 booking loses its contract.} other{{count} bookings lose their contract.}} Contracts stay in the old workspace.",
+  "@accountMoveContracts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountMovePersons": "The person of the account and its bookings is cleared.",
+  "accountMoveTransfers": "{count, plural, =1{1 internal transfer counts} other{{count} internal transfers count}} as income or spending again, because the other side is in the other workspace.",
+  "@accountMoveTransfers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountMoveShares": "{count, plural, =1{1 person loses} other{{count} people lose}} access: shares of the account end.",
+  "@accountMoveShares": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountMoveLinks": "{count, plural, =1{1 linked source is} other{{count} linked sources are}} split off.",
+  "@accountMoveLinks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "accountMoveConnection": "The bank connection moves along.",
+  "accountMoveConfirm": "Move",
+  "accountMoveTitle": "Move to {names}?",
+  "@accountMoveTitle": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "viewTotal": "Total",
+  "viewTogether": "Seen together",
+  "viewAdd": "New combined view",
+  "viewOffer": "Choose which workspaces and shared accounts to add up",
+  "viewEdit": "Edit view",
+  "viewSourceCount": "{count, plural, =1{1 source} other{{count} sources}}",
+  "@viewSourceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewEditorTitle": "Combined view",
+  "viewEditorHint": "Shows several workspaces and shared accounts as one. Nothing is copied or changed.",
+  "viewNameLabel": "Name",
+  "viewSources": "What to include",
+  "viewCurrency": "Show amounts in",
+  "viewStart": "Open this view first",
+  "viewDelete": "Delete view",
+  "viewReadOnly": "Read only. To change a booking, open it in its workspace.",
+  "viewEmpty": "Nothing to show",
+  "viewEmptyHint": "You no longer have access to any source of this view. Edit it to choose others.",
+  "viewWealth": "Total wealth",
+  "viewThisMonth": "This month",
+  "viewTopCategories": "Spending this month",
+  "viewOverTime": "Balance over time",
+  "viewMissing": "Not included, because no exchange rate is known: {list}",
+  "@viewMissing": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "viewOpenIn": "Open in {name}",
+  "@viewOpenIn": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "viewMore": "Load more",
+  "viewTransfer": "Transfer between sources",
+  "viewTransfers": "Transfers between sources",
+  "viewTransfersHint": "Money moved between the sources of this view counts neither as income nor as spending here. In each workspace nothing changes.",
+  "viewSuggest": "{count, plural, =1{1 pair of bookings may be a transfer. It counts until you confirm it.} other{{count} pairs of bookings may be transfers. They count until you confirm them.}}",
+  "@viewSuggest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewSuggestions": "Is this a transfer?",
+  "viewMatched": "Recognised",
+  "viewYes": "Transfer",
+  "viewNo": "Not a transfer",
+  "viewUndo": "Undo",
+  "viewNoTransfers": "No transfers between the sources.",
+  "viewReason": "{reason, select, confirmed{confirmed by you} iban{account number matches} name{name matches} other{text matches}}",
+  "@viewReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  }
 }

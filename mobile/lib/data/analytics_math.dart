@@ -64,7 +64,9 @@ Map<AccountPurpose, int> wealthSplit(List<Account> accounts, String currency, in
   sums[AccountPurpose.invest] = depotMinor;
   for (final a in accounts) {
     if (a.currency != currency) continue;
-    final p = a.accountType == 'card' ? AccountPurpose.everyday : (accountPurpose(a) ?? typePurpose(a.accountType));
+    final p = const {'card', 'credit_card'}.contains(a.accountType)
+        ? AccountPurpose.everyday
+        : (accountPurpose(a) ?? typePurpose(a.accountType));
     sums[p] = sums[p]! + a.balanceMinor;
   }
   return sums;

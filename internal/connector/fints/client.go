@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/zLdR89/omerta/internal/connector"
+	"github.com/zLdR89/omerta/internal/safehttp"
 )
 
 const ProviderName = "fints"
@@ -49,7 +51,7 @@ type Client struct {
 
 func NewClient(httpClient *http.Client) *Client {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 30 * time.Second}
+		httpClient = safehttp.NewClient(30 * time.Second)
 	}
 	return &Client{httpClient: httpClient}
 }
@@ -60,8 +62,15 @@ func ValidateConfig(cfg Config) error {
 		return errors.New("blz must be an 8-digit German bank routing code")
 	}
 	u, err := url.Parse(strings.TrimSpace(cfg.FinTSURL))
-	if err != nil || u == nil || (u.Scheme != "https" && u.Scheme != "http") || strings.TrimSpace(u.Host) == "" {
+	if err != nil || u == nil || strings.TrimSpace(u.Host) == "" {
 		return errors.New("fints_url must be a valid https URL")
+	}
+	// The dialog carries the PIN: plain http only reaches a gateway on this machine.
+	if ip := net.ParseIP(u.Hostname()); u.Scheme != "https" && (u.Scheme != "http" || ip == nil || !ip.IsLoopback()) {
+		return errors.New("fints_url must be a valid https URL")
+	}
+	if safehttp.BlockedHost(u.Hostname()) {
+		return errors.New("fints_url targets a blocked address")
 	}
 	if strings.TrimSpace(cfg.UserID) == "" {
 		return errors.New("user_id is required")

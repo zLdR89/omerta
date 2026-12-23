@@ -30,6 +30,7 @@ import { daysUntil, formatDate, formatMinor } from '../lib/money';
 import { alertKey, DISMISSED_ALERTS_PREF } from '../lib/alerts';
 import { PriceAlertCard } from '../components/PriceAlertCard';
 import { ActivePersonChip } from '../components/Layout';
+import { useAccess } from '../lib/access';
 import { translateCategoryName } from '../lib/formatters';
 import { isFoldedAccount } from '../lib/accounts';
 import { countsForTotals, isIncome, monthlyMinor } from '../lib/contracts';
@@ -61,6 +62,7 @@ import {
 
 export function DashboardPage() {
   const { activeWorkspace, persons, personFilter } = useAuth();
+  const { edit, manage, share } = useAccess();
   const { locale, t } = useI18n();
   const navigate = useNavigate();
 
@@ -94,10 +96,10 @@ export function DashboardPage() {
         api.listAccounts(wsId, pid),
         api.cashflowForecast(wsId, { horizon_days: horizonDays, person_id: pid }),
         api.listContracts(wsId, pid),
-        api.listConnections(wsId),
+        share ? { connections: [] } : api.listConnections(wsId),
         api.priceIncreases(wsId, pid),
         api.listTransactions(wsId, { person_id: pid, limit: 8, offset: 0 }),
-        api.budgetStatus(wsId, { person_id: pid }).catch(() => ({ statuses: [] })),
+        share ? { statuses: [] } : api.budgetStatus(wsId, { person_id: pid }).catch(() => ({ statuses: [] })),
         api
           .netWorth(wsId, pid, activeWorkspace.default_currency || 'EUR')
           .catch(() => ({ net_worth: [], consolidated: undefined })),
@@ -110,10 +112,12 @@ export function DashboardPage() {
         .listCategories(wsId)
         .then((r) => setCategories(r.categories || []))
         .catch(() => setCategories([]));
-      api
-        .listMergeSuggestions(wsId)
-        .then((r) => setMergeCount((r.suggestions || []).length))
-        .catch(() => setMergeCount(0));
+      if (manage) {
+        api
+          .listMergeSuggestions(wsId)
+          .then((r) => setMergeCount((r.suggestions || []).length))
+          .catch(() => setMergeCount(0));
+      } else setMergeCount(0);
       setAccounts(acctRes.accounts || []);
       setForecasts(fcRes.forecasts || []);
       setContracts(cRes.contracts || []);
@@ -126,7 +130,7 @@ export function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeWorkspace, horizonDays, personFilter]);
+  }, [activeWorkspace, horizonDays, personFilter, manage, share]);
 
   async function handleRefreshFX() {
     setRefreshingFX(true);
@@ -244,7 +248,7 @@ export function DashboardPage() {
     ),
     wealth: (
       <StatCard
-        to={depotMinor > 0 ? '/portfolio' : '/analytics'}
+        to={depotMinor > 0 && !share ? '/portfolio' : '/analytics'}
         label={t.dashboard.wealth}
         value={formatMinor(wealthMinor, cur, locale)}
         subtext={
@@ -351,11 +355,11 @@ export function DashboardPage() {
                     </div>
                   </div>
                 </div>
-                <Link to={`/settings/connections?renew=${conn.id}`} className="self-start">
+                {manage && <Link to={`/settings/connections?renew=${conn.id}`} className="self-start">
                   <Button size="sm" variant="outline" className="whitespace-nowrap border-status-warning/60 bg-status-warning/15 status-warning hover:bg-status-warning/25">
                     {t.dashboard.renewConsent}
                   </Button>
-                </Link>
+                </Link>}
               </div>
             );
           })}
@@ -421,9 +425,9 @@ export function DashboardPage() {
                       <span>{t.phase25.refreshFx}</span>
                     </Button>
                   )}
-                  <Link to="/portfolio" className="text-xs font-medium text-primary hover:underline">
+                  {!share && <Link to="/portfolio" className="text-xs font-medium text-primary hover:underline">
                     {t.nav.portfolio}
-                  </Link>
+                  </Link>}
                 </div>
               </div>
               {netWorthList.length > 1 && consolidatedNW && (
@@ -468,7 +472,7 @@ export function DashboardPage() {
               title={t.dashboard.accountsTitle}
               description={t.dashboard.noAccounts}
               action={
-                <div className="flex gap-2">
+                manage && <div className="flex gap-2">
                   <Link to="/settings/connections">
                     <Button size="sm">{t.settings.tabs.connections}</Button>
                   </Link>
@@ -517,7 +521,7 @@ export function DashboardPage() {
                     <span className="font-data text-sm font-semibold shrink-0">
                       -{formatMinor(ob.amount_minor, ob.currency, locale)}
                     </span>
-                    {ob.contract_id && activeWorkspace && (
+                    {edit && ob.contract_id && activeWorkspace && (
                       <ActionMenu
                         label={`${ob.provider_name}: ${t.accounts.menu}`}
                         items={[
@@ -595,10 +599,10 @@ export function DashboardPage() {
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{activeWorkspace.name}</h1>
-            <WorkspaceKindBadge
+            {!share && <WorkspaceKindBadge
               kind={activeWorkspace.kind}
               label={t.workspaceKinds[activeWorkspace.kind] || activeWorkspace.kind}
-            />
+            />}
             <ActivePersonChip />
           </div>
           <p className="text-sm text-muted-foreground">{t.dashboard.title}</p>

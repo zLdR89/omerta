@@ -20,7 +20,8 @@ import '../../ui/sheets.dart';
 class PortfolioScreen extends ConsumerWidget {
   const PortfolioScreen({super.key});
 
-  Future<void> _add(BuildContext context, WidgetRef ref, {HoldingDetail? existing}) async {
+  /// Adds a holding, or edits [existing].
+  Future<void> addHolding(BuildContext context, WidgetRef ref, {HoldingDetail? existing}) async {
     final l = context.l10n;
     final input = await showOmertaSheet<_HoldingInput>(
       context,
@@ -78,100 +79,118 @@ class PortfolioScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
+    return OmertaPage(
+      title: l.portfolioTitle,
+      onRefresh: () async => refresh(ref),
+      actions: [
+        const Center(child: ActivePersonChip()),
+        if (ref.watch(accessProvider).manage)
+          IconButton(
+            tooltip: l.holdingAdd,
+            onPressed: () => addHolding(context, ref),
+            icon: const Icon(Icons.add_rounded),
+          ),
+      ],
+      slivers: slivers(context, ref),
+    );
+  }
+
+  void refresh(WidgetRef ref) {
+    ref.invalidate(netWorthProvider);
+    ref.invalidate(holdingsProvider);
+  }
+
+  /// Net worth and holdings; also shown under Analytics → Wealth.
+  List<Widget> slivers(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
     final cur = ref.watch(activeWorkspaceProvider)?.defaultCurrency ?? 'EUR';
     final nw = ref.watch(netWorthProvider);
     final holdings = ref.watch(holdingsProvider);
-    return OmertaPage(
-      title: l.portfolioTitle,
-      onRefresh: () async {
-        ref.invalidate(netWorthProvider);
-        ref.invalidate(holdingsProvider);
-      },
-      actions: [
-        const Center(child: ActivePersonChip()),
-        IconButton(tooltip: l.holdingAdd, onPressed: () => _add(context, ref), icon: const Icon(Icons.add_rounded)),
-      ],
-      slivers: [
-        SliverBox(
-          FeaturedCard(
-            child: AsyncBody<GetNetWorthResponse>(
-              value: nw,
-              onRetry: () => ref.invalidate(netWorthProvider),
-              loading: const SizedBox(height: 120, child: Center(child: BrandSpinner(size: 36))),
-              builder: (r) {
-                final c = r.consolidated;
-                final one = r.netWorth.where((n) => n.currency == cur).firstOrNull;
-                final total = c?.totalNetWorthMinor ?? one?.totalNetWorthMinor ?? 0;
-                final cash = c?.cashBalanceMinor ?? one?.cashBalanceMinor ?? 0;
-                final market = c?.portfolioMarketMinor ?? one?.portfolioMarketMinor ?? 0;
-                final gain = c?.portfolioGainMinor ?? one?.portfolioGainMinor ?? 0;
-                final gainBp = c?.portfolioGainBps ?? one?.portfolioGainBps ?? 0;
-                Widget kv(String k, Widget v) => Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [Overline(k, size: 10), const SizedBox(height: 4), v],
-                  ),
-                );
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Overline(l.dashNetWorth),
-                    const SizedBox(height: 10),
-                    HeroAmount(total, cur, size: 34),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        kv(l.netWorthCash, AmountText(cash, cur, compact: true)),
-                        kv(l.netWorthPortfolio, AmountText(market, cur, compact: true)),
-                        kv(
-                          l.netWorthGain,
-                          Text(
-                            '${Money.format(gain, cur, context.localeTag, signed: true, compact: true)} · ${Money.percentFromBasisPoints(gainBp, context.localeTag, signed: true)}',
-                            style: dataStyle(
-                              context,
-                              size: 13,
-                              color: gain >= 0 ? context.tokens.positive : context.tokens.critical,
-                            ),
+    return [
+      SliverBox(
+        FeaturedCard(
+          child: AsyncBody<GetNetWorthResponse>(
+            value: nw,
+            onRetry: () => ref.invalidate(netWorthProvider),
+            loading: const SizedBox(height: 120, child: Center(child: BrandSpinner(size: 36))),
+            builder: (r) {
+              final c = r.consolidated;
+              final one = r.netWorth.where((n) => n.currency == cur).firstOrNull;
+              final total = c?.totalNetWorthMinor ?? one?.totalNetWorthMinor ?? 0;
+              final cash = c?.cashBalanceMinor ?? one?.cashBalanceMinor ?? 0;
+              final market = c?.portfolioMarketMinor ?? one?.portfolioMarketMinor ?? 0;
+              final gain = c?.portfolioGainMinor ?? one?.portfolioGainMinor ?? 0;
+              final gainBp = c?.portfolioGainBps ?? one?.portfolioGainBps ?? 0;
+              Widget kv(String k, Widget v) => Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Overline(k, size: 10), const SizedBox(height: 4), v],
+                ),
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Overline(l.dashNetWorth),
+                  const SizedBox(height: 10),
+                  HeroAmount(total, cur, size: 34),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      kv(l.netWorthCash, AmountText(cash, cur, compact: true)),
+                      kv(l.netWorthPortfolio, AmountText(market, cur, compact: true)),
+                      kv(
+                        l.netWorthGain,
+                        Text(
+                          '${Money.format(gain, cur, context.localeTag, signed: true, compact: true)} · ${Money.percentFromBasisPoints(gainBp, context.localeTag, signed: true)}',
+                          style: dataStyle(
+                            context,
+                            size: 13,
+                            color: gain >= 0 ? context.tokens.positive : context.tokens.critical,
                           ),
                         ),
-                      ],
-                    ),
-                    if ((c?.missingCurrencies ?? const []).isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        l.netWorthMissingFx(c!.missingCurrencies!.join(', ')),
-                        style: context.text.bodySmall?.copyWith(color: context.tokens.warning),
                       ),
                     ],
+                  ),
+                  if ((c?.missingCurrencies ?? const []).isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      l.netWorthMissingFx(c!.missingCurrencies!.join(', ')),
+                      style: context.text.bodySmall?.copyWith(color: context.tokens.warning),
+                    ),
                   ],
-                );
-              },
-            ),
+                ],
+              );
+            },
           ),
         ),
-        SliverBox(
-          SectionCard(
-            title: l.holdingsTitle,
-            children: [
-              AsyncBody<List<HoldingDetail>>(
-                value: holdings,
-                onRetry: () => ref.invalidate(holdingsProvider),
-                builder: (list) => list.isEmpty
-                    ? EmptyState(icon: Icons.show_chart_rounded, title: l.holdingsNone, message: l.holdingsNoneHint)
-                    : Column(
-                        children: [
-                          for (var i = 0; i < list.length; i++) ...[
-                            if (i > 0) Divider(height: 1, color: context.tokens.hairline),
-                            _HoldingRow(h: list[i], onTap: () => _holdingActions(context, ref, list[i])),
-                          ],
+      ),
+      SliverBox(
+        SectionCard(
+          title: l.holdingsTitle,
+          children: [
+            AsyncBody<List<HoldingDetail>>(
+              value: holdings,
+              onRetry: () => ref.invalidate(holdingsProvider),
+              builder: (list) => list.isEmpty
+                  ? EmptyState(icon: Icons.show_chart_rounded, title: l.holdingsNone, message: l.holdingsNoneHint)
+                  : Column(
+                      children: [
+                        for (var i = 0; i < list.length; i++) ...[
+                          if (i > 0) Divider(height: 1, color: context.tokens.hairline),
+                          _HoldingRow(
+                            h: list[i],
+                            onTap: ref.watch(accessProvider).manage
+                                ? () => _holdingActions(context, ref, list[i])
+                                : null,
+                          ),
                         ],
-                      ),
-              ),
-            ],
-          ),
+                      ],
+                    ),
+            ),
+          ],
         ),
-      ],
-    );
+      ),
+    ];
   }
 
   Future<void> _holdingActions(BuildContext context, WidgetRef ref, HoldingDetail h) async {
@@ -203,7 +222,7 @@ class PortfolioScreen extends ConsumerWidget {
       ),
     );
     if (!context.mounted) return;
-    if (choice == 'edit') return _add(context, ref, existing: h);
+    if (choice == 'edit') return addHolding(context, ref, existing: h);
     if (choice == 'delete') {
       final ok = await confirmAction(
         context,
@@ -239,7 +258,7 @@ class PortfolioScreen extends ConsumerWidget {
 class _HoldingRow extends StatelessWidget {
   const _HoldingRow({required this.h, required this.onTap});
   final HoldingDetail h;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -288,11 +307,12 @@ class _HoldingRow extends StatelessWidget {
                 ),
               ],
             ),
-            IconButton(
-              tooltip: context.l10n.holdingActions,
-              onPressed: onTap,
-              icon: const Icon(Icons.more_horiz_rounded),
-            ),
+            if (onTap != null)
+              IconButton(
+                tooltip: context.l10n.holdingActions,
+                onPressed: onTap,
+                icon: const Icon(Icons.more_horiz_rounded),
+              ),
           ],
         ),
       ),

@@ -117,7 +117,7 @@ All tables are workspace-scoped (`workspace_id`) and support both SQLite and Pos
 - **`workspaces`** — id, name (e.g., `Personal`, `Business`), default_currency, created_at
 - **`workspace_members`** — workspace_id, user_id, role (`owner`, `editor`, `viewer`)
 - **`connections`** — id, workspace_id, provider (`enable_banking`, `fints`, `manual_import`), status, consent_expires_at, encrypted_config, last_sync_at
-- **`accounts`** — id, workspace_id, connection_id, external_id, name, iban_masked, iban_hash, account_type (`checking`, `savings`, `card`, `cash`, `brokerage_cash`), currency, balance_minor (`int64`), balance_updated_at
+- **`accounts`** — id, workspace_id, connection_id, external_id, name, iban_masked, iban_hash, account_type (`checking`, `savings`, `card`, `credit_card`, `wallet`, `cash`, `brokerage_cash`), currency, balance_minor (`int64`), balance_updated_at
 - **`transactions`** — id, workspace_id, account_id, external_id, dedup_hash, booking_date, value_date, amount_minor (`int64`), currency, counterparty_name, counterparty_iban_masked, remittance_info, status (`booked`, `pending`), category_id, contract_id, is_internal_transfer, raw_payload_encrypted (optional)
 - **`categories`** — id, workspace_id, parent_id, name, icon, color, is_system
 - **`rules`** — id, workspace_id, priority, match_conditions (JSON), actions (assign category, tag, mark transfer, rename merchant)
@@ -184,6 +184,17 @@ All tables are workspace-scoped (`workspace_id`) and support both SQLite and Pos
 - [x] Mobile/Web polish: iOS PWA `mobile/web/`, `JetBrainsMono-Bold` numeric hierarchy, Option B amount colors, pending/forecast damping, global mobile top bar, unread transaction dots, and self-hosted interactive Flutter demo on the landing page ([Plan 15](15-mobile-polish-and-interactive-demo.md)).
 - [ ] Amazon order matching (GDPR `Retail.OrderHistory` + browser-extension CSV; item display first, booking splits second).
 - [ ] Read-only crypto exchanges (Kraken, Coinbase, Bitpanda).
+
+### Several People on One Server 🔄 — [Plan 17](17-multi-user-and-shared-workspaces.md), [ADR-0012](../adr/0012-workspace-membership-shares-and-invites.md)
+- [x] Members with roles, invites by link and QR code, shares of single accounts, invite-only registration, user administration, optional SMTP.
+- [x] Web and app: members and sharing, one workspace and person switcher, role-aware actions, booking notes; the app for the browser at `/m/`.
+- [ ] Checks on real phones and with a real mail server.
+- [x] Combined view across workspaces and shares, with transfers between them ([Plan 18](18-combined-view.md), [ADR-0013](../adr/0013-combined-view.md)).
+- [ ] Forecast in the combined view.
+
+### AI Provider Settings 🔄 — [Plan 19](19-ai-provider-settings.md), [ADR-0014](../adr/0014-ai-provider-settings.md)
+- [x] Provider, model, key and prompt in the web settings; Claude, OpenAI, Gemini and OpenAI-compatible servers.
+- [ ] The same form in the mobile app.
 
 ### Backlog (unscheduled)
 - [ ] Optional OIDC / reverse-proxy forward-auth SSO.

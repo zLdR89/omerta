@@ -21,6 +21,7 @@ import {
   type OpenbankPayStatusResponse,
 } from '../lib/api';
 import { OPENBANKPAY_CAPTURE_SNIPPET, OPENBANKPAY_PORTAL_URL } from '../lib/openbankpay';
+import { useAccess } from '../lib/access';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { formatMinor } from '../lib/money';
@@ -33,6 +34,8 @@ interface OpenbankPayCardProps {
 
 export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
   const { activeWorkspace } = useAuth();
+  // Editors start a sync; credentials and imports belong to owners.
+  const { manage } = useAccess();
   const { locale, t } = useI18n();
   const obp = t.phase25;
 
@@ -103,7 +106,7 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
       const res = await api.syncOpenbankPay(activeWorkspace.id, {
         email: email.trim() || undefined,
         passcode: passcode.trim() || undefined,
-        save_credentials: saveCreds,
+        save_credentials: manage && saveCreds,
         card_last4: cardLast4.trim() || undefined,
         account_name: accountName.trim() || undefined,
       });
@@ -217,7 +220,7 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
   }
 
   const sidecarEnabled = !!status?.portal_sync_enabled;
-  const showManualSection = !sidecarEnabled || manualOpen;
+  const showManualSection = manage && (!sidecarEnabled || manualOpen);
 
   return (
     <GlassPanel id={id} className="space-y-4">
@@ -294,7 +297,7 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">{obp.obpAutoSubtitle}</p>
             </div>
-            {status?.has_credentials && (
+            {manage && status?.has_credentials && (
               <Button
                 type="button"
                 size="sm"
@@ -310,7 +313,7 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
 
           {!challengeId ? (
             <form onSubmit={handleAutomatedSync} className="space-y-3">
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              {manage && <div className="grid gap-2.5 sm:grid-cols-2">
                 <Input
                   type="email"
                   placeholder={status?.has_credentials ? `${obp.obpEmailLabel} (saved)` : obp.obpEmailLabel}
@@ -327,9 +330,9 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
                   onChange={(e) => setPasscode(e.target.value)}
                   required={!status?.has_credentials}
                 />
-              </div>
+              </div>}
 
-              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+              {manage && <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={saveCreds}
@@ -337,7 +340,7 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
                   className="rounded border-border"
                 />
                 <span>{obp.obpSaveCredentials}</span>
-              </label>
+              </label>}
 
               <div className="flex flex-wrap items-center gap-2">
                 <Button type="submit" disabled={autoBusy || !status?.sidecar_healthy}>
@@ -388,7 +391,7 @@ export function OpenbankPayCard({ id, onSynced }: OpenbankPayCardProps) {
       )}
 
       {/* Manual Browser Capture Fallback (expanded when sidecar disabled, collapsible when enabled) */}
-      {sidecarEnabled && (
+      {manage && sidecarEnabled && (
         <button
           type="button"
           onClick={() => setManualOpen((v) => !v)}

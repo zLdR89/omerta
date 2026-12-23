@@ -23,12 +23,21 @@ class StatusResponse {
 }
 
 class User {
-  const User({required this.id, required this.email, required this.role, required this.createdAt});
+  const User({
+    required this.id,
+    required this.email,
+    required this.role,
+    this.displayName,
+    this.disabledAt,
+    required this.createdAt,
+  });
 
   factory User.fromJson(Map<String, dynamic> json) => User(
     id: json['id'] as String,
     email: json['email'] as String,
     role: json['role'] as String,
+    displayName: json['display_name'] == null ? null : json['display_name'] as String,
+    disabledAt: json['disabled_at'] == null ? null : DateTime.parse(json['disabled_at'] as String),
     createdAt: DateTime.parse(json['created_at'] as String),
   );
 
@@ -37,12 +46,20 @@ class User {
 
   /// One of: admin, user.
   final String role;
+
+  /// How other people see the user; empty means the part of the email before the @
+  final String? displayName;
+
+  /// Set while the user may not sign in, pair or use tokens
+  final DateTime? disabledAt;
   final DateTime createdAt;
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
     'role': role,
+    if (displayName != null) 'display_name': displayName!,
+    if (disabledAt != null) 'disabled_at': disabledAt!.toUtc().toIso8601String(),
     'created_at': createdAt.toUtc().toIso8601String(),
   };
 }
@@ -58,6 +75,7 @@ class Principal {
     required this.piiMode,
     required this.deviceId,
     this.elevatedUntil,
+    this.displayName,
   });
 
   factory Principal.fromJson(Map<String, dynamic> json) => Principal(
@@ -70,6 +88,7 @@ class Principal {
     piiMode: json['pii_mode'] as String,
     deviceId: json['device_id'] as String,
     elevatedUntil: json['elevated_until'] == null ? null : DateTime.parse(json['elevated_until'] as String),
+    displayName: json['display_name'] == null ? null : json['display_name'] as String,
   );
 
   /// One of: session, token, device.
@@ -89,6 +108,9 @@ class Principal {
   /// Admin elevation window of a paired device
   final DateTime? elevatedUntil;
 
+  /// How other people see the user; empty means the part of the email before the @
+  final String? displayName;
+
   Map<String, dynamic> toJson() => {
     'kind': kind,
     'user_id': userId,
@@ -99,7 +121,133 @@ class Principal {
     'pii_mode': piiMode,
     'device_id': deviceId,
     if (elevatedUntil != null) 'elevated_until': elevatedUntil!.toUtc().toIso8601String(),
+    if (displayName != null) 'display_name': displayName!,
   };
+}
+
+class AISettings {
+  const AISettings({
+    required this.source,
+    required this.provider,
+    required this.baseUrl,
+    required this.model,
+    required this.hasApiKey,
+    required this.piiMode,
+    required this.categoryPrompt,
+    required this.defaultCategoryPrompt,
+  });
+
+  factory AISettings.fromJson(Map<String, dynamic> json) => AISettings(
+    source: json['source'] as String,
+    provider: json['provider'] as String,
+    baseUrl: json['base_url'] as String,
+    model: json['model'] as String,
+    hasApiKey: json['has_api_key'] as bool,
+    piiMode: json['pii_mode'] as String,
+    categoryPrompt: json['category_prompt'] as String,
+    defaultCategoryPrompt: json['default_category_prompt'] as String,
+  );
+
+  /// Where the active provider comes from; saved settings win over OMERTA_AI_* One of: none, environment, settings.
+  final String source;
+
+  /// One of: openai_compatible, openai, anthropic, gemini.
+  final String provider;
+  final String baseUrl;
+  final String model;
+
+  /// The key itself is never returned
+  final bool hasApiKey;
+
+  /// One of: disabled, strict, balanced, full.
+  final String piiMode;
+
+  /// Empty means the default prompt
+  final String categoryPrompt;
+  final String defaultCategoryPrompt;
+
+  Map<String, dynamic> toJson() => {
+    'source': source,
+    'provider': provider,
+    'base_url': baseUrl,
+    'model': model,
+    'has_api_key': hasApiKey,
+    'pii_mode': piiMode,
+    'category_prompt': categoryPrompt,
+    'default_category_prompt': defaultCategoryPrompt,
+  };
+}
+
+class AISettingsRequest {
+  const AISettingsRequest({
+    required this.provider,
+    required this.baseUrl,
+    required this.model,
+    this.apiKey,
+    required this.piiMode,
+    required this.categoryPrompt,
+  });
+
+  factory AISettingsRequest.fromJson(Map<String, dynamic> json) => AISettingsRequest(
+    provider: json['provider'] as String,
+    baseUrl: json['base_url'] as String,
+    model: json['model'] as String,
+    apiKey: json['api_key'] == null ? null : json['api_key'] as String,
+    piiMode: json['pii_mode'] as String,
+    categoryPrompt: json['category_prompt'] as String,
+  );
+
+  /// One of: openai_compatible, openai, anthropic, gemini.
+  final String provider;
+
+  /// Only used by openai_compatible, e.g. http://127.0.0.1:11434/v1
+  final String baseUrl;
+  final String model;
+
+  /// Omit to keep the stored key while provider and address stay the same; empty removes it
+  final String? apiKey;
+
+  /// disabled turns AI off; full only for openai_compatible One of: disabled, strict, balanced, full.
+  final String piiMode;
+
+  /// Replaces the instructions; Omerta always appends the answer format
+  final String categoryPrompt;
+
+  Map<String, dynamic> toJson() => {
+    'provider': provider,
+    'base_url': baseUrl,
+    'model': model,
+    if (apiKey != null) 'api_key': apiKey!,
+    'pii_mode': piiMode,
+    'category_prompt': categoryPrompt,
+  };
+}
+
+class AITestResult {
+  const AITestResult({required this.categoryName, required this.confidence, required this.durationMs});
+
+  factory AITestResult.fromJson(Map<String, dynamic> json) => AITestResult(
+    categoryName: json['category_name'] as String,
+    confidence: (json['confidence'] as num).toInt(),
+    durationMs: (json['duration_ms'] as num).toInt(),
+  );
+
+  final String categoryName;
+  final int confidence;
+  final int durationMs;
+
+  Map<String, dynamic> toJson() => {'category_name': categoryName, 'confidence': confidence, 'duration_ms': durationMs};
+}
+
+class AIModelList {
+  const AIModelList({required this.models});
+
+  factory AIModelList.fromJson(Map<String, dynamic> json) =>
+      AIModelList(models: (json['models'] as List).map((v) => v as String).toList());
+
+  final List<String> models;
+
+  Map<String, dynamic> toJson() => {'models': models.map((v) => v).toList()};
 }
 
 class SystemStatus {
@@ -161,6 +309,8 @@ class Workspace {
     required this.kind,
     required this.defaultCurrency,
     required this.createdAt,
+    this.role,
+    this.personId,
   });
 
   factory Workspace.fromJson(Map<String, dynamic> json) => Workspace(
@@ -169,6 +319,8 @@ class Workspace {
     kind: json['kind'] as String,
     defaultCurrency: json['default_currency'] as String,
     createdAt: DateTime.parse(json['created_at'] as String),
+    role: json['role'] == null ? null : json['role'] as String,
+    personId: json['person_id'] == null ? null : json['person_id'] as String,
   );
 
   final String id;
@@ -179,13 +331,666 @@ class Workspace {
   final String defaultCurrency;
   final DateTime createdAt;
 
+  /// The caller's role (listings only) One of: owner, editor, viewer.
+  final String? role;
+
+  /// The person the caller is in this workspace
+  final String? personId;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
     'kind': kind,
     'default_currency': defaultCurrency,
     'created_at': createdAt.toUtc().toIso8601String(),
+    if (role != null) 'role': role!,
+    if (personId != null) 'person_id': personId!,
   };
+}
+
+/// Accounts another workspace shares with the caller. `id` works as workspaceId in the read routes a share may use (ADR-0012); every answer covers the shared accounts only.
+class SharedEntry {
+  const SharedEntry({
+    required this.id,
+    required this.sharedBy,
+    required this.access,
+    required this.defaultCurrency,
+    required this.accountIds,
+    required this.editAccountIds,
+  });
+
+  factory SharedEntry.fromJson(Map<String, dynamic> json) => SharedEntry(
+    id: json['id'] as String,
+    sharedBy: json['shared_by'] as String,
+    access: json['access'] as String,
+    defaultCurrency: json['default_currency'] as String,
+    accountIds: (json['account_ids'] as List).map((v) => v as String).toList(),
+    editAccountIds: (json['edit_account_ids'] as List).map((v) => v as String).toList(),
+  );
+
+  final String id;
+
+  /// Name of the person who shares
+  final String sharedBy;
+
+  /// edit when at least one account may be edited One of: view, edit.
+  final String access;
+  final String defaultCurrency;
+  final List<String> accountIds;
+
+  /// Accounts whose bookings the caller may categorise, annotate and mark as transfer
+  final List<String> editAccountIds;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'shared_by': sharedBy,
+    'access': access,
+    'default_currency': defaultCurrency,
+    'account_ids': accountIds.map((v) => v).toList(),
+    'edit_account_ids': editAccountIds.map((v) => v).toList(),
+  };
+}
+
+class WorkspaceList {
+  const WorkspaceList({required this.workspaces, this.shared});
+
+  factory WorkspaceList.fromJson(Map<String, dynamic> json) => WorkspaceList(
+    workspaces: (json['workspaces'] as List).map((v) => Workspace.fromJson(v as Map<String, dynamic>)).toList(),
+    shared: json['shared'] == null
+        ? null
+        : (json['shared'] as List).map((v) => SharedEntry.fromJson(v as Map<String, dynamic>)).toList(),
+  );
+
+  final List<Workspace> workspaces;
+  final List<SharedEntry>? shared;
+
+  Map<String, dynamic> toJson() => {
+    'workspaces': workspaces.map((v) => v.toJson()).toList(),
+    if (shared != null) 'shared': shared!.map((v) => v.toJson()).toList(),
+  };
+}
+
+class Member {
+  const Member({
+    required this.userId,
+    required this.name,
+    this.email,
+    required this.role,
+    this.personId,
+    required this.joinedAt,
+  });
+
+  factory Member.fromJson(Map<String, dynamic> json) => Member(
+    userId: json['user_id'] as String,
+    name: json['name'] as String,
+    email: json['email'] == null ? null : json['email'] as String,
+    role: json['role'] as String,
+    personId: json['person_id'] == null ? null : json['person_id'] as String,
+    joinedAt: DateTime.parse(json['joined_at'] as String),
+  );
+
+  final String userId;
+  final String name;
+
+  /// Only for owners and for the caller's own entry
+  final String? email;
+
+  /// One of: owner, editor, viewer.
+  final String role;
+  final String? personId;
+  final DateTime joinedAt;
+
+  Map<String, dynamic> toJson() => {
+    'user_id': userId,
+    'name': name,
+    if (email != null) 'email': email!,
+    'role': role,
+    if (personId != null) 'person_id': personId!,
+    'joined_at': joinedAt.toUtc().toIso8601String(),
+  };
+}
+
+class MemberList {
+  const MemberList({required this.members});
+
+  factory MemberList.fromJson(Map<String, dynamic> json) =>
+      MemberList(members: (json['members'] as List).map((v) => Member.fromJson(v as Map<String, dynamic>)).toList());
+
+  final List<Member> members;
+
+  Map<String, dynamic> toJson() => {'members': members.map((v) => v.toJson()).toList()};
+}
+
+class MemberUpdateRequest {
+  const MemberUpdateRequest({this.role, this.personId});
+
+  factory MemberUpdateRequest.fromJson(Map<String, dynamic> json) => MemberUpdateRequest(
+    role: json['role'] == null ? null : json['role'] as String,
+    personId: json['person_id'] == null ? null : json['person_id'] as String,
+  );
+
+  /// One of: owner, editor, viewer.
+  final String? role;
+
+  /// Empty string clears the link
+  final String? personId;
+
+  Map<String, dynamic> toJson() => {if (role != null) 'role': role!, if (personId != null) 'person_id': personId!};
+}
+
+class SharedAccount {
+  const SharedAccount({required this.accountId, required this.access});
+
+  factory SharedAccount.fromJson(Map<String, dynamic> json) =>
+      SharedAccount(accountId: json['account_id'] as String, access: json['access'] as String);
+
+  final String accountId;
+
+  /// One of: view, edit.
+  final String access;
+
+  Map<String, dynamic> toJson() => {'account_id': accountId, 'access': access};
+}
+
+class Share {
+  const Share({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.access,
+    required this.accounts,
+    required this.createdAt,
+  });
+
+  factory Share.fromJson(Map<String, dynamic> json) => Share(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    email: json['email'] as String,
+    access: json['access'] as String,
+    accounts: (json['accounts'] as List).map((v) => SharedAccount.fromJson(v as Map<String, dynamic>)).toList(),
+    createdAt: DateTime.parse(json['created_at'] as String),
+  );
+
+  /// User id of the recipient
+  final String id;
+  final String name;
+  final String email;
+
+  /// edit when at least one account may be edited One of: view, edit.
+  final String access;
+  final List<SharedAccount> accounts;
+  final DateTime createdAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'email': email,
+    'access': access,
+    'accounts': accounts.map((v) => v.toJson()).toList(),
+    'created_at': createdAt.toUtc().toIso8601String(),
+  };
+}
+
+class ShareList {
+  const ShareList({required this.shares});
+
+  factory ShareList.fromJson(Map<String, dynamic> json) =>
+      ShareList(shares: (json['shares'] as List).map((v) => Share.fromJson(v as Map<String, dynamic>)).toList());
+
+  final List<Share> shares;
+
+  Map<String, dynamic> toJson() => {'shares': shares.map((v) => v.toJson()).toList()};
+}
+
+class ShareUpdateRequest {
+  const ShareUpdateRequest({this.access, this.accountIds});
+
+  factory ShareUpdateRequest.fromJson(Map<String, dynamic> json) => ShareUpdateRequest(
+    access: json['access'] == null ? null : json['access'] as String,
+    accountIds: json['account_ids'] == null ? null : (json['account_ids'] as List).map((v) => v as String).toList(),
+  );
+
+  /// Applies to every listed account; missing keeps the current levels One of: view, edit.
+  final String? access;
+
+  /// The complete new list; missing keeps the current one
+  final List<String>? accountIds;
+
+  Map<String, dynamic> toJson() => {
+    if (access != null) 'access': access!,
+    if (accountIds != null) 'account_ids': accountIds!.map((v) => v).toList(),
+  };
+}
+
+class Invite {
+  const Invite({
+    required this.id,
+    required this.kind,
+    this.workspaceId,
+    this.role,
+    this.personId,
+    this.access,
+    this.accountIds,
+    required this.createdAt,
+    required this.expiresAt,
+  });
+
+  factory Invite.fromJson(Map<String, dynamic> json) => Invite(
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    workspaceId: json['workspace_id'] == null ? null : json['workspace_id'] as String,
+    role: json['role'] == null ? null : json['role'] as String,
+    personId: json['person_id'] == null ? null : json['person_id'] as String,
+    access: json['access'] == null ? null : json['access'] as String,
+    accountIds: json['account_ids'] == null ? null : (json['account_ids'] as List).map((v) => v as String).toList(),
+    createdAt: DateTime.parse(json['created_at'] as String),
+    expiresAt: DateTime.parse(json['expires_at'] as String),
+  );
+
+  final String id;
+
+  /// One of: workspace, share, server, password_reset.
+  final String kind;
+  final String? workspaceId;
+
+  /// One of: owner, editor, viewer.
+  final String? role;
+  final String? personId;
+
+  /// One of: view, edit.
+  final String? access;
+  final List<String>? accountIds;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    if (workspaceId != null) 'workspace_id': workspaceId!,
+    if (role != null) 'role': role!,
+    if (personId != null) 'person_id': personId!,
+    if (access != null) 'access': access!,
+    if (accountIds != null) 'account_ids': accountIds!.map((v) => v).toList(),
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'expires_at': expiresAt.toUtc().toIso8601String(),
+  };
+}
+
+class InviteList {
+  const InviteList({required this.invites});
+
+  factory InviteList.fromJson(Map<String, dynamic> json) =>
+      InviteList(invites: (json['invites'] as List).map((v) => Invite.fromJson(v as Map<String, dynamic>)).toList());
+
+  final List<Invite> invites;
+
+  Map<String, dynamic> toJson() => {'invites': invites.map((v) => v.toJson()).toList()};
+}
+
+class InviteCreateRequest {
+  const InviteCreateRequest({required this.kind, this.role, this.personId, this.access, this.accountIds, this.email});
+
+  factory InviteCreateRequest.fromJson(Map<String, dynamic> json) => InviteCreateRequest(
+    kind: json['kind'] as String,
+    role: json['role'] == null ? null : json['role'] as String,
+    personId: json['person_id'] == null ? null : json['person_id'] as String,
+    access: json['access'] == null ? null : json['access'] as String,
+    accountIds: json['account_ids'] == null ? null : (json['account_ids'] as List).map((v) => v as String).toList(),
+    email: json['email'] == null ? null : json['email'] as String,
+  );
+
+  /// One of: workspace, share.
+  final String kind;
+
+  /// Workspace invites One of: owner, editor, viewer.
+  final String? role;
+
+  /// Workspace invites: the person the new member is (optional)
+  final String? personId;
+
+  /// Share invites One of: view, edit.
+  final String? access;
+
+  /// Share invites
+  final List<String>? accountIds;
+
+  /// Also mail the link there (needs mail_available)
+  final String? email;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    if (role != null) 'role': role!,
+    if (personId != null) 'person_id': personId!,
+    if (access != null) 'access': access!,
+    if (accountIds != null) 'account_ids': accountIds!.map((v) => v).toList(),
+    if (email != null) 'email': email!,
+  };
+}
+
+class ServerInviteRequest {
+  const ServerInviteRequest({this.email});
+
+  factory ServerInviteRequest.fromJson(Map<String, dynamic> json) =>
+      ServerInviteRequest(email: json['email'] == null ? null : json['email'] as String);
+
+  /// Also mail the link there (needs mail_available)
+  final String? email;
+
+  Map<String, dynamic> toJson() => {if (email != null) 'email': email!};
+}
+
+class PasswordResetRequest {
+  const PasswordResetRequest({required this.email});
+
+  factory PasswordResetRequest.fromJson(Map<String, dynamic> json) =>
+      PasswordResetRequest(email: json['email'] as String);
+
+  final String email;
+
+  Map<String, dynamic> toJson() => {'email': email};
+}
+
+/// Shown exactly once; the server keeps only a hash of the secret.
+class InviteOffer {
+  const InviteOffer({required this.invite, required this.secret, required this.path, required this.mailSent});
+
+  factory InviteOffer.fromJson(Map<String, dynamic> json) => InviteOffer(
+    invite: Invite.fromJson(json['invite'] as Map<String, dynamic>),
+    secret: json['secret'] as String,
+    path: json['path'] as String,
+    mailSent: json['mail_sent'] as bool,
+  );
+
+  final Invite invite;
+  final String secret;
+
+  /// Path of the link on this server; the secret is in the fragment
+  final String path;
+
+  /// The link was mailed; false when no address was given or sending failed
+  final bool mailSent;
+
+  Map<String, dynamic> toJson() => {'invite': invite.toJson(), 'secret': secret, 'path': path, 'mail_sent': mailSent};
+}
+
+class InviteInfo {
+  const InviteInfo({
+    required this.kind,
+    this.workspaceName,
+    required this.invitedBy,
+    this.role,
+    this.access,
+    this.accountCount,
+    required this.expiresAt,
+  });
+
+  factory InviteInfo.fromJson(Map<String, dynamic> json) => InviteInfo(
+    kind: json['kind'] as String,
+    workspaceName: json['workspace_name'] == null ? null : json['workspace_name'] as String,
+    invitedBy: json['invited_by'] as String,
+    role: json['role'] == null ? null : json['role'] as String,
+    access: json['access'] == null ? null : json['access'] as String,
+    accountCount: json['account_count'] == null ? null : (json['account_count'] as num).toInt(),
+    expiresAt: DateTime.parse(json['expires_at'] as String),
+  );
+
+  /// One of: workspace, share, server, password_reset.
+  final String kind;
+
+  /// Workspace invites only
+  final String? workspaceName;
+  final String invitedBy;
+
+  /// One of: owner, editor, viewer.
+  final String? role;
+
+  /// One of: view, edit.
+  final String? access;
+
+  /// Share invites
+  final int? accountCount;
+  final DateTime expiresAt;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    if (workspaceName != null) 'workspace_name': workspaceName!,
+    'invited_by': invitedBy,
+    if (role != null) 'role': role!,
+    if (access != null) 'access': access!,
+    if (accountCount != null) 'account_count': accountCount!,
+    'expires_at': expiresAt.toUtc().toIso8601String(),
+  };
+}
+
+class InviteSecretRequest {
+  const InviteSecretRequest({required this.secret});
+
+  factory InviteSecretRequest.fromJson(Map<String, dynamic> json) =>
+      InviteSecretRequest(secret: json['secret'] as String);
+
+  final String secret;
+
+  Map<String, dynamic> toJson() => {'secret': secret};
+}
+
+/// Without `email` the signed-in user joins. With it a new user is registered.
+class InviteAcceptRequest {
+  const InviteAcceptRequest({required this.secret, this.email, this.password, this.displayName, this.defaultCurrency});
+
+  factory InviteAcceptRequest.fromJson(Map<String, dynamic> json) => InviteAcceptRequest(
+    secret: json['secret'] as String,
+    email: json['email'] == null ? null : json['email'] as String,
+    password: json['password'] == null ? null : json['password'] as String,
+    displayName: json['display_name'] == null ? null : json['display_name'] as String,
+    defaultCurrency: json['default_currency'] == null ? null : json['default_currency'] as String,
+  );
+
+  final String secret;
+  final String? email;
+  final String? password;
+  final String? displayName;
+  final String? defaultCurrency;
+
+  Map<String, dynamic> toJson() => {
+    'secret': secret,
+    if (email != null) 'email': email!,
+    if (password != null) 'password': password!,
+    if (displayName != null) 'display_name': displayName!,
+    if (defaultCurrency != null) 'default_currency': defaultCurrency!,
+  };
+}
+
+class InviteAcceptResponse {
+  const InviteAcceptResponse({required this.kind, this.workspaceId, required this.registered});
+
+  factory InviteAcceptResponse.fromJson(Map<String, dynamic> json) => InviteAcceptResponse(
+    kind: json['kind'] as String,
+    workspaceId: json['workspace_id'] == null ? null : json['workspace_id'] as String,
+    registered: json['registered'] as bool,
+  );
+
+  /// One of: workspace, share, server.
+  final String kind;
+  final String? workspaceId;
+
+  /// A new user was created and signed in
+  final bool registered;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    if (workspaceId != null) 'workspace_id': workspaceId!,
+    'registered': registered,
+  };
+}
+
+class InvitePairRequest {
+  const InvitePairRequest({
+    required this.secret,
+    required this.email,
+    required this.password,
+    required this.register,
+    this.displayName,
+    this.defaultCurrency,
+    required this.name,
+    this.platform,
+    this.model,
+    this.appVersion,
+    this.publicKey,
+  });
+
+  factory InvitePairRequest.fromJson(Map<String, dynamic> json) => InvitePairRequest(
+    secret: json['secret'] as String,
+    email: json['email'] as String,
+    password: json['password'] as String,
+    register: json['register'] as bool,
+    displayName: json['display_name'] == null ? null : json['display_name'] as String,
+    defaultCurrency: json['default_currency'] == null ? null : json['default_currency'] as String,
+    name: json['name'] as String,
+    platform: json['platform'] == null ? null : json['platform'] as String,
+    model: json['model'] == null ? null : json['model'] as String,
+    appVersion: json['app_version'] == null ? null : json['app_version'] as String,
+    publicKey: json['public_key'] == null ? null : json['public_key'] as String,
+  );
+
+  final String secret;
+  final String email;
+  final String password;
+
+  /// true registers a new user, false signs in an existing one
+  final bool register;
+  final String? displayName;
+  final String? defaultCurrency;
+
+  /// Device name
+  final String name;
+
+  /// One of: ios, android, other.
+  final String? platform;
+  final String? model;
+  final String? appVersion;
+
+  /// As in POST /devices/pair
+  final String? publicKey;
+
+  Map<String, dynamic> toJson() => {
+    'secret': secret,
+    'email': email,
+    'password': password,
+    'register': register,
+    if (displayName != null) 'display_name': displayName!,
+    if (defaultCurrency != null) 'default_currency': defaultCurrency!,
+    'name': name,
+    if (platform != null) 'platform': platform!,
+    if (model != null) 'model': model!,
+    if (appVersion != null) 'app_version': appVersion!,
+    if (publicKey != null) 'public_key': publicKey!,
+  };
+}
+
+class InvitePairResponse {
+  const InvitePairResponse({required this.device, required this.token, required this.kind, this.workspaceId});
+
+  factory InvitePairResponse.fromJson(Map<String, dynamic> json) => InvitePairResponse(
+    device: Device.fromJson(json['device'] as Map<String, dynamic>),
+    token: json['token'] as String,
+    kind: json['kind'] as String,
+    workspaceId: json['workspace_id'] == null ? null : json['workspace_id'] as String,
+  );
+
+  final Device device;
+
+  /// Device bearer token (omrd_...), returned exactly once
+  final String token;
+
+  /// One of: workspace, share, server.
+  final String kind;
+  final String? workspaceId;
+
+  Map<String, dynamic> toJson() => {
+    'device': device.toJson(),
+    'token': token,
+    'kind': kind,
+    if (workspaceId != null) 'workspace_id': workspaceId!,
+  };
+}
+
+class AdminUser {
+  const AdminUser({
+    required this.id,
+    required this.email,
+    required this.role,
+    required this.displayName,
+    this.disabledAt,
+    required this.createdAt,
+    required this.workspaceCount,
+  });
+
+  factory AdminUser.fromJson(Map<String, dynamic> json) => AdminUser(
+    id: json['id'] as String,
+    email: json['email'] as String,
+    role: json['role'] as String,
+    displayName: json['display_name'] as String,
+    disabledAt: json['disabled_at'] == null ? null : DateTime.parse(json['disabled_at'] as String),
+    createdAt: DateTime.parse(json['created_at'] as String),
+    workspaceCount: (json['workspace_count'] as num).toInt(),
+  );
+
+  final String id;
+  final String email;
+
+  /// One of: admin, user.
+  final String role;
+  final String displayName;
+  final DateTime? disabledAt;
+  final DateTime createdAt;
+  final int workspaceCount;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'email': email,
+    'role': role,
+    'display_name': displayName,
+    if (disabledAt != null) 'disabled_at': disabledAt!.toUtc().toIso8601String(),
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'workspace_count': workspaceCount,
+  };
+}
+
+class AdminUserList {
+  const AdminUserList({required this.users});
+
+  factory AdminUserList.fromJson(Map<String, dynamic> json) =>
+      AdminUserList(users: (json['users'] as List).map((v) => AdminUser.fromJson(v as Map<String, dynamic>)).toList());
+
+  final List<AdminUser> users;
+
+  Map<String, dynamic> toJson() => {'users': users.map((v) => v.toJson()).toList()};
+}
+
+class PasswordChangeRequest {
+  const PasswordChangeRequest({required this.currentPassword, required this.newPassword});
+
+  factory PasswordChangeRequest.fromJson(Map<String, dynamic> json) => PasswordChangeRequest(
+    currentPassword: json['current_password'] as String,
+    newPassword: json['new_password'] as String,
+  );
+
+  final String currentPassword;
+  final String newPassword;
+
+  Map<String, dynamic> toJson() => {'current_password': currentPassword, 'new_password': newPassword};
+}
+
+class PasswordResetRedeemRequest {
+  const PasswordResetRedeemRequest({required this.secret, required this.newPassword});
+
+  factory PasswordResetRedeemRequest.fromJson(Map<String, dynamic> json) =>
+      PasswordResetRedeemRequest(secret: json['secret'] as String, newPassword: json['new_password'] as String);
+
+  final String secret;
+  final String newPassword;
+
+  Map<String, dynamic> toJson() => {'secret': secret, 'new_password': newPassword};
 }
 
 class Person {
@@ -230,6 +1035,7 @@ class Person {
 
 class Account {
   const Account({
+    this.move,
     required this.id,
     required this.workspaceId,
     required this.connectionId,
@@ -245,6 +1051,7 @@ class Account {
     this.product,
     this.nickname,
     this.groupName,
+    this.brand,
     this.bankLogo,
     this.hidden,
     this.sortOrder,
@@ -257,6 +1064,7 @@ class Account {
   });
 
   factory Account.fromJson(Map<String, dynamic> json) => Account(
+    move: json['move'] == null ? null : MoveResult.fromJson(json['move'] as Map<String, dynamic>),
     id: json['id'] as String,
     workspaceId: json['workspace_id'] as String,
     connectionId: json['connection_id'] as String,
@@ -272,6 +1080,7 @@ class Account {
     product: json['product'] == null ? null : json['product'] as String,
     nickname: json['nickname'] == null ? null : json['nickname'] as String,
     groupName: json['group_name'] == null ? null : json['group_name'] as String,
+    brand: json['brand'] == null ? null : json['brand'] as String,
     bankLogo: json['bank_logo'] == null ? null : json['bank_logo'] as String,
     hidden: json['hidden'] == null ? null : json['hidden'] as bool,
     sortOrder: json['sort_order'] == null ? null : (json['sort_order'] as num).toInt(),
@@ -287,6 +1096,8 @@ class Account {
     updatedAt: DateTime.parse(json['updated_at'] as String),
   );
 
+  /// Only in the answer to a move
+  final MoveResult? move;
   final String id;
   final String workspaceId;
   final String connectionId;
@@ -294,7 +1105,7 @@ class Account {
   final String name;
   final String? ibanMasked;
 
-  /// One of: checking, savings, card, cash, brokerage_cash.
+  /// One of: checking, savings, card, credit_card, wallet, cash, brokerage_cash.
   final String accountType;
   final String currency;
 
@@ -315,7 +1126,10 @@ class Account {
   /// User-defined group; missing when the group is derived from the account type
   final String? groupName;
 
-  /// Server path of the bank's stored logo (GET with the usual credentials); missing when none is stored
+  /// Company a card is co-branded with; clients title such a card with its product name instead of the bank
+  final String? brand;
+
+  /// Server path of the logo (GET with the usual credentials): the card brand's or the bank's, under bank-logos or merchant-logos (an .svg path is a brand mark); missing when none is known
   final String? bankLogo;
 
   /// Folded away in overviews; still synced and analysed
@@ -339,6 +1153,7 @@ class Account {
   final DateTime updatedAt;
 
   Map<String, dynamic> toJson() => {
+    if (move != null) 'move': move!.toJson(),
     'id': id,
     'workspace_id': workspaceId,
     'connection_id': connectionId,
@@ -354,6 +1169,7 @@ class Account {
     if (product != null) 'product': product!,
     if (nickname != null) 'nickname': nickname!,
     if (groupName != null) 'group_name': groupName!,
+    if (brand != null) 'brand': brand!,
     if (bankLogo != null) 'bank_logo': bankLogo!,
     if (hidden != null) 'hidden': hidden!,
     if (sortOrder != null) 'sort_order': sortOrder!,
@@ -431,6 +1247,7 @@ class Transaction {
     this.counterpartyIbanMasked,
     this.merchantLogo,
     this.remittanceInfo,
+    this.note,
     required this.status,
     this.categoryId,
     this.contractId,
@@ -458,6 +1275,7 @@ class Transaction {
         : json['counterparty_iban_masked'] as String,
     merchantLogo: json['merchant_logo'] == null ? null : json['merchant_logo'] as String,
     remittanceInfo: json['remittance_info'] == null ? null : json['remittance_info'] as String,
+    note: json['note'] == null ? null : json['note'] as String,
     status: json['status'] as String,
     categoryId: json['category_id'] == null ? null : json['category_id'] as String,
     contractId: json['contract_id'] == null ? null : json['contract_id'] as String,
@@ -486,6 +1304,9 @@ class Transaction {
   /// API path of the recognised merchant's logo (an .svg path is a brand mark)
   final String? merchantLogo;
   final String? remittanceInfo;
+
+  /// The user's own text; syncs never touch it
+  final String? note;
 
   /// One of: booked, pending.
   final String status;
@@ -516,6 +1337,7 @@ class Transaction {
     if (counterpartyIbanMasked != null) 'counterparty_iban_masked': counterpartyIbanMasked!,
     if (merchantLogo != null) 'merchant_logo': merchantLogo!,
     if (remittanceInfo != null) 'remittance_info': remittanceInfo!,
+    if (note != null) 'note': note!,
     'status': status,
     if (categoryId != null) 'category_id': categoryId!,
     if (contractId != null) 'contract_id': contractId!,
@@ -806,6 +1628,7 @@ class Contract {
 
 class Connection {
   const Connection({
+    this.move,
     required this.id,
     required this.workspaceId,
     required this.provider,
@@ -819,6 +1642,7 @@ class Connection {
   });
 
   factory Connection.fromJson(Map<String, dynamic> json) => Connection(
+    move: json['move'] == null ? null : MoveResult.fromJson(json['move'] as Map<String, dynamic>),
     id: json['id'] as String,
     workspaceId: json['workspace_id'] as String,
     provider: json['provider'] as String,
@@ -831,6 +1655,8 @@ class Connection {
     updatedAt: DateTime.parse(json['updated_at'] as String),
   );
 
+  /// Only in the answer to a move
+  final MoveResult? move;
   final String id;
   final String workspaceId;
 
@@ -849,6 +1675,7 @@ class Connection {
   final DateTime updatedAt;
 
   Map<String, dynamic> toJson() => {
+    if (move != null) 'move': move!.toJson(),
     'id': id,
     'workspace_id': workspaceId,
     'provider': provider,
@@ -1850,7 +2677,7 @@ class MonthlyCategorySpend {
   final String month;
   final String currency;
 
-  /// absent for uncategorised spending
+  /// absent for uncategorised spending; the merged category's key in a combined view
   final String? categoryId;
   final String categoryName;
   final int outflowMinor;
@@ -2527,6 +3354,7 @@ class AuditEvent {
     this.workspaceId,
     required this.action,
     required this.detail,
+    this.actorName,
     required this.createdAt,
   });
 
@@ -2538,6 +3366,7 @@ class AuditEvent {
     workspaceId: json['workspace_id'] == null ? null : json['workspace_id'] as String,
     action: json['action'] as String,
     detail: json['detail'] as String,
+    actorName: json['actor_name'] == null ? null : json['actor_name'] as String,
     createdAt: DateTime.parse(json['created_at'] as String),
   );
 
@@ -2550,6 +3379,9 @@ class AuditEvent {
   final String? workspaceId;
   final String action;
   final String detail;
+
+  /// Who did it (workspace listing only)
+  final String? actorName;
   final DateTime createdAt;
 
   Map<String, dynamic> toJson() => {
@@ -2560,8 +3392,21 @@ class AuditEvent {
     if (workspaceId != null) 'workspace_id': workspaceId!,
     'action': action,
     'detail': detail,
+    if (actorName != null) 'actor_name': actorName!,
     'created_at': createdAt.toUtc().toIso8601String(),
   };
+}
+
+class AuditEventList {
+  const AuditEventList({required this.events});
+
+  factory AuditEventList.fromJson(Map<String, dynamic> json) => AuditEventList(
+    events: (json['events'] as List).map((v) => AuditEvent.fromJson(v as Map<String, dynamic>)).toList(),
+  );
+
+  final List<AuditEvent> events;
+
+  Map<String, dynamic> toJson() => {'events': events.map((v) => v.toJson()).toList()};
 }
 
 class WorkspaceCreateRequest {
@@ -2670,6 +3515,8 @@ class AccountUpdateRequest {
   );
 
   final String? name;
+
+  /// Set by hand; later syncs keep it
   final String? accountType;
 
   /// Person UUID; empty string clears the assignment
@@ -2704,6 +3551,494 @@ class AccountOrderRequest {
   Map<String, dynamic> toJson() => {'account_ids': accountIds.map((v) => v).toList()};
 }
 
+/// One source of a combined view. `id` is the workspace id; a share comes without the workspace's name.
+class ViewSource {
+  const ViewSource({
+    required this.id,
+    required this.kind,
+    this.name,
+    this.workspaceKind,
+    this.sharedBy,
+    required this.access,
+    required this.defaultCurrency,
+  });
+
+  factory ViewSource.fromJson(Map<String, dynamic> json) => ViewSource(
+    id: json['id'] as String,
+    kind: json['kind'] as String,
+    name: json['name'] == null ? null : json['name'] as String,
+    workspaceKind: json['workspace_kind'] == null ? null : json['workspace_kind'] as String,
+    sharedBy: json['shared_by'] == null ? null : json['shared_by'] as String,
+    access: json['access'] as String,
+    defaultCurrency: json['default_currency'] as String,
+  );
+
+  final String id;
+
+  /// One of: workspace, share.
+  final String kind;
+  final String? name;
+  final String? workspaceKind;
+  final String? sharedBy;
+
+  /// The caller's role, or view/edit of a share
+  final String access;
+  final String defaultCurrency;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    if (name != null) 'name': name!,
+    if (workspaceKind != null) 'workspace_kind': workspaceKind!,
+    if (sharedBy != null) 'shared_by': sharedBy!,
+    'access': access,
+    'default_currency': defaultCurrency,
+  };
+}
+
+/// The caller's saved selection of workspaces and shares, shown together (ADR-0013). It stores no financial data and grants no access; `sources` lists only what the caller may see now.
+class CombinedView {
+  const CombinedView({
+    required this.id,
+    required this.name,
+    required this.targetCurrency,
+    required this.start,
+    required this.sources,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory CombinedView.fromJson(Map<String, dynamic> json) => CombinedView(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    targetCurrency: json['target_currency'] as String,
+    start: json['start'] as bool,
+    sources: (json['sources'] as List).map((v) => ViewSource.fromJson(v as Map<String, dynamic>)).toList(),
+    createdAt: DateTime.parse(json['created_at'] as String),
+    updatedAt: DateTime.parse(json['updated_at'] as String),
+  );
+
+  final String id;
+
+  /// Empty: clients show their word for the total
+  final String name;
+  final String targetCurrency;
+
+  /// Opened first; at most one per user
+  final bool start;
+  final List<ViewSource> sources;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'target_currency': targetCurrency,
+    'start': start,
+    'sources': sources.map((v) => v.toJson()).toList(),
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'updated_at': updatedAt.toUtc().toIso8601String(),
+  };
+}
+
+class CombinedViewList {
+  const CombinedViewList({required this.views});
+
+  factory CombinedViewList.fromJson(Map<String, dynamic> json) => CombinedViewList(
+    views: (json['views'] as List).map((v) => CombinedView.fromJson(v as Map<String, dynamic>)).toList(),
+  );
+
+  final List<CombinedView> views;
+
+  Map<String, dynamic> toJson() => {'views': views.map((v) => v.toJson()).toList()};
+}
+
+class CombinedViewRequest {
+  const CombinedViewRequest({this.name, this.targetCurrency, this.start, required this.sourceIds});
+
+  factory CombinedViewRequest.fromJson(Map<String, dynamic> json) => CombinedViewRequest(
+    name: json['name'] == null ? null : json['name'] as String,
+    targetCurrency: json['target_currency'] == null ? null : json['target_currency'] as String,
+    start: json['start'] == null ? null : json['start'] as bool,
+    sourceIds: (json['source_ids'] as List).map((v) => v as String).toList(),
+  );
+
+  final String? name;
+
+  /// Default: the first source's currency
+  final String? targetCurrency;
+  final bool? start;
+
+  /// Workspace ids and ids of shared entries available to the caller
+  final List<String> sourceIds;
+
+  Map<String, dynamic> toJson() => {
+    if (name != null) 'name': name!,
+    if (targetCurrency != null) 'target_currency': targetCurrency!,
+    if (start != null) 'start': start!,
+    'source_ids': sourceIds.map((v) => v).toList(),
+  };
+}
+
+/// Categories of all sources with the same name, merged
+class ViewCategory {
+  const ViewCategory({required this.key, required this.name, this.icon, this.color});
+
+  factory ViewCategory.fromJson(Map<String, dynamic> json) => ViewCategory(
+    key: json['key'] as String,
+    name: json['name'] as String,
+    icon: json['icon'] == null ? null : json['icon'] as String,
+    color: json['color'] == null ? null : json['color'] as String,
+  );
+
+  final String key;
+  final String name;
+  final String? icon;
+  final String? color;
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'name': name,
+    if (icon != null) 'icon': icon!,
+    if (color != null) 'color': color!,
+  };
+}
+
+class ViewAccount {
+  const ViewAccount({required this.sourceId, required this.account});
+
+  factory ViewAccount.fromJson(Map<String, dynamic> json) => ViewAccount(
+    sourceId: json['source_id'] as String,
+    account: Account.fromJson(json['account'] as Map<String, dynamic>),
+  );
+
+  final String sourceId;
+  final Account account;
+
+  Map<String, dynamic> toJson() => {'source_id': sourceId, 'account': account.toJson()};
+}
+
+class ViewAccountList {
+  const ViewAccountList({required this.accounts});
+
+  factory ViewAccountList.fromJson(Map<String, dynamic> json) => ViewAccountList(
+    accounts: (json['accounts'] as List).map((v) => ViewAccount.fromJson(v as Map<String, dynamic>)).toList(),
+  );
+
+  final List<ViewAccount> accounts;
+
+  Map<String, dynamic> toJson() => {'accounts': accounts.map((v) => v.toJson()).toList()};
+}
+
+class ViewTransaction {
+  const ViewTransaction({
+    required this.sourceId,
+    required this.transaction,
+    this.category,
+    required this.transfer,
+    this.partner,
+  });
+
+  factory ViewTransaction.fromJson(Map<String, dynamic> json) => ViewTransaction(
+    sourceId: json['source_id'] as String,
+    transaction: Transaction.fromJson(json['transaction'] as Map<String, dynamic>),
+    category: json['category'] == null ? null : ViewCategory.fromJson(json['category'] as Map<String, dynamic>),
+    transfer: json['transfer'] as bool,
+    partner: json['partner'] == null ? null : ViewTransferPartner.fromJson(json['partner'] as Map<String, dynamic>),
+  );
+
+  final String sourceId;
+  final Transaction transaction;
+  final ViewCategory? category;
+
+  /// Counts as a transfer in this view
+  final bool transfer;
+  final ViewTransferPartner? partner;
+
+  Map<String, dynamic> toJson() => {
+    'source_id': sourceId,
+    'transaction': transaction.toJson(),
+    if (category != null) 'category': category!.toJson(),
+    'transfer': transfer,
+    if (partner != null) 'partner': partner!.toJson(),
+  };
+}
+
+/// The matching booking in another source of the view
+class ViewTransferPartner {
+  const ViewTransferPartner({required this.sourceId, required this.transactionId, required this.reason});
+
+  factory ViewTransferPartner.fromJson(Map<String, dynamic> json) => ViewTransferPartner(
+    sourceId: json['source_id'] as String,
+    transactionId: json['transaction_id'] as String,
+    reason: json['reason'] as String,
+  );
+
+  final String sourceId;
+  final String transactionId;
+
+  /// One of: confirmed, iban, name, text.
+  final String reason;
+
+  Map<String, dynamic> toJson() => {'source_id': sourceId, 'transaction_id': transactionId, 'reason': reason};
+}
+
+class ViewTransfer {
+  const ViewTransfer({required this.from, required this.to, this.reason});
+
+  factory ViewTransfer.fromJson(Map<String, dynamic> json) => ViewTransfer(
+    from: ViewTransaction.fromJson(json['from'] as Map<String, dynamic>),
+    to: ViewTransaction.fromJson(json['to'] as Map<String, dynamic>),
+    reason: json['reason'] == null ? null : json['reason'] as String,
+  );
+
+  final ViewTransaction from;
+  final ViewTransaction to;
+
+  /// Absent for suggestions and rejected pairs One of: confirmed, iban, name, text.
+  final String? reason;
+
+  Map<String, dynamic> toJson() => {'from': from.toJson(), 'to': to.toJson(), if (reason != null) 'reason': reason!};
+}
+
+/// Transfers between the sources of a view, computed for this view and never stored on a booking (newest 200 of each kind)
+class ViewTransferList {
+  const ViewTransferList({required this.matched, required this.suggestions, required this.rejected});
+
+  factory ViewTransferList.fromJson(Map<String, dynamic> json) => ViewTransferList(
+    matched: (json['matched'] as List).map((v) => ViewTransfer.fromJson(v as Map<String, dynamic>)).toList(),
+    suggestions: (json['suggestions'] as List).map((v) => ViewTransfer.fromJson(v as Map<String, dynamic>)).toList(),
+    rejected: (json['rejected'] as List).map((v) => ViewTransfer.fromJson(v as Map<String, dynamic>)).toList(),
+  );
+
+  final List<ViewTransfer> matched;
+
+  /// Same amount within 3 days but no second sign; they keep counting until confirmed
+  final List<ViewTransfer> suggestions;
+  final List<ViewTransfer> rejected;
+
+  Map<String, dynamic> toJson() => {
+    'matched': matched.map((v) => v.toJson()).toList(),
+    'suggestions': suggestions.map((v) => v.toJson()).toList(),
+    'rejected': rejected.map((v) => v.toJson()).toList(),
+  };
+}
+
+class ViewTransferDecisionRequest {
+  const ViewTransferDecisionRequest({required this.fromId, required this.toId, required this.decision});
+
+  factory ViewTransferDecisionRequest.fromJson(Map<String, dynamic> json) => ViewTransferDecisionRequest(
+    fromId: json['from_id'] as String,
+    toId: json['to_id'] as String,
+    decision: json['decision'] as String,
+  );
+
+  /// The outgoing booking
+  final String fromId;
+
+  /// The incoming booking
+  final String toId;
+
+  /// auto forgets an earlier decision One of: confirmed, rejected, auto.
+  final String decision;
+
+  Map<String, dynamic> toJson() => {'from_id': fromId, 'to_id': toId, 'decision': decision};
+}
+
+class ViewTransferCounts {
+  const ViewTransferCounts({required this.matched, required this.suggested});
+
+  factory ViewTransferCounts.fromJson(Map<String, dynamic> json) =>
+      ViewTransferCounts(matched: (json['matched'] as num).toInt(), suggested: (json['suggested'] as num).toInt());
+
+  final int matched;
+  final int suggested;
+
+  Map<String, dynamic> toJson() => {'matched': matched, 'suggested': suggested};
+}
+
+class ViewTransactionPage {
+  const ViewTransactionPage({
+    required this.transactions,
+    required this.total,
+    required this.limit,
+    required this.offset,
+  });
+
+  factory ViewTransactionPage.fromJson(Map<String, dynamic> json) => ViewTransactionPage(
+    transactions: (json['transactions'] as List)
+        .map((v) => ViewTransaction.fromJson(v as Map<String, dynamic>))
+        .toList(),
+    total: (json['total'] as num).toInt(),
+    limit: (json['limit'] as num).toInt(),
+    offset: (json['offset'] as num).toInt(),
+  );
+
+  final List<ViewTransaction> transactions;
+  final int total;
+  final int limit;
+  final int offset;
+
+  Map<String, dynamic> toJson() => {
+    'transactions': transactions.map((v) => v.toJson()).toList(),
+    'total': total,
+    'limit': limit,
+    'offset': offset,
+  };
+}
+
+class ViewContract {
+  const ViewContract({
+    required this.sourceId,
+    required this.contract,
+    this.category,
+    required this.monthlyMinor,
+    required this.transfer,
+  });
+
+  factory ViewContract.fromJson(Map<String, dynamic> json) => ViewContract(
+    sourceId: json['source_id'] as String,
+    contract: Contract.fromJson(json['contract'] as Map<String, dynamic>),
+    category: json['category'] == null ? null : ViewCategory.fromJson(json['category'] as Map<String, dynamic>),
+    monthlyMinor: (json['monthly_minor'] as num).toInt(),
+    transfer: json['transfer'] as bool,
+  );
+
+  final String sourceId;
+  final Contract contract;
+  final ViewCategory? category;
+
+  /// Amount per month in the target currency, 0 without an exchange rate
+  final int monthlyMinor;
+
+  /// Only moves money between sources of this view; not in the totals
+  final bool transfer;
+
+  Map<String, dynamic> toJson() => {
+    'source_id': sourceId,
+    'contract': contract.toJson(),
+    if (category != null) 'category': category!.toJson(),
+    'monthly_minor': monthlyMinor,
+    'transfer': transfer,
+  };
+}
+
+class ViewContractList {
+  const ViewContractList({
+    required this.contracts,
+    required this.targetCurrency,
+    required this.missingCurrencies,
+    required this.monthlyExpensesMinor,
+    required this.monthlyIncomeMinor,
+  });
+
+  factory ViewContractList.fromJson(Map<String, dynamic> json) => ViewContractList(
+    contracts: (json['contracts'] as List).map((v) => ViewContract.fromJson(v as Map<String, dynamic>)).toList(),
+    targetCurrency: json['target_currency'] as String,
+    missingCurrencies: (json['missing_currencies'] as List).map((v) => v as String).toList(),
+    monthlyExpensesMinor: (json['monthly_expenses_minor'] as num).toInt(),
+    monthlyIncomeMinor: (json['monthly_income_minor'] as num).toInt(),
+  );
+
+  final List<ViewContract> contracts;
+  final String targetCurrency;
+  final List<String> missingCurrencies;
+  final int monthlyExpensesMinor;
+  final int monthlyIncomeMinor;
+
+  Map<String, dynamic> toJson() => {
+    'contracts': contracts.map((v) => v.toJson()).toList(),
+    'target_currency': targetCurrency,
+    'missing_currencies': missingCurrencies.map((v) => v).toList(),
+    'monthly_expenses_minor': monthlyExpensesMinor,
+    'monthly_income_minor': monthlyIncomeMinor,
+  };
+}
+
+/// What one source adds to the total, in the target currency
+class ViewSourceTotal {
+  const ViewSourceTotal({
+    required this.sourceId,
+    required this.cashMinor,
+    required this.portfolioMinor,
+    required this.totalMinor,
+    required this.accountsCount,
+  });
+
+  factory ViewSourceTotal.fromJson(Map<String, dynamic> json) => ViewSourceTotal(
+    sourceId: json['source_id'] as String,
+    cashMinor: (json['cash_minor'] as num).toInt(),
+    portfolioMinor: (json['portfolio_minor'] as num).toInt(),
+    totalMinor: (json['total_minor'] as num).toInt(),
+    accountsCount: (json['accounts_count'] as num).toInt(),
+  );
+
+  final String sourceId;
+  final int cashMinor;
+  final int portfolioMinor;
+  final int totalMinor;
+  final int accountsCount;
+
+  Map<String, dynamic> toJson() => {
+    'source_id': sourceId,
+    'cash_minor': cashMinor,
+    'portfolio_minor': portfolioMinor,
+    'total_minor': totalMinor,
+    'accounts_count': accountsCount,
+  };
+}
+
+/// Balances, income and spending of all sources in the target currency (today's exchange rates)
+class ViewSummary {
+  const ViewSummary({
+    required this.view,
+    required this.netWorth,
+    required this.bySource,
+    required this.monthly,
+    required this.byCategory,
+    required this.balanceHistory,
+    required this.transfers,
+    required this.missingCurrencies,
+  });
+
+  factory ViewSummary.fromJson(Map<String, dynamic> json) => ViewSummary(
+    view: CombinedView.fromJson(json['view'] as Map<String, dynamic>),
+    netWorth: ConsolidatedNetWorth.fromJson(json['net_worth'] as Map<String, dynamic>),
+    bySource: (json['by_source'] as List).map((v) => ViewSourceTotal.fromJson(v as Map<String, dynamic>)).toList(),
+    monthly: (json['monthly'] as List).map((v) => MonthlyCashflow.fromJson(v as Map<String, dynamic>)).toList(),
+    byCategory: (json['by_category'] as List)
+        .map((v) => MonthlyCategorySpend.fromJson(v as Map<String, dynamic>))
+        .toList(),
+    balanceHistory: (json['balance_history'] as List)
+        .map((v) => MonthlyBalance.fromJson(v as Map<String, dynamic>))
+        .toList(),
+    transfers: ViewTransferCounts.fromJson(json['transfers'] as Map<String, dynamic>),
+    missingCurrencies: (json['missing_currencies'] as List).map((v) => v as String).toList(),
+  );
+
+  final CombinedView view;
+  final ConsolidatedNetWorth netWorth;
+  final List<ViewSourceTotal> bySource;
+  final List<MonthlyCashflow> monthly;
+  final List<MonthlyCategorySpend> byCategory;
+  final List<MonthlyBalance> balanceHistory;
+  final ViewTransferCounts transfers;
+
+  /// Currencies left out because no exchange rate is known
+  final List<String> missingCurrencies;
+
+  Map<String, dynamic> toJson() => {
+    'view': view.toJson(),
+    'net_worth': netWorth.toJson(),
+    'by_source': bySource.map((v) => v.toJson()).toList(),
+    'monthly': monthly.map((v) => v.toJson()).toList(),
+    'by_category': byCategory.map((v) => v.toJson()).toList(),
+    'balance_history': balanceHistory.map((v) => v.toJson()).toList(),
+    'transfers': transfers.toJson(),
+    'missing_currencies': missingCurrencies.map((v) => v).toList(),
+  };
+}
+
 class MoveTargetRequest {
   const MoveTargetRequest({required this.targetWorkspaceId});
 
@@ -2713,6 +4048,89 @@ class MoveTargetRequest {
   final String targetWorkspaceId;
 
   Map<String, dynamic> toJson() => {'target_workspace_id': targetWorkspaceId};
+}
+
+/// What moving accounts to another workspace changes. Bookings keep their categories by name.
+class MoveResult {
+  const MoveResult({
+    required this.dryRun,
+    required this.accounts,
+    required this.transactions,
+    required this.categorized,
+    required this.categoriesMatched,
+    required this.categoriesCreated,
+    required this.contractsCleared,
+    required this.personsCleared,
+    required this.accountPersonsCleared,
+    required this.transfersReopened,
+    required this.sharesEnded,
+    required this.linksSplit,
+    required this.connectionMoved,
+  });
+
+  factory MoveResult.fromJson(Map<String, dynamic> json) => MoveResult(
+    dryRun: json['dry_run'] as bool,
+    accounts: (json['accounts'] as num).toInt(),
+    transactions: (json['transactions'] as num).toInt(),
+    categorized: (json['categorized'] as num).toInt(),
+    categoriesMatched: (json['categories_matched'] as List).map((v) => v as String).toList(),
+    categoriesCreated: (json['categories_created'] as List).map((v) => v as String).toList(),
+    contractsCleared: (json['contracts_cleared'] as num).toInt(),
+    personsCleared: (json['persons_cleared'] as num).toInt(),
+    accountPersonsCleared: (json['account_persons_cleared'] as num).toInt(),
+    transfersReopened: (json['transfers_reopened'] as num).toInt(),
+    sharesEnded: (json['shares_ended'] as num).toInt(),
+    linksSplit: (json['links_split'] as num).toInt(),
+    connectionMoved: json['connection_moved'] as bool,
+  );
+
+  final bool dryRun;
+  final int accounts;
+  final int transactions;
+
+  /// Moving bookings that keep their category
+  final int categorized;
+
+  /// Categories the target already has
+  final List<String> categoriesMatched;
+
+  /// Categories added to the target, parents included
+  final List<String> categoriesCreated;
+
+  /// Bookings that lose their contract
+  final int contractsCleared;
+
+  /// Bookings that lose their person
+  final int personsCleared;
+
+  /// Accounts that lose their person
+  final int accountPersonsCleared;
+
+  /// Internal transfers, on both sides, that count as income or spending again
+  final int transfersReopened;
+
+  /// People who lose access to a moving account
+  final int sharesEnded;
+  final int linksSplit;
+
+  /// The bank connection moves along
+  final bool connectionMoved;
+
+  Map<String, dynamic> toJson() => {
+    'dry_run': dryRun,
+    'accounts': accounts,
+    'transactions': transactions,
+    'categorized': categorized,
+    'categories_matched': categoriesMatched.map((v) => v).toList(),
+    'categories_created': categoriesCreated.map((v) => v).toList(),
+    'contracts_cleared': contractsCleared,
+    'persons_cleared': personsCleared,
+    'account_persons_cleared': accountPersonsCleared,
+    'transfers_reopened': transfersReopened,
+    'shares_ended': sharesEnded,
+    'links_split': linksSplit,
+    'connection_moved': connectionMoved,
+  };
 }
 
 class AccountMergeRequest {
@@ -2742,6 +4160,7 @@ class TransactionUpdateRequest {
     this.contractId,
     this.personId,
     this.counterpartyName,
+    this.note,
     this.isInternalTransfer,
   });
 
@@ -2750,6 +4169,7 @@ class TransactionUpdateRequest {
     contractId: json['contract_id'] == null ? null : json['contract_id'] as String,
     personId: json['person_id'] == null ? null : json['person_id'] as String,
     counterpartyName: json['counterparty_name'] == null ? null : json['counterparty_name'] as String,
+    note: json['note'] == null ? null : json['note'] as String,
     isInternalTransfer: json['is_internal_transfer'] == null ? null : json['is_internal_transfer'] as bool,
   );
 
@@ -2762,6 +4182,9 @@ class TransactionUpdateRequest {
   /// Person UUID; empty string clears it
   final String? personId;
   final String? counterpartyName;
+
+  /// Empty string clears it
+  final String? note;
   final bool? isInternalTransfer;
 
   Map<String, dynamic> toJson() => {
@@ -2769,6 +4192,7 @@ class TransactionUpdateRequest {
     if (contractId != null) 'contract_id': contractId!,
     if (personId != null) 'person_id': personId!,
     if (counterpartyName != null) 'counterparty_name': counterpartyName!,
+    if (note != null) 'note': note!,
     if (isInternalTransfer != null) 'is_internal_transfer': isInternalTransfer!,
   };
 }
@@ -3835,6 +5259,9 @@ class GetAuthStatusResponse {
   const GetAuthStatusResponse({
     required this.initialized,
     required this.registrationEnabled,
+    required this.registrationMode,
+    required this.mailAvailable,
+    this.mobileWeb,
     required this.demoMode,
     required this.demoSandbox,
     required this.demoHideBadge,
@@ -3843,13 +5270,27 @@ class GetAuthStatusResponse {
   factory GetAuthStatusResponse.fromJson(Map<String, dynamic> json) => GetAuthStatusResponse(
     initialized: json['initialized'] as bool,
     registrationEnabled: json['registration_enabled'] as bool,
+    registrationMode: json['registration_mode'] as String,
+    mailAvailable: json['mail_available'] as bool,
+    mobileWeb: json['mobile_web'] == null ? null : json['mobile_web'] as bool,
     demoMode: json['demo_mode'] as bool,
     demoSandbox: json['demo_sandbox'] as bool,
     demoHideBadge: json['demo_hide_badge'] as bool,
   );
 
   final bool initialized;
+
+  /// Anyone can register now (open mode, or no user exists yet)
   final bool registrationEnabled;
+
+  /// One of: invite, open.
+  final String registrationMode;
+
+  /// The server can send mail: show "forgot password" and the invite's email field
+  final bool mailAvailable;
+
+  /// The app's web version is part of this server, at /m/
+  final bool? mobileWeb;
   final bool demoMode;
   final bool demoSandbox;
   final bool demoHideBadge;
@@ -3857,6 +5298,9 @@ class GetAuthStatusResponse {
   Map<String, dynamic> toJson() => {
     'initialized': initialized,
     'registration_enabled': registrationEnabled,
+    'registration_mode': registrationMode,
+    'mail_available': mailAvailable,
+    if (mobileWeb != null) 'mobile_web': mobileWeb!,
     'demo_mode': demoMode,
     'demo_sandbox': demoSandbox,
     'demo_hide_badge': demoHideBadge,
@@ -3864,23 +5308,32 @@ class GetAuthStatusResponse {
 }
 
 class RegisterRequest {
-  const RegisterRequest({required this.email, required this.password, this.workspaceName, this.defaultCurrency});
+  const RegisterRequest({
+    required this.email,
+    required this.password,
+    this.displayName,
+    this.workspaceName,
+    this.defaultCurrency,
+  });
 
   factory RegisterRequest.fromJson(Map<String, dynamic> json) => RegisterRequest(
     email: json['email'] as String,
     password: json['password'] as String,
+    displayName: json['display_name'] == null ? null : json['display_name'] as String,
     workspaceName: json['workspace_name'] == null ? null : json['workspace_name'] as String,
     defaultCurrency: json['default_currency'] == null ? null : json['default_currency'] as String,
   );
 
   final String email;
   final String password;
+  final String? displayName;
   final String? workspaceName;
   final String? defaultCurrency;
 
   Map<String, dynamic> toJson() => {
     'email': email,
     'password': password,
+    if (displayName != null) 'display_name': displayName!,
     if (workspaceName != null) 'workspace_name': workspaceName!,
     if (defaultCurrency != null) 'default_currency': defaultCurrency!,
   };
@@ -3933,6 +5386,28 @@ class DemoLoginResponse {
   final bool demoMode;
 
   Map<String, dynamic> toJson() => {'user': user.toJson(), 'demo_mode': demoMode};
+}
+
+class UpdateMeRequest {
+  const UpdateMeRequest({required this.displayName});
+
+  factory UpdateMeRequest.fromJson(Map<String, dynamic> json) =>
+      UpdateMeRequest(displayName: json['display_name'] as String);
+
+  final String displayName;
+
+  Map<String, dynamic> toJson() => {'display_name': displayName};
+}
+
+class UpdateUserRequest {
+  const UpdateUserRequest({required this.disabled});
+
+  factory UpdateUserRequest.fromJson(Map<String, dynamic> json) =>
+      UpdateUserRequest(disabled: json['disabled'] as bool);
+
+  final bool disabled;
+
+  Map<String, dynamic> toJson() => {'disabled': disabled};
 }
 
 class RedeemDevicePairingRequest {
@@ -4082,18 +5557,6 @@ class ListAuditEventsResponse {
   final List<AuditEvent> events;
 
   Map<String, dynamic> toJson() => {'events': events.map((v) => v.toJson()).toList()};
-}
-
-class ListWorkspacesResponse {
-  const ListWorkspacesResponse({required this.workspaces});
-
-  factory ListWorkspacesResponse.fromJson(Map<String, dynamic> json) => ListWorkspacesResponse(
-    workspaces: (json['workspaces'] as List).map((v) => Workspace.fromJson(v as Map<String, dynamic>)).toList(),
-  );
-
-  final List<Workspace> workspaces;
-
-  Map<String, dynamic> toJson() => {'workspaces': workspaces.map((v) => v.toJson()).toList()};
 }
 
 class ListPersonsResponse {

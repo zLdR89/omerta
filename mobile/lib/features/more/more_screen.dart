@@ -10,7 +10,9 @@ import '../../core/format.dart';
 import '../../core/preferences.dart';
 import '../../core/session.dart';
 import '../../data/providers.dart';
+import '../../data/views.dart';
 import '../../theme/omerta_theme.dart';
+import '../../ui/access_banner.dart';
 import '../../ui/bits.dart';
 import '../../ui/brand_mark.dart';
 import '../../ui/common.dart';
@@ -27,6 +29,9 @@ class MoreScreen extends ConsumerWidget {
     final session = ref.watch(sessionProvider);
     final me = ref.watch(meProvider).value;
     final prefs = ref.watch(preferencesProvider);
+    final access = ref.watch(accessProvider);
+    // In a combined view only what belongs to the user or the app: the rest is per workspace.
+    final inView = ref.watch(activeViewProvider) != null;
     final lock = ref.watch(appLockProvider);
     final workspaces = ref.watch(workspacesProvider).value ?? const <Workspace>[];
     final holdings = ref.watch(holdingsProvider).value;
@@ -34,7 +39,7 @@ class MoreScreen extends ConsumerWidget {
     final cur = ref.watch(activeWorkspaceProvider)?.defaultCurrency ?? 'EUR';
     final connections = ref.watch(connectionsProvider).value ?? const <Connection>[];
     final now = AppClock.now();
-    final expiring = connections
+    final expiring = (access.manage ? connections : const <Connection>[])
         .where((c) => c.consentExpiresAt != null && c.consentExpiresAt!.difference(now).inDays <= 14)
         .map((c) => c.consentExpiresAt!.difference(now).inDays)
         .fold<int?>(null, (a, b) => a == null || b < a ? b : a);
@@ -54,7 +59,11 @@ class MoreScreen extends ConsumerWidget {
           GlassCard(
             child: Row(
               children: [
-                InitialBadge(InitialBadge.initialOf(me?.email), size: 48, circle: true),
+                InitialBadge(
+                  InitialBadge.initialOf((me?.displayName ?? '').isEmpty ? me?.email : me!.displayName),
+                  size: 48,
+                  circle: true,
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -62,7 +71,10 @@ class MoreScreen extends ConsumerWidget {
                     children: [
                       Text(
                         [
-                          if (me != null && me.email.isNotEmpty) me.email.split('@').first,
+                          if ((me?.displayName ?? '').isNotEmpty)
+                            me!.displayName!
+                          else if (me != null && me.email.isNotEmpty)
+                            me.email.split('@').first,
                           if (me != null) l.role(me.role),
                         ].join(' · '),
                         maxLines: 1,
@@ -90,57 +102,71 @@ class MoreScreen extends ConsumerWidget {
             ),
           ),
         ),
-        SliverBox(
-          _Group(
-            title: l.moreFinance,
-            rows: [
-              _Row(
-                icon: Icons.show_chart_rounded,
-                title: l.portfolioTitle,
-                subtitle: [?netWorthText, if (holdings != null) l.positions(holdings.length)].join(' · '),
-                route: '/more/portfolio',
-              ),
-              _Row(
-                icon: Icons.upload_file_outlined,
-                title: l.importTitle,
-                subtitle: l.importSubtitle,
-                route: '/more/import',
-              ),
-            ],
+        if (!inView && (access.isShare || access.readOnly)) const SliverBox(AccessBanner()),
+        if (!inView && !access.isShare)
+          SliverBox(
+            _Group(
+              title: l.moreFinance,
+              rows: [
+                _Row(
+                  icon: Icons.show_chart_rounded,
+                  title: l.portfolioTitle,
+                  subtitle: [?netWorthText, if (holdings != null) l.positions(holdings.length)].join(' · '),
+                  route: '/more/portfolio',
+                ),
+                if (access.manage)
+                  _Row(
+                    icon: Icons.upload_file_outlined,
+                    title: l.importTitle,
+                    subtitle: l.importSubtitle,
+                    route: '/more/import',
+                  ),
+              ],
+            ),
           ),
-        ),
         SliverBox(
           _Group(
             title: l.moreAdmin,
             rows: [
-              _Row(
-                icon: Icons.account_balance_outlined,
-                title: l.connectionsTitle,
-                subtitle: expiring != null ? l.consentExpiresIn(expiring) : l.connectionsCount(connections.length),
-                subtitleTone: expiring != null ? Tone.warning : null,
-                route: '/more/connections',
-                admin: true,
-              ),
+              if (!inView && access.manage)
+                _Row(
+                  icon: Icons.account_balance_outlined,
+                  title: l.connectionsTitle,
+                  subtitle: expiring != null ? l.consentExpiresIn(expiring) : l.connectionsCount(connections.length),
+                  subtitleTone: expiring != null ? Tone.warning : null,
+                  route: '/more/connections',
+                  admin: true,
+                ),
               _Row(
                 icon: Icons.group_outlined,
                 title: l.workspacesTitle,
                 subtitle: l.workspacesCount(workspaces.length),
                 route: '/more/workspaces',
               ),
-              _Row(icon: Icons.rule_rounded, title: l.rulesTitle, subtitle: l.rulesSubtitle, route: '/more/rules'),
+              if (!inView && !access.isShare)
+                _Row(
+                  icon: Icons.person_add_alt_1_outlined,
+                  title: l.membersTitle,
+                  subtitle: l.membersSubtitle,
+                  route: '/more/members',
+                  admin: access.manage,
+                ),
+              if (!inView && !access.isShare)
+                _Row(icon: Icons.rule_rounded, title: l.rulesTitle, subtitle: l.rulesSubtitle, route: '/more/rules'),
               _Row(
                 icon: Icons.notifications_none_rounded,
                 title: l.notificationsTitle,
                 subtitle: l.notificationsSubtitle,
                 route: '/more/notifications',
               ),
-              _Row(
-                icon: Icons.auto_awesome_outlined,
-                title: l.aiTitle,
-                subtitle: l.aiSubtitle,
-                route: '/more/ai',
-                admin: true,
-              ),
+              if (!inView && access.manage)
+                _Row(
+                  icon: Icons.auto_awesome_outlined,
+                  title: l.aiTitle,
+                  subtitle: l.aiSubtitle,
+                  route: '/more/ai',
+                  admin: true,
+                ),
             ],
           ),
         ),

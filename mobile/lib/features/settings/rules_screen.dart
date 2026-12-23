@@ -42,6 +42,7 @@ class RulesScreen extends ConsumerWidget {
     final rules = ref.watch(rulesProvider);
     final cats = ref.watch(categoriesProvider);
     final names = ref.watch(categoryNamesProvider);
+    final edit = ref.watch(accessProvider).edit;
     return OmertaPage(
       title: l.rulesTitle,
       onRefresh: () async {
@@ -49,23 +50,25 @@ class RulesScreen extends ConsumerWidget {
         ref.invalidate(categoriesProvider);
       },
       actions: [
-        IconButton(tooltip: l.ruleNew, onPressed: () => _edit(context, ref), icon: const Icon(Icons.add_rounded)),
+        if (edit)
+          IconButton(tooltip: l.ruleNew, onPressed: () => _edit(context, ref), icon: const Icon(Icons.add_rounded)),
       ],
       slivers: [
-        SliverBox(
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.playlist_add_check_rounded),
-            label: Text(l.rulesApply),
-            onPressed: () async {
-              final ws = ref.read(activeWorkspaceProvider)!;
-              final api = ref.read(apiProvider)!;
-              final r = await runAdmin(context, ref, title: l.rulesApply, action: () => api.applyRules(ws.id));
-              if (r == null) return;
-              refreshWorkspaceData(ref);
-              if (context.mounted) toast(context, l.rulesApplied(r.transactionsUpdated));
-            },
+        if (edit)
+          SliverBox(
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.playlist_add_check_rounded),
+              label: Text(l.rulesApply),
+              onPressed: () async {
+                final ws = ref.read(activeWorkspaceProvider)!;
+                final api = ref.read(apiProvider)!;
+                final r = await runAdmin(context, ref, title: l.rulesApply, action: () => api.applyRules(ws.id));
+                if (r == null) return;
+                refreshWorkspaceData(ref);
+                if (context.mounted) toast(context, l.rulesApplied(r.transactionsUpdated));
+              },
+            ),
           ),
-        ),
         SliverBox(
           AsyncBody<List<Rule>>(
             value: rules,
@@ -82,48 +85,54 @@ class RulesScreen extends ConsumerWidget {
                             subtitle: Text(_describe(context, r, names), maxLines: 2, overflow: TextOverflow.ellipsis),
                             leading: Switch.adaptive(
                               value: r.enabled,
-                              onChanged: (v) async {
-                                final ws = ref.read(activeWorkspaceProvider)!;
-                                try {
-                                  await ref
-                                      .read(apiProvider)!
-                                      .updateRule(
-                                        ws.id,
-                                        r.id,
-                                        body: RuleRequest(
-                                          name: r.name,
-                                          priority: r.priority,
-                                          enabled: v,
-                                          matchConditions: r.matchConditions,
-                                          actions: r.actions,
-                                        ),
+                              onChanged: !edit
+                                  ? null
+                                  : (v) async {
+                                      final ws = ref.read(activeWorkspaceProvider)!;
+                                      try {
+                                        await ref
+                                            .read(apiProvider)!
+                                            .updateRule(
+                                              ws.id,
+                                              r.id,
+                                              body: RuleRequest(
+                                                name: r.name,
+                                                priority: r.priority,
+                                                enabled: v,
+                                                matchConditions: r.matchConditions,
+                                                actions: r.actions,
+                                              ),
+                                            );
+                                        ref.invalidate(rulesProvider);
+                                      } catch (e) {
+                                        if (context.mounted) toast(context, describeError(context, e));
+                                      }
+                                    },
+                            ),
+                            trailing: !edit
+                                ? null
+                                : IconButton(
+                                    tooltip: l.delete,
+                                    icon: Icon(Icons.delete_outline_rounded, color: context.tokens.critical),
+                                    onPressed: () async {
+                                      final ok = await confirmAction(
+                                        context,
+                                        title: l.ruleDeleteTitle(r.name),
+                                        confirmLabel: l.delete,
+                                        destructive: true,
                                       );
-                                  ref.invalidate(rulesProvider);
-                                } catch (e) {
-                                  if (context.mounted) toast(context, describeError(context, e));
-                                }
-                              },
-                            ),
-                            trailing: IconButton(
-                              tooltip: l.delete,
-                              icon: Icon(Icons.delete_outline_rounded, color: context.tokens.critical),
-                              onPressed: () async {
-                                final ok = await confirmAction(
-                                  context,
-                                  title: l.ruleDeleteTitle(r.name),
-                                  confirmLabel: l.delete,
-                                  destructive: true,
-                                );
-                                if (!ok) return;
-                                try {
-                                  await ref.read(apiProvider)!.deleteRule(ref.read(activeWorkspaceProvider)!.id, r.id);
-                                  ref.invalidate(rulesProvider);
-                                } catch (e) {
-                                  if (context.mounted) toast(context, describeError(context, e));
-                                }
-                              },
-                            ),
-                            onTap: () => _edit(context, ref, rule: r),
+                                      if (!ok) return;
+                                      try {
+                                        await ref
+                                            .read(apiProvider)!
+                                            .deleteRule(ref.read(activeWorkspaceProvider)!.id, r.id);
+                                        ref.invalidate(rulesProvider);
+                                      } catch (e) {
+                                        if (context.mounted) toast(context, describeError(context, e));
+                                      }
+                                    },
+                                  ),
+                            onTap: edit ? () => _edit(context, ref, rule: r) : null,
                           ),
                       ],
                     ),

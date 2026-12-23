@@ -98,3 +98,15 @@ func TestFinTSReadOnlyDialogAndSCAChallenge(t *testing.T) {
 		t.Fatalf("expected balance 345051, got %d", out2.Result.Accounts[0].BalanceMinor)
 	}
 }
+
+// The dialog carries the PIN, so only https (or a gateway on this machine) is accepted.
+func TestFinTSURLSafety(t *testing.T) {
+	for u, ok := range map[string]bool{
+		"https://fints.bank.example/fints": true, "http://127.0.0.1:9000": true, "http://fints.bank.example/fints": false,
+		"http://localhost.bank.example": false, "https://169.254.169.254/": false, "ftp://bank.example": false, "": false,
+	} {
+		if err := ValidateConfig(Config{BLZ: "12030000", FinTSURL: u, UserID: "synthetic"}); (err == nil) != ok {
+			t.Errorf("%q: %v, want accepted=%v", u, err, ok)
+		}
+	}
+}

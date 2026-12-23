@@ -18,4 +18,5 @@ Omerta targets homelab users on Docker, Proxmox VE LXC, and bare metal, includin
 ## Consequences
 
 - **Positive:** One artifact to download, verify (`SHA256SUMS`), and run; trivial LXC installs and upgrades; small attack surface.
+- **Extended by [ADR-0012](./0012-workspace-membership-shares-and-invites.md):** the Flutter app for the browser is embedded the same way and served at `/m/`.
 - **Trade-off:** The frontend must be built before `go build` (handled by `make build`, Dockerfile, and CI); UI and backend are released in lockstep.

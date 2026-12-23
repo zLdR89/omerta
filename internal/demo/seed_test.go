@@ -121,10 +121,10 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 		t.Fatalf("expected 3 persons, got %d (err=%v)", len(persons), err)
 	}
 
-	// Verify Connections (3 in Personal, C24 consent expiring in 11 days, ING FinTS has zero PIN)
+	// Verify Connections (4 in Personal, C24 consent expiring in 11 days, ING FinTS has zero PIN)
 	conns, err := st.ListConnections(ctx, sum1.PersonalWorkspaceID)
-	if err != nil || len(conns) != 3 {
-		t.Fatalf("expected 3 personal connections, got %d (err=%v)", len(conns), err)
+	if err != nil || len(conns) != 4 {
+		t.Fatalf("expected 4 personal connections, got %d (err=%v)", len(conns), err)
 	}
 	var foundC24, foundING, foundXLSX bool
 	for _, c := range conns {
@@ -158,10 +158,10 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 		t.Fatalf("missing expected personal connections: c24=%v ing=%v xlsx=%v", foundC24, foundING, foundXLSX)
 	}
 
-	// Verify Accounts (4 personal: the import is linked into its live account; 4 business incl. USD and GBP pockets)
+	// Verify Accounts (5 personal incl. a wallet: the import is linked into its live account; 4 business incl. USD and GBP pockets)
 	pAccts, err := st.ListAccounts(ctx, sum1.PersonalWorkspaceID)
-	if err != nil || len(pAccts) != 4 {
-		t.Fatalf("expected 4 personal accounts, got %d (err=%v)", len(pAccts), err)
+	if err != nil || len(pAccts) != 5 {
+		t.Fatalf("expected 5 personal accounts, got %d (err=%v)", len(pAccts), err)
 	}
 	bAccts, err := st.ListAccounts(ctx, sum1.BusinessWorkspaceID)
 	if err != nil || len(bAccts) != 4 {
@@ -184,7 +184,7 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 			t.Fatalf("list accounts: %v", err)
 		}
 		for _, a := range accts {
-			if a.BankName == "" || a.Product == "" {
+			if a.BankName == "" || (a.Product == "" && a.AccountType != "wallet") {
 				t.Fatalf("demo account %q lacks bank/product: %+v", a.Name, a)
 			}
 		}
@@ -202,6 +202,18 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 	pAccts, err = st.ListAccounts(ctx, sum1.PersonalWorkspaceID)
 	if err != nil {
 		t.Fatalf("list personal accounts: %v", err)
+	}
+	// Startup re-derives account types: the pocket set by hand stays an everyday account and
+	// the wallet carries the catalog's brand mark.
+	if n, err := st.BackfillAccountTypes(ctx); err != nil || n != 0 {
+		t.Fatalf("demo account types must be final: n=%d err=%v", n, err)
+	}
+	walletOK := false
+	for _, a := range pAccts {
+		walletOK = walletOK || (a.AccountType == "wallet" && a.BankLogo == "/api/v1/merchant-logos/paypal.svg")
+	}
+	if !walletOK {
+		t.Fatalf("expected a wallet with a brand mark")
 	}
 	var giro *domain.Account
 	for i := range pAccts {
@@ -389,6 +401,42 @@ func runDemoParitySuite(t *testing.T, st *store.Store, dbDSN string) {
 		t.Fatalf("expected 5 audit events newest-first, got %+v (err=%v)", audit, err)
 	}
 
+	// Verify the other people of the demo (ADR-0012): an editor, a viewer, one open invite and
+	// one read-only account share, none of whom can sign in.
+	members, err := st.ListMembers(ctx, sum1.PersonalWorkspaceID)
+	if err != nil || len(members) != 3 || members[0].UserID != demo.DemoUserID() || members[0].PersonID == nil ||
+		members[1].Name != "Sam" || members[1].Role != domain.RoleEditor || members[2].Role != domain.RoleViewer {
+		t.Fatalf("unexpected demo members %+v (err=%v)", members, err)
+	}
+	if invites, err := st.ListOpenInvites(ctx, sum1.PersonalWorkspaceID, fixedNow); err != nil || len(invites) != 1 {
+		t.Fatalf("expected 1 open invite, got %+v (err=%v)", invites, err)
+	}
+	shared, err := st.ListSharedEntries(ctx, demo.DemoUserID())
+	if err != nil || len(shared) != 1 || shared[0].SharedBy != "Sam" || shared[0].Access != domain.AccessView ||
+		len(shared[0].AccountIDs) != 1 || shared[0].AccountIDs[0] != demo.DemoSharedAccountID() {
+		t.Fatalf("unexpected demo share %+v (err=%v)", shared, err)
+	}
+	// Verify the saved combined view (ADR-0013). It never opens on its own, and what moves
+	// between its sources counts as an ordinary booking in each workspace.
+	views, err := st.ListCombinedViews(ctx, demo.DemoUserID())
+	if err != nil || len(views) != 1 || views[0].ID != demo.DemoCombinedViewID() || views[0].Start || len(views[0].SourceIDs) != 3 {
+		t.Fatalf("unexpected demo views %+v (err=%v)", views, err)
+	}
+	shares := 0
+	for _, tx := range pTxs {
+		if tx.CounterpartyName == "Sam" && tx.AmountMinor == -25000 && !tx.IsInternalTransfer {
+			shares++
+		}
+	}
+	if shares != 6 {
+		t.Fatalf("expected 6 monthly shares for the travel fund, got %d", shares)
+	}
+	for _, email := range []string{"sam@omerta.local", "robin@omerta.local"} {
+		if _, _, err := auth.NewService(st, false, time.Hour).Login(ctx, email, demo.DemoPassword); !errors.Is(err, auth.ErrInvalidCreds) {
+			t.Fatalf("nobody may sign in as %s: %v", email, err)
+		}
+	}
+
 	// Verify cached synthetic ECB FX rates (ADR-0001 parity)
 	fxRates, err := st.ListFXRates(ctx)
 	if err != nil || len(fxRates) < 5 {
@@ -485,8 +533,6 @@ func TestSandboxInterceptionDemoLoginAndMCP(t *testing.T) {
 	srv.SetNotifier(notifier)
 	srv.SetSystemInfo(api.SystemInfo{
 		Version:       "test",
-		AIPII:         "strict",
-		AIModel:       "omerta-demo-classifier",
 		DemoMode:      true,
 		DemoSandbox:   true,
 		DemoHideBadge: false,
@@ -673,7 +719,8 @@ func TestAutoResetPreservesSessionsAndRestoresState(t *testing.T) {
 		close(done)
 	}()
 
-	deadline := time.Now().Add(2 * time.Second)
+	// Generous, because the race detector on a busy machine is slow; the loop ends on success.
+	deadline := time.Now().Add(30 * time.Second)
 	restored := false
 	for time.Now().Before(deadline) {
 		_, catErr := st.GetCategoryByName(ctx, summary.PersonalWorkspaceID, "Visitor Polluted Category")

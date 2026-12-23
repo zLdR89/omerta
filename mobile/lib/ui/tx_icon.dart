@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/generated/models.dart';
+import '../core/demo_logos.dart';
 import '../core/session.dart';
 import '../data/providers.dart';
 import '../data/tx_visual.dart';
@@ -32,10 +33,10 @@ const _icons = <String, IconData>{
 /// Round icon for a booking: the merchant's logo if Omerta knows it, else the category
 /// icon in its colour, else the kind of booking.
 class TxIcon extends ConsumerWidget {
-  const TxIcon(this.tx, {super.key, this.size = 40});
+  const TxIcon(this.tx, {super.key, this.size = 40, this.category});
 
   /// The icon a contract's bookings would get (category, else cost or income).
-  factory TxIcon.forContract(Contract c, {double size = 40}) {
+  factory TxIcon.forContract(Contract c, {double size = 40, Category? category}) {
     final t = DateTime.utc(2000);
     return TxIcon(
       Transaction(
@@ -55,15 +56,19 @@ class TxIcon extends ConsumerWidget {
         merchantLogo: c.merchantLogo,
       ),
       size: size,
+      category: category,
     );
   }
   final Transaction tx;
   final double size;
 
+  /// The category when it is not one of the active workspace (combined views).
+  final Category? category;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cats = ref.watch(categoriesProvider).value ?? const <Category>[];
-    final cat = tx.categoryId == null ? null : cats.where((c) => c.id == tx.categoryId).firstOrNull;
+    final cat = category ?? (tx.categoryId == null ? null : cats.where((c) => c.id == tx.categoryId).firstOrNull);
     final v = txVisual(tx, cat);
     final Color fg;
     final Color bg;
@@ -88,6 +93,8 @@ class TxIcon extends ConsumerWidget {
     final logo = tx.merchantLogo ?? '';
     final session = ref.watch(sessionProvider);
     if (tx.isInternalTransfer || session == null || !logo.startsWith('/api/v1/merchant-logos/')) return fallback;
+    final demoSvg = embeddedDemoLogos?[logo];
+    if (embeddedDemoLogos != null && demoSvg == null) return fallback;
     final url = session.baseUrl.resolve(logo).toString();
     final headers = {'Authorization': 'Bearer ${session.token}'};
     final isSvg = logo.endsWith('.svg');
@@ -102,7 +109,9 @@ class TxIcon extends ConsumerWidget {
           shape: BoxShape.circle,
           border: Border.all(color: context.tokens.hairlineStrong),
         ),
-        child: isSvg
+        child: demoSvg != null
+            ? SvgPicture.string(demoSvg, width: size * 0.5, height: size * 0.5)
+            : isSvg
             ? SvgPicture.network(
                 url,
                 headers: headers,

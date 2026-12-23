@@ -11,15 +11,12 @@ import (
 	"github.com/zLdR89/omerta/internal/demo"
 	"github.com/zLdR89/omerta/internal/domain"
 	"github.com/zLdR89/omerta/internal/intel"
-	"github.com/zLdR89/omerta/internal/privacy"
 	"github.com/zLdR89/omerta/internal/store"
 )
 
 // SystemInfo holds non-sensitive runtime metadata exposed to authenticated UI clients.
 type SystemInfo struct {
 	Version       string
-	AIPII         string
-	AIModel       string
 	DemoMode      bool
 	DemoSandbox   bool
 	DemoHideBadge bool
@@ -36,9 +33,16 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "failed to read auth status")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{
+	mode := "open"
+	if s.authSvc.InviteOnly() {
+		mode = "invite"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
 		"initialized":          initialized,
 		"registration_enabled": regEnabled,
+		"registration_mode":    mode,
+		"mail_available":       s.mailAvailable(),
+		"mobile_web":           s.hasMobileWeb(),
 		"demo_mode":            s.sysInfo.DemoMode,
 		"demo_sandbox":         s.sysInfo.DemoSandbox,
 		"demo_hide_badge":      s.sysInfo.DemoHideBadge,
@@ -50,7 +54,12 @@ func (s *Server) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "demo mode is not enabled")
 		return
 	}
-	u, cookie, err := s.authSvc.Login(r.Context(), demo.DemoEmail, demo.DemoPassword)
+	// No password check: failed guesses at the public demo account must not slow visitors down.
+	u, err := s.store.GetUserByEmail(r.Context(), demo.DemoEmail)
+	var cookie *http.Cookie
+	if err == nil {
+		cookie, err = s.authSvc.StartSession(r.Context(), u.ID)
+	}
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "demo account is not initialized")
 		return
@@ -64,15 +73,7 @@ func (s *Server) handleDemoLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 	_, regEnabled, _ := s.authSvc.RegistrationStatus(r.Context())
-	aiEnabled := s.aiCli != nil && s.aiCli.Mode() != privacy.ModeDisabled
-	piiMode := s.sysInfo.AIPII
-	if piiMode == "" {
-		if s.aiCli != nil {
-			piiMode = string(s.aiCli.Mode())
-		} else {
-			piiMode = string(privacy.ModeDisabled)
-		}
-	}
+	aiNow := s.ai.Load()
 	ver := s.sysInfo.Version
 	if ver == "" {
 		ver = "dev"
@@ -80,9 +81,9 @@ func (s *Server) handleSystemStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version":              ver,
 		"db_driver":            s.store.Driver(),
-		"ai_enabled":           aiEnabled,
-		"ai_pii_mode":          piiMode,
-		"ai_model":             s.sysInfo.AIModel,
+		"ai_enabled":           aiNow.enabled(),
+		"ai_pii_mode":          aiNow.cfg.PIIMode,
+		"ai_model":             aiNow.cfg.Model,
 		"registration_enabled": regEnabled,
 		"demo_mode":            s.sysInfo.DemoMode,
 		"demo_sandbox":         s.sysInfo.DemoSandbox,
@@ -155,12 +156,12 @@ func (s *Server) handleDeleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wsID := r.PathValue("workspaceId")
-	list, err := s.store.ListWorkspacesForUser(r.Context(), p.UserID)
+	owned, err := s.store.CountOwnedWorkspaces(r.Context(), p.UserID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to inspect workspaces")
 		return
 	}
-	if len(list) <= 1 {
+	if owned <= 1 { // everyone keeps a workspace of their own
 		writeError(w, http.StatusBadRequest, "cannot delete the last remaining workspace")
 		return
 	}
@@ -438,82 +439,110 @@ func (s *Server) handleMergeAccounts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (s *Server) handleMoveConnection(w http.ResponseWriter, r *http.Request) {
+// moveRequest checks a move or its preview: a signed-in user who is admin of both workspaces.
+func (s *Server) moveRequest(w http.ResponseWriter, r *http.Request) (src, dst string, ok bool) {
 	p, _ := auth.PrincipalFromContext(r.Context())
 	if !s.allowUserPrincipal(w, r, p, userAdmin) {
-		return
+		return "", "", false
 	}
-	srcWS := r.PathValue("workspaceId")
-	connID := r.PathValue("connectionId")
+	src = r.PathValue("workspaceId")
 	var req struct {
 		TargetWorkspaceID string `json:"target_workspace_id"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
-		return
+		return "", "", false
 	}
-	dstWS := strings.TrimSpace(req.TargetWorkspaceID)
-	if dstWS == "" || dstWS == srcWS {
+	dst = strings.TrimSpace(req.TargetWorkspaceID)
+	if dst == "" || dst == src {
 		writeError(w, http.StatusBadRequest, "a different target_workspace_id is required")
-		return
+		return "", "", false
 	}
-	if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, dstWS, auth.ScopeAdmin); err != nil {
+	if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, dst, auth.ScopeAdmin); err != nil {
 		writeError(w, http.StatusForbidden, "admin access to target workspace is required")
+		return "", "", false
+	}
+	return src, dst, true
+}
+
+// writeMoveError answers a failed move without internal details.
+func (s *Server) writeMoveError(w http.ResponseWriter, err error, what string) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, what+" not found")
 		return
 	}
-	if err := s.store.MoveConnectionToWorkspace(r.Context(), srcWS, connID, dstWS, s.reencryptFunc()); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "connection not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+	s.logger.Error("move failed", "what", what, "error", err)
+	writeError(w, http.StatusInternalServerError, "failed to move "+what)
+}
+
+func (s *Server) handlePreviewMoveConnection(w http.ResponseWriter, r *http.Request) {
+	src, dst, ok := s.moveRequest(w, r)
+	if !ok {
 		return
 	}
-	moved, err := s.store.GetConnection(r.Context(), dstWS, connID)
+	res, err := s.store.MoveConnectionToWorkspace(r.Context(), src, r.PathValue("connectionId"), dst, s.reencryptFunc(), true)
+	if err != nil {
+		s.writeMoveError(w, err, "connection")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleMoveConnection(w http.ResponseWriter, r *http.Request) {
+	src, dst, ok := s.moveRequest(w, r)
+	if !ok {
+		return
+	}
+	connID := r.PathValue("connectionId")
+	res, err := s.store.MoveConnectionToWorkspace(r.Context(), src, connID, dst, s.reencryptFunc(), false)
+	if err != nil {
+		s.writeMoveError(w, err, "connection")
+		return
+	}
+	moved, err := s.store.GetConnection(r.Context(), dst, connID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load moved connection")
 		return
 	}
-	writeJSON(w, http.StatusOK, moved)
+	writeJSON(w, http.StatusOK, struct {
+		*domain.Connection
+		Move *domain.MoveResult `json:"move"`
+	}{moved, res})
+}
+
+func (s *Server) handlePreviewMoveAccount(w http.ResponseWriter, r *http.Request) {
+	src, dst, ok := s.moveRequest(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.store.MoveAccountToWorkspace(r.Context(), src, r.PathValue("accountId"), dst, s.reencryptFunc(), true)
+	if err != nil {
+		s.writeMoveError(w, err, "account")
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleMoveAccount(w http.ResponseWriter, r *http.Request) {
-	p, _ := auth.PrincipalFromContext(r.Context())
-	if !s.allowUserPrincipal(w, r, p, userAdmin) {
+	src, dst, ok := s.moveRequest(w, r)
+	if !ok {
 		return
 	}
-	srcWS := r.PathValue("workspaceId")
 	acctID := r.PathValue("accountId")
-	var req struct {
-		TargetWorkspaceID string `json:"target_workspace_id"`
-	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	res, err := s.store.MoveAccountToWorkspace(r.Context(), src, acctID, dst, s.reencryptFunc(), false)
+	if err != nil {
+		s.writeMoveError(w, err, "account")
 		return
 	}
-	dstWS := strings.TrimSpace(req.TargetWorkspaceID)
-	if dstWS == "" || dstWS == srcWS {
-		writeError(w, http.StatusBadRequest, "a different target_workspace_id is required")
-		return
-	}
-	if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, dstWS, auth.ScopeAdmin); err != nil {
-		writeError(w, http.StatusForbidden, "admin access to target workspace is required")
-		return
-	}
-	if err := s.store.MoveAccountToWorkspace(r.Context(), srcWS, acctID, dstWS, s.reencryptFunc()); err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeError(w, http.StatusNotFound, "account not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	moved, err := s.store.GetAccount(r.Context(), dstWS, acctID)
+	moved, err := s.store.GetAccount(r.Context(), dst, acctID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load moved account")
 		return
 	}
-	writeJSON(w, http.StatusOK, moved)
+	writeJSON(w, http.StatusOK, struct {
+		*domain.Account
+		Move *domain.MoveResult `json:"move"`
+	}{moved, res})
 }
 
 func (s *Server) reencryptFunc() store.ReencryptFunc {

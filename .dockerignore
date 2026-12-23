@@ -3,6 +3,11 @@
 .github
 **/node_modules
 web/dist
+mobile/.dart_tool
+mobile/build
+mobile/android
+mobile/ios
+mobile/test
 site
 bin
 dist

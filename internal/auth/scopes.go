@@ -25,6 +25,9 @@ const (
 	ScopeWriteTransactions = "write:transactions"
 	ScopeWriteRules        = "write:rules"
 	ScopeWriteBudgets      = "write:budgets"
+	// ScopeWriteWorkspace covers the rest of an editor's daily work: contracts, persons and
+	// how accounts are named, typed and ordered.
+	ScopeWriteWorkspace = "write:workspace"
 )
 
 // DeviceScopes is the fixed scope set of a paired mobile device. A device acts with its
@@ -36,6 +39,7 @@ var DeviceScopes = []string{
 	ScopeWriteTransactions,
 	ScopeWriteRules,
 	ScopeWriteBudgets,
+	ScopeWriteWorkspace,
 }
 
 var validScopes = map[string]bool{
@@ -75,19 +79,34 @@ func IsAdminScope(scope string) bool {
 	return scope == ScopeAdmin || scope == ScopeAdminCritical
 }
 
+// RoleAllows reports whether a workspace role may use routes of a scope: owners everything,
+// editors everything but admin scopes, viewers only reads.
+func RoleAllows(role, scope string) bool {
+	switch role {
+	case "owner":
+		return true
+	case "editor":
+		return !IsAdminScope(scope)
+	case "viewer":
+		return IsReadScope(scope)
+	}
+	return false
+}
+
 // IsReadScope returns true if a scope is strictly read-only.
 func IsReadScope(scope string) bool {
 	return strings.HasPrefix(scope, "read:")
 }
 
 // HasScope checks whether granted scopes satisfy the required scope.
-// Admin tokens have full access; "read:*" satisfies any "read:*" scope.
+// "admin" covers everything except admin:critical, which no token ever has (ADR-0009);
+// "read:*" satisfies any "read:*" scope.
 func HasScope(granted []string, required string) bool {
 	for _, g := range granted {
 		if g == required {
 			return true
 		}
-		if g == ScopeAdmin {
+		if g == ScopeAdmin && required != ScopeAdminCritical {
 			return true
 		}
 		if g == ScopeReadAll && IsReadScope(required) {

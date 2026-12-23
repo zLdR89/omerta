@@ -1,5 +1,5 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -251,13 +251,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen> {
       topBar: const MobileTopBar(),
       onRefresh: () async => refreshWorkspaceData(ref),
       maxContentWidth: 1180,
-      actions: [
-        IconButton(
-          tooltip: l.portfolioTitle,
-          onPressed: () => context.push('/open/portfolio'),
-          icon: const Icon(Icons.show_chart_rounded),
-        ),
-      ],
       slivers: [SliverBox(periodControl), SliverBox(body)],
     );
   }
@@ -270,9 +263,11 @@ class _BudgetsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final statuses = ref.watch(budgetStatusProvider);
+    final access = ref.watch(accessProvider);
+    if (access.isShare) return const SizedBox.shrink();
     return SectionCard(
       title: l.analysisBudgetsCurrent,
-      trailing: TextButton(onPressed: () => showBudgetEditor(context), child: Text(l.edit)),
+      trailing: access.edit ? TextButton(onPressed: () => showBudgetEditor(context), child: Text(l.edit)) : null,
       children: [
         AsyncBody<List<BudgetStatus>>(
           value: statuses,
@@ -585,6 +580,15 @@ class _WealthCard extends ConsumerWidget {
     final colors = seriesColors(context);
     return SectionCard(
       title: l.analyticsWealthOverTime,
+      // The depot has its own page (under More), as on the desktop.
+      trailing: ref.watch(accessProvider).isShare
+          ? null
+          : TextButton.icon(
+              onPressed: () => context.push('/open/portfolio'),
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              label: Text(l.portfolioDepot),
+            ),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),

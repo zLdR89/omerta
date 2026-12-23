@@ -5,6 +5,56 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+> **Upgrade note:** the optional portal-sync sidecar needs `OMERTA_PORTAL_SYNC_SECRET` when it runs in Docker or on another host. Registration is now invite-only once the first user exists. Servers that relied on open registration set `OMERTA_REGISTRATION=open`. `OMERTA_DISABLE_REGISTRATION=true` keeps working and means `invite`.
+
+### Added
+- **AI provider in the settings ([ADR-0014](docs/adr/0014-ai-provider-settings.md)):** the instance admin connects an OpenAI-compatible server (Ollama, LM Studio, OpenRouter, ...), OpenAI, Claude or Gemini under **Settings -> AI & MCP**, with model list, connection test and an own prompt for category suggestions. Active without a restart; the key is stored encrypted. New `OMERTA_AI_PROVIDER`.
+- **Members and roles ([ADR-0012](docs/adr/0012-workspace-membership-shares-and-invites.md)):** invite people to a workspace as owner, editor or viewer with a single-use link or QR code. Members can be linked to a person and then start with their own figures ("Me").
+- **Account shares:** share single accounts for viewing or editing. The other person sees them as a separate entry "Shared by ..."; the rest of the workspace stays private.
+- **User administration:** the admin can invite people to the server, disable or delete them and create a password reset link. Everyone can change their name and password.
+- **Optional mail (SMTP):** invites, "forgot password" and security notices (`OMERTA_SMTP_*`, `OMERTA_PUBLIC_URL`). Never financial data, TLS only.
+- **App in the browser at `/m/`:** the mobile app is part of the server build, so phones without the native app can join with an invite. The binary grows to about 46 MB.
+- **Invites in the app:** scan the QR code or open the link; a new phone registers and is paired in one step. New page "Members & sharing".
+- **Notes on bookings** in web and app.
+- **Combined view ([ADR-0013](docs/adr/0013-combined-view.md)):** "Total" in the switcher shows several workspaces and shared accounts together, in web and app: wealth, income and spending, bookings and contracts, each marked with its source. It is read only and always follows your current access. Transfers between the sources are recognised and left out of income and spending; uncertain ones are suggestions you confirm or reject. A view can have a name and open first.
+- **Preview before moving an account:** web and app show what a move to another workspace changes (categories, contracts, persons, transfers, shares) before anything happens (`POST .../move/preview`).
+- **Account type detection for every source:** savings products ("Pocket", "Tagesgeld", "Savings Vault", ...) count as savings, payment services such as PayPal get the new type `wallet`, and imported masked card numbers become cards. Existing accounts are updated on start; currency pockets stay everyday accounts.
+- **Card brands and logo fallback:** co-branded cards are titled by their product ("Amazon Visa") and show the brand's logo (`brand` on accounts). Banks without a logo from the connection provider use the brand catalog, now with more banks and card brands. Brand sites that only offer a `favicon.ico` are supported.
+
+### Changed
+- **Roles:** editors can now maintain contracts, persons and account names and start any sync; connections, imports, exports and API tokens belong to owners. API tokens work only in workspaces their user owns. Clients show only what the role allows.
+- **Desktop switcher:** one button for workspace, shared accounts and person replaces the two dropdowns.
+- **Moving an account keeps its categories:** they are matched by name in the target workspace, missing ones are created there. Internal transfers whose other side stays behind count as income or spending again. A bank connection that lives in a third workspace stays there.
+- **Limits:** a manual sync runs at most 4 times in 24 hours per bank connection; after 5 failed sign-ins a user account answers with a short, growing delay.
+- **Mobile pages:** once the header has scrolled away, a slim bar stays at the top with the workspace mark (person initial when filtered), the page title, sync and the bell; the booking list shows search, filter and the bell there.
+- **Mobile workspace switcher:** the header shows the workspace kind's icon and the person filter (the name only where two workspaces share a kind); the switcher lists workspaces as cards with kind, number of accounts and cash balance, and persons as avatars.
+- **Mobile header when alone:** with one workspace and no persons the header shows the Omerta mark; a tap offers to add a workspace or a person.
+- **Mobile analytics:** the wealth card links to the depot page (as on the desktop) instead of a portfolio icon in the header.
+- **Mobile filter:** the filter icon shows a dot while a filter is on (no longer the uncategorised count).
+- **Mobile booking list:** compact header with search behind an icon, the quick filters in the filter sheet and active filters as removable chips; it folds away while scrolling into older days and returns on scrolling back.
+
+### Security
+Findings of a review of the whole repository, each with a regression test:
+- **Account shares:** merging another account by hand into a shared one ends the share, instead of showing its bookings to the other person. Share it again if that is what you want.
+- **Workspace isolation:** categories, contracts, budgets, holdings, rules and portfolio imports refuse ids of another workspace; holdings never show a security of another workspace.
+- **API tokens with the `admin` scope** no longer reach critical actions (connections, tokens, invites, members, backups, deleting a workspace), as ADR-0009 always said. Use a browser session or a paired phone for these.
+- **Outgoing requests to addresses you enter** (webhooks, FinTS) check the address they really connect to, never reach link-local or cloud metadata services and do not follow redirects to another server. FinTS servers need `https`.
+- **Sign-in:** an unknown email takes as long as a wrong password, floods no longer reset the attempt limits, IPv6 clients are limited per /64, and only one user can become the first admin.
+- **XLSX import** refuses files that unpack to more than 256 MB. Editors can no longer create a bank connection through the Openbank Pay code step.
+- **Portal-sync sidecar:** refuses to start without `PORTAL_SYNC_SECRET` when it listens on a network address.
+
+### Fixed
+- **Interactive demo on the landing page:** the booking list loads again, and sync, sorting accounts and AI suggestions answer. The phone preview now shows the real app, with merchant logos and without any network request.
+- **App in English:** "Free to spend until" shows the whole date.
+- `docker-compose.yml` passes `OMERTA_AI_BASE_URL`, `OMERTA_AI_MODEL` and `OMERTA_AI_API_KEY` to the container, so AI works there.
+- AI batch suggestions report a provider error instead of an empty list.
+- **Contracts with a person filter:** contracts without a person of their own now count for whoever pays them (the person of the latest booking or its account), so contracts, forecast, free-to-spend and price alerts are no longer empty.
+- A forecast that is loading or failed is shown as such in the app instead of "0".
+- **Mobile forecast:** scrolling up from "today" loads forecast months again, also when nothing is due for the rest of the month. Pull-to-refresh syncs once all 12 months are loaded; the sync button always works.
+- An account type set through the API is no longer overwritten by the next sync.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added
@@ -59,7 +109,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Per-IP auth rate limiting, CSRF `Origin`/`Sec-Fetch-Site` guard, strict CSP, cloud-metadata SSRF protection, IDOR fixes, and automated security regression suite.
 - CI security gates: `govulncheck`, `gosec`, `npm audit`, `gitleaks`.
 
-[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/zLdR89/omerta/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zLdR89/omerta/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/zLdR89/omerta/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/zLdR89/omerta/compare/v0.1.0...v0.2.0

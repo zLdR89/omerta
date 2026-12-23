@@ -111,6 +111,7 @@ func (s *Store) AutoLinkAccounts(ctx context.Context, workspaceID string) error 
 			groups[k] = append(groups[k], a)
 		}
 	}
+	sameAccount := map[string]string{} // account id -> primary with the same IBAN or identity
 	for _, g := range groups {
 		if len(g) < 2 {
 			continue
@@ -136,6 +137,7 @@ func (s *Store) AutoLinkAccounts(ctx context.Context, workspaceID string) error 
 		for _, a := range g[1:] {
 			p := primary
 			want[a.ID] = &p
+			sameAccount[a.ID] = primary
 		}
 	}
 	// Flatten chains (a manual link to an account that is itself linked now).
@@ -164,6 +166,11 @@ func (s *Store) AutoLinkAccounts(ctx context.Context, workspaceID string) error 
 			UPDATE accounts SET linked_account_id = ?, updated_at = ? WHERE workspace_id = ? AND id = ?
 		`), nullStringPtr(target), now, workspaceID, id); err != nil {
 			return err
+		}
+		if target != nil && sameAccount[id] == *target {
+			if err := s.moveAccountShares(ctx, id, *target); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -197,6 +204,13 @@ func (s *Store) LinkAccount(ctx context.Context, workspaceID, sourceID, targetID
 		return errors.New("target account is already linked into the source")
 	}
 	now := formatTime(time.Now().UTC())
+	// The two may be different accounts, so shares and open invites of both end here instead
+	// of silently growing to the other one's bookings.
+	for _, id := range []string{sourceID, primary} {
+		if err := s.endAccountShares(ctx, s.db, id); err != nil {
+			return err
+		}
+	}
 	// Accounts linked into the source follow it to the new primary.
 	if _, err := s.db.ExecContext(ctx, s.rebind(`
 		UPDATE accounts SET linked_account_id = ?, updated_at = ?
@@ -244,7 +258,7 @@ func (s *Store) UnlinkAccount(ctx context.Context, workspaceID, accountID string
 	if len(ids) == 0 {
 		return nil
 	}
-	if err := s.DetachLinks(ctx, workspaceID, ids); err != nil {
+	if err := s.detachLinks(ctx, s.db, workspaceID, ids); err != nil {
 		return err
 	}
 	now := formatTime(time.Now().UTC())
@@ -260,17 +274,17 @@ func (s *Store) UnlinkAccount(ctx context.Context, workspaceID, accountID string
 	return err
 }
 
-// DetachLinks removes every link and duplicate mark touching the given accounts (before
+// detachLinks removes every link and duplicate mark touching the given accounts (before
 // they move to another workspace). Links are not locked: they may form again.
-func (s *Store) DetachLinks(ctx context.Context, workspaceID string, accountIDs []string) error {
+func (s *Store) detachLinks(ctx context.Context, ex execer, workspaceID string, accountIDs []string) error {
 	for _, id := range accountIDs {
-		if _, err := s.db.ExecContext(ctx, s.rebind(`
+		if _, err := ex.ExecContext(ctx, s.rebind(`
 			UPDATE accounts SET linked_account_id = NULL
 			WHERE workspace_id = ? AND (id = ? OR linked_account_id = ?)
 		`), workspaceID, id, id); err != nil {
 			return err
 		}
-		if _, err := s.db.ExecContext(ctx, s.rebind(`
+		if _, err := ex.ExecContext(ctx, s.rebind(`
 			UPDATE transactions SET duplicate_of = NULL, duplicate_state = ''
 			WHERE workspace_id = ? AND duplicate_state <> 'kept' AND (account_id = ?
 			   OR duplicate_of IN (SELECT id FROM transactions WHERE account_id = ?))
@@ -294,6 +308,7 @@ type dupDBRow struct {
 	Category  sql.NullString
 	Contract  sql.NullString
 	Person    sql.NullString
+	Note      string
 }
 
 // ReconcileDuplicates recomputes the automatic duplicate marks of one workspace. Each
@@ -326,7 +341,7 @@ func (s *Store) ReconcileDuplicates(ctx context.Context, workspaceID string) (Re
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, account_id, batch_id, booking_date, amount_minor, currency,
 		       counterparty_name, remittance_info, COALESCE(duplicate_of, ''), duplicate_state,
-		       created_at, category_id, contract_id, person_id
+		       created_at, category_id, contract_id, person_id, note
 		FROM transactions WHERE workspace_id = ?
 	`), workspaceID)
 	if err != nil {
@@ -337,7 +352,7 @@ func (s *Store) ReconcileDuplicates(ctx context.Context, workspaceID string) (Re
 		var r dupDBRow
 		var booking string
 		if err := rows.Scan(&r.ID, &r.Account, &r.Batch, &booking, &r.Amount, &r.Cur,
-			&r.CP, &r.Rem, &r.DupOf, &r.State, &r.CreatedAt, &r.Category, &r.Contract, &r.Person); err != nil {
+			&r.CP, &r.Rem, &r.DupOf, &r.State, &r.CreatedAt, &r.Category, &r.Contract, &r.Person, &r.Note); err != nil {
 			_ = rows.Close()
 			return res, err
 		}
@@ -445,15 +460,15 @@ func (s *Store) ReconcileDuplicates(ctx context.Context, workspaceID string) (Re
 
 func (s *Store) inheritClassification(ctx context.Context, workspaceID string, target, src dupDBRow, now string) error {
 	if (target.Category.Valid || !src.Category.Valid) && (target.Contract.Valid || !src.Contract.Valid) &&
-		(target.Person.Valid || !src.Person.Valid) {
+		(target.Person.Valid || !src.Person.Valid) && (target.Note != "" || src.Note == "") {
 		return nil
 	}
 	_, err := s.db.ExecContext(ctx, s.rebind(`
 		UPDATE transactions
 		SET category_id = COALESCE(category_id, ?), contract_id = COALESCE(contract_id, ?),
-		    person_id = COALESCE(person_id, ?), updated_at = ?
+		    person_id = COALESCE(person_id, ?), note = CASE WHEN note = '' THEN ? ELSE note END, updated_at = ?
 		WHERE workspace_id = ? AND id = ?
-	`), nullStr(src.Category), nullStr(src.Contract), nullStr(src.Person), now, workspaceID, target.ID)
+	`), nullStr(src.Category), nullStr(src.Contract), nullStr(src.Person), src.Note, now, workspaceID, target.ID)
 	return err
 }
 

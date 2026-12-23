@@ -10,6 +10,7 @@ import (
 
 	"github.com/zLdR89/omerta/internal/auth"
 	"github.com/zLdR89/omerta/internal/domain"
+	"github.com/zLdR89/omerta/internal/mail"
 	"github.com/zLdR89/omerta/internal/store"
 )
 
@@ -126,15 +127,24 @@ func (s *Server) handleGetPairing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// deviceFields describes the phone in a pairing request.
+type deviceFields struct {
+	Name       string `json:"name"`
+	Platform   string `json:"platform"`
+	Model      string `json:"model"`
+	AppVersion string `json:"app_version"`
+	PublicKey  string `json:"public_key"`
+}
+
+func (d deviceFields) registration() auth.DeviceRegistration {
+	return auth.DeviceRegistration{Name: d.Name, Platform: d.Platform, Model: d.Model, AppVersion: d.AppVersion, PublicKey: d.PublicKey}
+}
+
 func (s *Server) handleRedeemPairing(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Code       string `json:"code"`
-		Secret     string `json:"secret"`
-		Name       string `json:"name"`
-		Platform   string `json:"platform"`
-		Model      string `json:"model"`
-		AppVersion string `json:"app_version"`
-		PublicKey  string `json:"public_key"`
+		Code   string `json:"code"`
+		Secret string `json:"secret"`
+		deviceFields
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -144,30 +154,21 @@ func (s *Server) handleRedeemPairing(w http.ResponseWriter, r *http.Request) {
 	if credential == "" {
 		credential = strings.TrimSpace(req.Code)
 	}
-	dev, token, err := s.authSvc.RedeemPairing(r.Context(), credential, auth.DeviceRegistration{
-		Name:       req.Name,
-		Platform:   req.Platform,
-		Model:      req.Model,
-		AppVersion: req.AppVersion,
-		PublicKey:  req.PublicKey,
-	})
+	dev, token, err := s.authSvc.RedeemPairing(r.Context(), credential, req.registration())
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrPairingInvalid):
 			writeError(w, http.StatusUnauthorized, err.Error())
-		case errors.Is(err, auth.ErrInvalidPublicKey):
+		case errors.Is(err, auth.ErrInvalidPublicKey), errors.Is(err, auth.ErrInvalidInput):
 			writeError(w, http.StatusBadRequest, err.Error())
 		default:
-			if strings.Contains(err.Error(), "device name") {
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
 			writeError(w, http.StatusInternalServerError, "failed to pair device")
 		}
 		return
 	}
 	devPrincipal := &auth.Principal{Kind: "device", UserID: dev.UserID, DeviceID: dev.ID}
 	s.audit(r.Context(), devPrincipal, "device.paired", "", dev.Name+" ("+dev.Platform+")")
+	s.notifyUser(r, dev.UserID, mail.NoticeDevicePaired, dev.Name)
 	writeJSON(w, http.StatusCreated, map[string]any{"device": dev, "token": token})
 }
 

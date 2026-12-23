@@ -11,6 +11,7 @@ Account _a({
   String? iban,
   String? bank,
   String? product,
+  String? brand,
   String? nickname,
   String? person,
   bool? hidden,
@@ -27,6 +28,7 @@ Account _a({
   balanceMinor: balance,
   bankName: bank,
   product: product,
+  brand: brand,
   nickname: nickname,
   personId: person,
   groupName: group,
@@ -43,6 +45,16 @@ void main() {
     expect(accountTitle(_a(name: 'Holder Name', bank: 'ING', product: 'Giro'), _type), 'ING Giro');
     expect(accountTitle(_a(bank: 'C24', product: 'C24 Smartkonto'), _type), 'C24 Smartkonto');
     expect(accountTitle(_a(name: 'Holder Name', bank: 'Revolut'), _type), 'Revolut Girokonto');
+  });
+
+  test('co-branded cards are titled by product, wallets by provider', () {
+    expect(
+      accountTitle(_a(type: 'card', bank: 'Some Bank', product: 'Amazon Visa', brand: 'Amazon'), _type),
+      'Amazon Visa',
+    );
+    expect(accountTitle(_a(type: 'card', bank: 'Some Bank', brand: 'Amazon'), _type), 'Amazon Kreditkarte');
+    expect(accountTitle(_a(type: 'wallet', bank: 'PayPal'), _type), 'PayPal');
+    expect(typePurpose('wallet'), AccountPurpose.everyday);
   });
 
   test('technical names are never shown', () {

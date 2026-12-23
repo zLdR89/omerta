@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { StickyNote } from 'lucide-react';
 import type { Account, Category, Transaction } from '../lib/api';
 import { useI18n } from '../i18n/context';
 import { formatDate, formatMinor } from '../lib/money';
@@ -17,6 +18,7 @@ export function TxRow({
   category,
   account,
   unread,
+  mark,
   onClick,
   expanded,
   children,
@@ -25,6 +27,8 @@ export function TxRow({
   category?: Category;
   account?: Account;
   unread?: boolean;
+  /** Which source of a combined view the booking comes from. */
+  mark?: ReactNode;
   onClick?: () => void;
   expanded?: boolean;
   children?: ReactNode;
@@ -58,6 +62,12 @@ export function TxRow({
           <DuplicatePill tx={tx} />
         </span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {mark && (
+            <>
+              {mark}
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <span className="truncate">{catLabel}</span>
           {account && (
             <>
@@ -67,6 +77,7 @@ export function TxRow({
             </>
           )}
         </span>
+        {tx.note && <TxNote note={tx.note} />}
       </span>
       <span className="shrink-0 text-right">
         <span
@@ -98,6 +109,16 @@ export function TxRow({
       )}
       {expanded && children}
     </li>
+  );
+}
+
+/** The users' own note on a booking. */
+export function TxNote({ note }: { note: string }) {
+  return (
+    <span className="mt-0.5 flex items-start gap-1 text-xs text-foreground">
+      <StickyNote className="mt-0.5 h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+      <span className="min-w-0 break-words">{note}</span>
+    </span>
   );
 }
 

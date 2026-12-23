@@ -62,6 +62,13 @@ describe("account presentation", () => {
     expect(accountTitle({ ...base, name: "Holder Name", bank_name: "Revolut" }, labels)).toBe("Revolut Girokonto");
   });
 
+  it("titles co-branded cards by product and wallets by provider", () => {
+    const card = { ...base, account_type: "card", bank_name: "Some Bank", brand: "Amazon" };
+    expect(accountTitle({ ...card, product: "Amazon Visa" }, labels)).toBe("Amazon Visa");
+    expect(accountTitle(card, labels)).toBe("Amazon Kreditkarte");
+    expect(accountTitle({ ...base, name: "someone@example.org", bank_name: "PayPal", account_type: "wallet" }, labels)).toBe("PayPal");
+  });
+
   it("never shows technical names", () => {
     expect(accountTitle({ ...base, name: "DE26 **** **** **** 3814" }, labels)).toBe("Girokonto");
     expect(accountTitle({ ...base, name: "5837bec3-6171-31aa-a76d-24d03e9f128a" }, labels)).toBe("Girokonto");

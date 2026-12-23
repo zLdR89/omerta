@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zLdR89/omerta/internal/domain"
@@ -22,14 +24,18 @@ const (
 )
 
 var (
-	ErrUnauthorized         = errors.New("unauthorized")
-	ErrForbidden            = errors.New("forbidden")
-	ErrInvalidCreds         = errors.New("invalid email or password")
-	ErrEmailExists          = errors.New("email already registered")
+	ErrUnauthorized = errors.New("unauthorized")
+	ErrForbidden    = errors.New("forbidden")
+	ErrInvalidCreds = errors.New("invalid email or password")
+	ErrEmailExists  = errors.New("email already registered")
+	// ErrInvalidInput marks errors whose text tells the user what to correct.
+	ErrInvalidInput         = errors.New("invalid input")
 	ErrRegistrationDisabled = errors.New("registration is disabled")
 	ErrTokenRevoked         = errors.New("token has been revoked")
 	ErrTokenExpired         = errors.New("token has expired")
 	ErrSessionExpired       = errors.New("session has expired")
+	// ErrUserDisabled is only returned to someone who knows the password.
+	ErrUserDisabled = errors.New("this account is disabled; ask the admin of this server")
 	// ErrElevationRequired is returned when a paired device calls an admin route without an active elevation.
 	ErrElevationRequired = errors.New("elevation_required")
 )
@@ -40,6 +46,7 @@ type Principal struct {
 	UserID        string
 	Email         string
 	UserRole      string
+	DisplayName   string
 	WorkspaceID   string     // primary workspace for API tokens
 	WorkspaceIDs  []string   // optional multi-workspace allowlist for API tokens
 	AllWorkspaces bool       // optional access to all user-owned workspaces for API tokens
@@ -80,12 +87,17 @@ type Service struct {
 	cookieSecure        bool
 	sessionTTL          time.Duration
 	disableRegistration bool
+	throttle            *accountThrottle
+	registerMu          sync.Mutex // keeps "the first user is the admin" to one user
 }
 
-// SetDisableRegistration locks public registration once at least one user exists.
+// SetDisableRegistration makes the server invite-only once at least one user exists.
 func (s *Service) SetDisableRegistration(disabled bool) {
 	s.disableRegistration = disabled
 }
+
+// InviteOnly reports whether new users need an invite.
+func (s *Service) InviteOnly() bool { return s.disableRegistration }
 
 // RegistrationStatus returns whether the instance is initialized (has >=1 user) and whether registration is currently allowed.
 func (s *Service) RegistrationStatus(ctx context.Context) (initialized bool, registrationEnabled bool, err error) {
@@ -107,16 +119,20 @@ func NewService(st *store.Store, cookieSecure bool, sessionTTL time.Duration) *S
 		store:        st,
 		cookieSecure: cookieSecure,
 		sessionTTL:   sessionTTL,
+		throttle:     newAccountThrottle(),
 	}
 }
 
 // Register creates a local user (Argon2id hashed password) and an initial personal workspace.
 func (s *Service) Register(ctx context.Context, email, password, workspaceName, defaultCurrency string) (*domain.User, *domain.Workspace, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	if email == "" || !strings.Contains(email, "@") {
-		return nil, nil, errors.New("valid email is required")
-	}
+	return s.RegisterAccount(ctx, NewAccount{Email: email, Password: password, WorkspaceName: workspaceName, DefaultCurrency: defaultCurrency})
+}
 
+// RegisterAccount is Register with every field a new user can set. The first user becomes
+// the instance admin and can always register.
+func (s *Service) RegisterAccount(ctx context.Context, a NewAccount) (*domain.User, *domain.Workspace, error) {
+	s.registerMu.Lock()
+	defer s.registerMu.Unlock()
 	userCount, err := s.store.CountUsers(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -124,44 +140,15 @@ func (s *Service) Register(ctx context.Context, email, password, workspaceName, 
 	if s.disableRegistration && userCount > 0 {
 		return nil, nil, ErrRegistrationDisabled
 	}
-
-	if _, err := s.store.GetUserByEmail(ctx, email); err == nil {
-		return nil, nil, ErrEmailExists
-	}
-
-	hash, err := HashPassword(password)
+	u, ws, err := s.prepareAccount(ctx, a)
 	if err != nil {
 		return nil, nil, err
 	}
-	role := "user"
 	if userCount == 0 {
-		role = "admin"
-	}
-
-	u := &domain.User{
-		Email:        email,
-		PasswordHash: hash,
-		Role:         role,
+		u.Role = "admin"
 	}
 	if err := s.store.CreateUser(ctx, u); err != nil {
 		return nil, nil, fmt.Errorf("create user: %w", err)
-	}
-
-	if strings.TrimSpace(workspaceName) == "" {
-		workspaceName = "Personal"
-	}
-	if strings.TrimSpace(defaultCurrency) == "" {
-		defaultCurrency = "EUR"
-	}
-	cur, err := domain.NormalizeCurrency(defaultCurrency)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	ws := &domain.Workspace{
-		Name:            strings.TrimSpace(workspaceName),
-		Kind:            "personal",
-		DefaultCurrency: cur,
 	}
 	if err := s.store.CreateWorkspace(ctx, ws, u.ID); err != nil {
 		return nil, nil, fmt.Errorf("create default workspace: %w", err)
@@ -170,36 +157,62 @@ func (s *Service) Register(ctx context.Context, email, password, workspaceName, 
 	return u, ws, nil
 }
 
-// Login validates credentials and creates an HttpOnly session cookie.
-func (s *Service) Login(ctx context.Context, email, password string) (*domain.User, *http.Cookie, error) {
+// verifyCredentials checks a password with the per-account delay (see accountThrottle).
+func (s *Service) verifyCredentials(ctx context.Context, email, password string) (*domain.User, error) {
+	now := time.Now().UTC()
+	if err := s.throttle.check(email, now); err != nil {
+		return nil, err
+	}
 	u, err := s.store.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, nil, ErrInvalidCreds
+			// Same work as for a known email, so the answer time does not tell them apart.
+			_, _ = VerifyPassword(password, unknownUserHash())
+			s.throttle.fail(email, now)
+			return nil, ErrInvalidCreds
 		}
-		return nil, nil, err
+		return nil, err
 	}
 	ok, err := VerifyPassword(password, u.PasswordHash)
 	if err != nil || !ok {
-		return nil, nil, ErrInvalidCreds
+		s.throttle.fail(email, now)
+		return nil, ErrInvalidCreds
 	}
+	s.throttle.succeed(email)
+	if u.DisabledAt != nil {
+		return nil, ErrUserDisabled
+	}
+	return u, nil
+}
 
-	rawToken, err := generateRandomToken(32)
+// Login validates credentials and creates an HttpOnly session cookie.
+func (s *Service) Login(ctx context.Context, email, password string) (*domain.User, *http.Cookie, error) {
+	u, err := s.verifyCredentials(ctx, email, password)
 	if err != nil {
 		return nil, nil, err
 	}
+	cookie, err := s.StartSession(ctx, u.ID)
+	return u, cookie, err
+}
+
+// StartSession creates a session for a user the caller has already authenticated.
+func (s *Service) StartSession(ctx context.Context, userID string) (*http.Cookie, error) {
+	rawToken, err := generateRandomToken(32)
+	if err != nil {
+		return nil, err
+	}
 	expiresAt := time.Now().UTC().Add(s.sessionTTL)
 	sess := &domain.Session{
-		UserID:    u.ID,
+		UserID:    userID,
 		TokenHash: HashToken(rawToken),
 		ExpiresAt: expiresAt,
 	}
 	if err := s.store.CreateSession(ctx, sess); err != nil {
-		return nil, nil, fmt.Errorf("create session: %w", err)
+		return nil, fmt.Errorf("create session: %w", err)
 	}
 
 	// #nosec G124 -- Secure flag is operator-controlled via OMERTA_COOKIE_SECURE; HttpOnly and SameSite=Lax are always enforced.
-	cookie := &http.Cookie{
+	return &http.Cookie{
 		Name:     SessionCookieName,
 		Value:    rawToken,
 		Path:     "/",
@@ -208,8 +221,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (*domain.Us
 		HttpOnly: true,
 		Secure:   s.cookieSecure,
 		SameSite: http.SameSiteLaxMode,
-	}
-	return u, cookie, nil
+	}, nil
 }
 
 // Logout invalidates a session token and returns an expired clearing cookie.
@@ -260,7 +272,7 @@ func (s *Service) AuthenticateSession(ctx context.Context, rawToken string) (*Pr
 		return nil, ErrSessionExpired
 	}
 	u, err := s.store.GetUserByID(ctx, sess.UserID)
-	if err != nil {
+	if err != nil || u.DisabledAt != nil {
 		return nil, ErrUnauthorized
 	}
 	return &Principal{
@@ -269,6 +281,8 @@ func (s *Service) AuthenticateSession(ctx context.Context, rawToken string) (*Pr
 		Email:    u.Email,
 		UserRole: u.Role,
 		PIIMode:  "full",
+
+		DisplayName: u.DisplayName,
 	}, nil
 }
 
@@ -362,6 +376,9 @@ func (s *Service) AuthenticateBearerToken(ctx context.Context, rawToken string) 
 	if tok.ExpiresAt != nil && time.Now().UTC().After(*tok.ExpiresAt) {
 		return nil, ErrTokenExpired
 	}
+	if u, err := s.store.GetUserByID(ctx, tok.UserID); err != nil || u.DisabledAt != nil {
+		return nil, ErrUnauthorized
+	}
 	_ = s.store.TouchAPIToken(ctx, tok.ID, time.Now().UTC())
 
 	return &Principal{
@@ -385,89 +402,53 @@ func (s *Service) ListAccessibleWorkspaces(ctx context.Context, p *Principal) ([
 	if err != nil {
 		return nil, err
 	}
-	if p.Kind != "token" || p.AllWorkspaces {
+	if p.Kind != "token" {
 		return allUserWS, nil
 	}
-	allowed := map[string]bool{}
-	if p.WorkspaceID != "" {
-		allowed[p.WorkspaceID] = true
-	}
-	for _, id := range p.WorkspaceIDs {
-		allowed[id] = true
-	}
-	out := make([]domain.Workspace, 0, len(allowed))
+	out := make([]domain.Workspace, 0, len(allUserWS))
 	for _, ws := range allUserWS {
-		if allowed[ws.ID] {
+		if ws.Role == domain.RoleOwner && p.tokenCovers(ws.ID) {
 			out = append(out, ws)
 		}
 	}
 	return out, nil
 }
 
-// AuthorizeWorkspace enforces workspace isolation, membership role, and token scope.
+// AuthorizeWorkspace enforces workspace isolation, membership role, and token scope. The
+// membership is read on every request, so a removal or role change takes effect at once.
 func (s *Service) AuthorizeWorkspace(ctx context.Context, p *Principal, workspaceID, requiredScope string) error {
 	if p == nil || workspaceID == "" {
 		return ErrUnauthorized
 	}
-
-	if p.Kind == "token" {
-		if !HasScope(p.Scopes, requiredScope) {
+	switch p.Kind {
+	case "token":
+		if !HasScope(p.Scopes, requiredScope) || !p.tokenCovers(workspaceID) {
 			return ErrForbidden
 		}
-		if p.WorkspaceID == workspaceID {
-			return nil
-		}
-		allowed := p.AllWorkspaces
-		if !allowed {
-			for _, wid := range p.WorkspaceIDs {
-				if wid == workspaceID {
-					allowed = true
-					break
-				}
-			}
-		}
-		if !allowed {
-			return ErrForbidden
-		}
-		// Ensure owning user still holds membership in the target workspace.
-		if _, err := s.store.GetWorkspaceMembership(ctx, workspaceID, p.UserID); err != nil {
-			return ErrForbidden
-		}
-		return nil
-	}
-
-	if p.Kind == "device" {
+	case "device":
 		// A paired device acts with its user's role like a browser session (the app itself
 		// is locked behind biometrics). Critical actions need a fresh elevation on top.
 		if requiredScope == ScopeAdminCritical && !p.Elevated(time.Now().UTC()) {
 			return ErrElevationRequired
 		}
-	} else if p.Kind != "session" {
-		return ErrForbidden
-	}
-
-	// Session and device principals: enforce workspace membership and role.
-	member, err := s.store.GetWorkspaceMembership(ctx, workspaceID, p.UserID)
-	if err != nil {
-		return ErrForbidden
-	}
-
-	switch member.Role {
-	case "owner":
-		return nil
-	case "editor":
-		if IsAdminScope(requiredScope) {
-			return ErrForbidden
-		}
-		return nil
-	case "viewer":
-		if IsReadScope(requiredScope) {
-			return nil
-		}
-		return ErrForbidden
+	case "session":
 	default:
 		return ErrForbidden
 	}
+	member, err := s.store.GetWorkspaceMembership(ctx, workspaceID, p.UserID)
+	if err != nil || !RoleAllows(member.Role, requiredScope) {
+		return ErrForbidden
+	}
+	// Tokens are the owner's to hand out: they stop working when their user loses ownership.
+	if p.Kind == "token" && member.Role != domain.RoleOwner {
+		return ErrForbidden
+	}
+	return nil
+}
+
+// tokenCovers reports whether an API token was made for the workspace.
+func (p *Principal) tokenCovers(workspaceID string) bool {
+	return p.AllWorkspaces || p.WorkspaceID == workspaceID || slices.Contains(p.WorkspaceIDs, workspaceID)
 }
 
 // HashToken produces a deterministic SHA-256 hex digest of a raw token.

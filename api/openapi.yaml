@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Omerta API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Self-hosted, privacy-first Open Banking hub, personal finance engine, and AI-native financial advisor.
     All monetary values are represented strictly as integer minor units (`int64`, e.g., cents) paired with
@@ -47,6 +47,8 @@ components:
         id: { type: string, format: uuid }
         email: { type: string, format: email }
         role: { type: string, enum: [admin, user] }
+        display_name: { type: string, description: "How other people see the user; empty means the part of the email before the @" }
+        disabled_at: { type: string, format: date-time, description: "Set while the user may not sign in, pair or use tokens" }
         created_at: { type: string, format: date-time }
 
     Principal:
@@ -62,6 +64,45 @@ components:
         pii_mode: { type: string, enum: [strict, balanced, full] }
         device_id: { type: string, description: "Non-empty for paired mobile devices" }
         elevated_until: { type: [string, "null"], format: date-time, description: "Admin elevation window of a paired device" }
+        display_name: { type: string, description: "How other people see the user; empty means the part of the email before the @" }
+
+    AISettings:
+      type: object
+      required: [source, provider, base_url, model, has_api_key, pii_mode, category_prompt, default_category_prompt]
+      properties:
+        source: { type: string, enum: [none, environment, settings], description: "Where the active provider comes from; saved settings win over OMERTA_AI_*" }
+        provider: { type: string, enum: [openai_compatible, openai, anthropic, gemini] }
+        base_url: { type: string }
+        model: { type: string }
+        has_api_key: { type: boolean, description: "The key itself is never returned" }
+        pii_mode: { type: string, enum: [disabled, strict, balanced, full] }
+        category_prompt: { type: string, description: "Empty means the default prompt" }
+        default_category_prompt: { type: string }
+
+    AISettingsRequest:
+      type: object
+      required: [provider, base_url, model, pii_mode, category_prompt]
+      properties:
+        provider: { type: string, enum: [openai_compatible, openai, anthropic, gemini] }
+        base_url: { type: string, description: "Only used by openai_compatible, e.g. http://127.0.0.1:11434/v1" }
+        model: { type: string }
+        api_key: { type: string, description: "Omit to keep the stored key while provider and address stay the same; empty removes it" }
+        pii_mode: { type: string, enum: [disabled, strict, balanced, full], description: "disabled turns AI off; full only for openai_compatible" }
+        category_prompt: { type: string, description: "Replaces the instructions; Omerta always appends the answer format" }
+
+    AITestResult:
+      type: object
+      required: [category_name, confidence, duration_ms]
+      properties:
+        category_name: { type: string }
+        confidence: { type: integer }
+        duration_ms: { type: integer }
+
+    AIModelList:
+      type: object
+      required: [models]
+      properties:
+        models: { type: array, items: { type: string } }
 
     SystemStatus:
       type: object
@@ -86,6 +127,253 @@ components:
         kind: { type: string, enum: [personal, business, household], default: personal }
         default_currency: { type: string, minLength: 3, maxLength: 3, example: EUR }
         created_at: { type: string, format: date-time }
+        role: { type: string, enum: [owner, editor, viewer], readOnly: true, description: "The caller's role (listings only)" }
+        person_id: { type: string, format: uuid, readOnly: true, description: "The person the caller is in this workspace" }
+
+    SharedEntry:
+      type: object
+      description: Accounts another workspace shares with the caller. `id` works as workspaceId in the read routes a share may use (ADR-0012); every answer covers the shared accounts only.
+      required: [id, shared_by, access, default_currency, account_ids, edit_account_ids]
+      properties:
+        id: { type: string, format: uuid }
+        shared_by: { type: string, description: "Name of the person who shares" }
+        access: { type: string, enum: [view, edit], description: "edit when at least one account may be edited" }
+        default_currency: { type: string }
+        account_ids:
+          type: array
+          items: { type: string, format: uuid }
+        edit_account_ids:
+          type: array
+          description: Accounts whose bookings the caller may categorise, annotate and mark as transfer
+          items: { type: string, format: uuid }
+
+    WorkspaceList:
+      type: object
+      required: [workspaces] # `shared` is always sent; servers before 0.5 do not know it
+      properties:
+        workspaces:
+          type: array
+          items: { $ref: "#/components/schemas/Workspace" }
+        shared:
+          type: array
+          items: { $ref: "#/components/schemas/SharedEntry" }
+
+    Member:
+      type: object
+      required: [user_id, name, role, joined_at]
+      properties:
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, description: "Only for owners and for the caller's own entry" }
+        role: { type: string, enum: [owner, editor, viewer] }
+        person_id: { type: string, format: uuid }
+        joined_at: { type: string, format: date-time }
+
+    MemberList:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items: { $ref: "#/components/schemas/Member" }
+
+    MemberUpdateRequest:
+      type: object
+      properties:
+        role: { type: string, enum: [owner, editor, viewer] }
+        person_id: { type: string, description: "Empty string clears the link" }
+
+    SharedAccount:
+      type: object
+      required: [account_id, access]
+      properties:
+        account_id: { type: string, format: uuid }
+        access: { type: string, enum: [view, edit] }
+
+    Share:
+      type: object
+      required: [id, name, email, access, accounts, created_at]
+      properties:
+        id: { type: string, format: uuid, description: "User id of the recipient" }
+        name: { type: string }
+        email: { type: string }
+        access: { type: string, enum: [view, edit], description: "edit when at least one account may be edited" }
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/SharedAccount" }
+        created_at: { type: string, format: date-time }
+
+    ShareList:
+      type: object
+      required: [shares]
+      properties:
+        shares:
+          type: array
+          items: { $ref: "#/components/schemas/Share" }
+
+    ShareUpdateRequest:
+      type: object
+      properties:
+        access: { type: string, enum: [view, edit], description: "Applies to every listed account; missing keeps the current levels" }
+        account_ids:
+          type: array
+          description: The complete new list; missing keeps the current one
+          items: { type: string, format: uuid }
+
+    Invite:
+      type: object
+      required: [id, kind, created_at, expires_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [workspace, share, server, password_reset] }
+        workspace_id: { type: string, format: uuid }
+        role: { type: string, enum: [owner, editor, viewer] }
+        person_id: { type: string, format: uuid }
+        access: { type: string, enum: [view, edit] }
+        account_ids:
+          type: array
+          items: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+
+    InviteList:
+      type: object
+      required: [invites]
+      properties:
+        invites:
+          type: array
+          items: { $ref: "#/components/schemas/Invite" }
+
+    InviteCreateRequest:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [workspace, share] }
+        role: { type: string, enum: [owner, editor, viewer], description: "Workspace invites" }
+        person_id: { type: string, description: "Workspace invites: the person the new member is (optional)" }
+        access: { type: string, enum: [view, edit], description: "Share invites" }
+        account_ids:
+          type: array
+          description: Share invites
+          items: { type: string, format: uuid }
+        email: { type: string, description: "Also mail the link there (needs mail_available)" }
+
+    ServerInviteRequest:
+      type: object
+      properties:
+        email: { type: string, description: "Also mail the link there (needs mail_available)" }
+
+    PasswordResetRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string }
+
+    InviteOffer:
+      type: object
+      description: Shown exactly once; the server keeps only a hash of the secret.
+      required: [invite, secret, path, mail_sent]
+      properties:
+        invite: { $ref: "#/components/schemas/Invite" }
+        secret: { type: string }
+        path: { type: string, description: "Path of the link on this server; the secret is in the fragment", example: "/invite#..." }
+        mail_sent: { type: boolean, description: "The link was mailed; false when no address was given or sending failed" }
+
+    InviteInfo:
+      type: object
+      required: [kind, invited_by, expires_at]
+      properties:
+        kind: { type: string, enum: [workspace, share, server, password_reset] }
+        workspace_name: { type: string, description: "Workspace invites only" }
+        invited_by: { type: string }
+        role: { type: string, enum: [owner, editor, viewer] }
+        access: { type: string, enum: [view, edit] }
+        account_count: { type: integer, description: "Share invites" }
+        expires_at: { type: string, format: date-time }
+
+    InviteSecretRequest:
+      type: object
+      required: [secret]
+      properties:
+        secret: { type: string }
+
+    InviteAcceptRequest:
+      type: object
+      description: Without `email` the signed-in user joins. With it a new user is registered.
+      required: [secret]
+      properties:
+        secret: { type: string }
+        email: { type: string }
+        password: { type: string, writeOnly: true }
+        display_name: { type: string, maxLength: 40 }
+        default_currency: { type: string }
+
+    InviteAcceptResponse:
+      type: object
+      required: [kind, workspace_id, registered]
+      properties:
+        kind: { type: string, enum: [workspace, share, server] }
+        workspace_id: { type: [string, "null"], format: uuid }
+        registered: { type: boolean, description: "A new user was created and signed in" }
+
+    InvitePairRequest:
+      type: object
+      required: [secret, email, password, register, name]
+      properties:
+        secret: { type: string }
+        email: { type: string }
+        password: { type: string, writeOnly: true }
+        register: { type: boolean, description: "true registers a new user, false signs in an existing one" }
+        display_name: { type: string, maxLength: 40 }
+        default_currency: { type: string }
+        name: { type: string, maxLength: 64, description: "Device name" }
+        platform: { type: string, enum: [ios, android, other] }
+        model: { type: string }
+        app_version: { type: string }
+        public_key: { type: string, description: "As in POST /devices/pair" }
+
+    InvitePairResponse:
+      type: object
+      required: [device, token, kind, workspace_id]
+      properties:
+        device: { $ref: "#/components/schemas/Device" }
+        token: { type: string, description: "Device bearer token (omrd_...), returned exactly once" }
+        kind: { type: string, enum: [workspace, share, server] }
+        workspace_id: { type: [string, "null"], format: uuid }
+
+    AdminUser:
+      type: object
+      required: [id, email, role, display_name, created_at, workspace_count]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role: { type: string, enum: [admin, user] }
+        display_name: { type: string }
+        disabled_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        workspace_count: { type: integer }
+
+    AdminUserList:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUser" }
+
+    PasswordChangeRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password: { type: string, writeOnly: true }
+        new_password: { type: string, writeOnly: true, minLength: 10 }
+
+    PasswordResetRedeemRequest:
+      type: object
+      required: [secret, new_password]
+      properties:
+        secret: { type: string }
+        new_password: { type: string, writeOnly: true, minLength: 10 }
 
     Person:
       type: object
@@ -103,13 +391,14 @@ components:
       type: object
       required: [id, workspace_id, connection_id, name, account_type, currency, balance_minor, created_at, updated_at]
       properties:
+        move: { $ref: "#/components/schemas/MoveResult", description: "Only in the answer to a move" }
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         connection_id: { type: string, format: uuid }
         external_id: { type: string }
         name: { type: string }
         iban_masked: { type: string, example: "DE89 **** **** **** 3000" }
-        account_type: { type: string, enum: [checking, savings, card, cash, brokerage_cash] }
+        account_type: { type: string, enum: [checking, savings, card, credit_card, wallet, cash, brokerage_cash] }
         currency: { type: string, example: EUR }
         balance_minor: { type: integer, format: int64, description: "Balance in minor units (e.g. cents)" }
         balance_updated_at: { type: string, format: date-time }
@@ -118,7 +407,8 @@ components:
         product: { type: string, readOnly: true, description: "The bank's product name of the account, if reported" }
         nickname: { type: string, description: "User-chosen display name; wins over derived names and survives syncs" }
         group_name: { type: string, description: "User-defined group; missing when the group is derived from the account type" }
-        bank_logo: { type: string, readOnly: true, description: "Server path of the bank's stored logo (GET with the usual credentials); missing when none is stored" }
+        brand: { type: string, readOnly: true, description: "Company a card is co-branded with; clients title such a card with its product name instead of the bank" }
+        bank_logo: { type: string, readOnly: true, description: "Server path of the logo (GET with the usual credentials): the card brand's or the bank's, under bank-logos or merchant-logos (an .svg path is a brand mark); missing when none is known" }
         hidden: { type: boolean, description: "Folded away in overviews; still synced and analysed" }
         sort_order: { type: integer, description: "Manual order, ascending" }
         last_transaction_at: { type: string, format: date-time, readOnly: true, description: "Newest booking date, linked sources included; missing when the account has no transactions" }
@@ -168,6 +458,7 @@ components:
         counterparty_iban_masked: { type: string }
         merchant_logo: { type: string, description: "API path of the recognised merchant's logo (an .svg path is a brand mark)" }
         remittance_info: { type: string }
+        note: { type: string, description: "The user's own text; syncs never touch it" }
         status: { type: string, enum: [booked, pending] }
         category_id: { type: string, format: uuid }
         contract_id: { type: string, format: uuid }
@@ -261,6 +552,7 @@ components:
       type: object
       required: [id, workspace_id, provider, name, status, has_config, created_at, updated_at]
       properties:
+        move: { $ref: "#/components/schemas/MoveResult", description: "Only in the answer to a move" }
         id: { type: string, format: uuid }
         workspace_id: { type: string, format: uuid }
         provider: { type: string, enum: [enable_banking, fints, manual_import, finanzguru_xlsx, csv] }
@@ -571,7 +863,7 @@ components:
       properties:
         month: { type: string, example: "2026-11" }
         currency: { type: string }
-        category_id: { type: string, format: uuid, description: "absent for uncategorised spending" }
+        category_id: { type: string, description: "absent for uncategorised spending; the merged category's key in a combined view" }
         category_name: { type: string }
         outflow_minor: { type: integer, format: int64 }
 
@@ -782,7 +1074,16 @@ components:
         workspace_id: { type: string, format: uuid }
         action: { type: string, example: device.paired }
         detail: { type: string }
+        actor_name: { type: string, description: "Who did it (workspace listing only)" }
         created_at: { type: string, format: date-time }
+
+    AuditEventList:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEvent" }
 
     WorkspaceCreateRequest:
       type: object
@@ -823,7 +1124,7 @@ components:
       description: Partial update; omitted fields stay unchanged.
       properties:
         name: { type: string }
-        account_type: { type: string }
+        account_type: { type: string, description: "Set by hand; later syncs keep it" }
         person_id: { type: string, description: "Person UUID; empty string clears the assignment" }
         nickname: { type: string, description: "Display name; empty string clears it" }
         hidden: { type: boolean }
@@ -840,11 +1141,234 @@ components:
           items: { type: string, format: uuid }
           description: Account IDs in the wanted order; unlisted accounts follow after them
 
+    ViewSource:
+      type: object
+      description: One source of a combined view. `id` is the workspace id; a share comes without the workspace's name.
+      required: [id, kind, access, default_currency]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [workspace, share] }
+        name: { type: string }
+        workspace_kind: { type: string }
+        shared_by: { type: string }
+        access: { type: string, description: "The caller's role, or view/edit of a share" }
+        default_currency: { type: string }
+
+    CombinedView:
+      type: object
+      description: The caller's saved selection of workspaces and shares, shown together (ADR-0013). It stores no financial data and grants no access; `sources` lists only what the caller may see now.
+      required: [id, name, target_currency, start, sources, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "Empty: clients show their word for the total" }
+        target_currency: { type: string }
+        start: { type: boolean, description: "Opened first; at most one per user" }
+        sources:
+          type: array
+          items: { $ref: "#/components/schemas/ViewSource" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CombinedViewList:
+      type: object
+      required: [views]
+      properties:
+        views:
+          type: array
+          items: { $ref: "#/components/schemas/CombinedView" }
+
+    CombinedViewRequest:
+      type: object
+      required: [source_ids]
+      properties:
+        name: { type: string, maxLength: 60 }
+        target_currency: { type: string, description: "Default: the first source's currency" }
+        start: { type: boolean }
+        source_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Workspace ids and ids of shared entries available to the caller
+          items: { type: string, format: uuid }
+
+    ViewCategory:
+      type: object
+      description: Categories of all sources with the same name, merged
+      required: [key, name]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        icon: { type: string }
+        color: { type: string }
+
+    ViewAccount:
+      type: object
+      required: [source_id, account]
+      properties:
+        source_id: { type: string, format: uuid }
+        account: { $ref: "#/components/schemas/Account" }
+
+    ViewAccountList:
+      type: object
+      required: [accounts]
+      properties:
+        accounts:
+          type: array
+          items: { $ref: "#/components/schemas/ViewAccount" }
+
+    ViewTransaction:
+      type: object
+      required: [source_id, transaction, transfer]
+      properties:
+        source_id: { type: string, format: uuid }
+        transaction: { $ref: "#/components/schemas/Transaction" }
+        category: { $ref: "#/components/schemas/ViewCategory" }
+        transfer: { type: boolean, description: "Counts as a transfer in this view" }
+        partner: { $ref: "#/components/schemas/ViewTransferPartner" }
+
+    ViewTransferPartner:
+      type: object
+      description: The matching booking in another source of the view
+      required: [source_id, transaction_id, reason]
+      properties:
+        source_id: { type: string, format: uuid }
+        transaction_id: { type: string, format: uuid }
+        reason: { type: string, enum: [confirmed, iban, name, text] }
+
+    ViewTransfer:
+      type: object
+      required: [from, to]
+      properties:
+        from: { $ref: "#/components/schemas/ViewTransaction" }
+        to: { $ref: "#/components/schemas/ViewTransaction" }
+        reason: { type: string, enum: [confirmed, iban, name, text], description: "Absent for suggestions and rejected pairs" }
+
+    ViewTransferList:
+      type: object
+      description: Transfers between the sources of a view, computed for this view and never stored on a booking (newest 200 of each kind)
+      required: [matched, suggestions, rejected]
+      properties:
+        matched:
+          type: array
+          items: { $ref: "#/components/schemas/ViewTransfer" }
+        suggestions:
+          type: array
+          description: Same amount within 3 days but no second sign; they keep counting until confirmed
+          items: { $ref: "#/components/schemas/ViewTransfer" }
+        rejected:
+          type: array
+          items: { $ref: "#/components/schemas/ViewTransfer" }
+
+    ViewTransferDecisionRequest:
+      type: object
+      required: [from_id, to_id, decision]
+      properties:
+        from_id: { type: string, format: uuid, description: "The outgoing booking" }
+        to_id: { type: string, format: uuid, description: "The incoming booking" }
+        decision: { type: string, enum: [confirmed, rejected, auto], description: "auto forgets an earlier decision" }
+
+    ViewTransferCounts:
+      type: object
+      required: [matched, suggested]
+      properties:
+        matched: { type: integer }
+        suggested: { type: integer }
+
+    ViewTransactionPage:
+      type: object
+      required: [transactions, total, limit, offset]
+      properties:
+        transactions:
+          type: array
+          items: { $ref: "#/components/schemas/ViewTransaction" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    ViewContract:
+      type: object
+      required: [source_id, contract, monthly_minor, transfer]
+      properties:
+        source_id: { type: string, format: uuid }
+        contract: { $ref: "#/components/schemas/Contract" }
+        category: { $ref: "#/components/schemas/ViewCategory" }
+        monthly_minor: { type: integer, format: int64, description: "Amount per month in the target currency, 0 without an exchange rate" }
+        transfer: { type: boolean, description: "Only moves money between sources of this view; not in the totals" }
+
+    ViewContractList:
+      type: object
+      required: [contracts, target_currency, missing_currencies, monthly_expenses_minor, monthly_income_minor]
+      properties:
+        contracts:
+          type: array
+          items: { $ref: "#/components/schemas/ViewContract" }
+        target_currency: { type: string }
+        missing_currencies:
+          type: array
+          items: { type: string }
+        monthly_expenses_minor: { type: integer, format: int64 }
+        monthly_income_minor: { type: integer, format: int64 }
+
+    ViewSourceTotal:
+      type: object
+      description: What one source adds to the total, in the target currency
+      required: [source_id, cash_minor, portfolio_minor, total_minor, accounts_count]
+      properties:
+        source_id: { type: string, format: uuid }
+        cash_minor: { type: integer, format: int64 }
+        portfolio_minor: { type: integer, format: int64 }
+        total_minor: { type: integer, format: int64 }
+        accounts_count: { type: integer }
+
+    ViewSummary:
+      type: object
+      description: Balances, income and spending of all sources in the target currency (today's exchange rates)
+      required: [view, net_worth, by_source, monthly, by_category, balance_history, transfers, missing_currencies]
+      properties:
+        view: { $ref: "#/components/schemas/CombinedView" }
+        net_worth: { $ref: "#/components/schemas/ConsolidatedNetWorth" }
+        by_source:
+          type: array
+          items: { $ref: "#/components/schemas/ViewSourceTotal" }
+        monthly:
+          type: array
+          items: { $ref: "#/components/schemas/MonthlyCashflow" }
+        by_category:
+          type: array
+          items: { $ref: "#/components/schemas/MonthlyCategorySpend" }
+        balance_history:
+          type: array
+          items: { $ref: "#/components/schemas/MonthlyBalance" }
+        transfers: { $ref: "#/components/schemas/ViewTransferCounts" }
+        missing_currencies:
+          type: array
+          description: Currencies left out because no exchange rate is known
+          items: { type: string }
+
     MoveTargetRequest:
       type: object
       required: [target_workspace_id]
       properties:
         target_workspace_id: { type: string, format: uuid }
+
+    MoveResult:
+      type: object
+      description: What moving accounts to another workspace changes. Bookings keep their categories by name.
+      required: [dry_run, accounts, transactions, categorized, categories_matched, categories_created, contracts_cleared, persons_cleared, account_persons_cleared, transfers_reopened, shares_ended, links_split, connection_moved]
+      properties:
+        dry_run: { type: boolean }
+        accounts: { type: integer }
+        transactions: { type: integer }
+        categorized: { type: integer, description: Moving bookings that keep their category }
+        categories_matched: { type: array, items: { type: string }, description: Categories the target already has }
+        categories_created: { type: array, items: { type: string }, description: "Categories added to the target, parents included" }
+        contracts_cleared: { type: integer, description: Bookings that lose their contract }
+        persons_cleared: { type: integer, description: Bookings that lose their person }
+        account_persons_cleared: { type: integer, description: Accounts that lose their person }
+        transfers_reopened: { type: integer, description: "Internal transfers, on both sides, that count as income or spending again" }
+        shares_ended: { type: integer, description: People who lose access to a moving account }
+        links_split: { type: integer }
+        connection_moved: { type: boolean, description: The bank connection moves along }
 
     AccountMergeRequest:
       type: object
@@ -862,6 +1386,7 @@ components:
         contract_id: { type: string, description: "Contract UUID; empty string clears it" }
         person_id: { type: string, description: "Person UUID; empty string clears it" }
         counterparty_name: { type: string }
+        note: { type: string, maxLength: 500, description: "Empty string clears it" }
         is_internal_transfer: { type: boolean }
 
     CategoryCreateRequest:
@@ -1248,10 +1773,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [initialized, registration_enabled, demo_mode, demo_sandbox, demo_hide_badge]
+                required: [initialized, registration_enabled, registration_mode, mail_available, demo_mode, demo_sandbox, demo_hide_badge]
                 properties:
                   initialized: { type: boolean }
-                  registration_enabled: { type: boolean }
+                  registration_enabled: { type: boolean, description: "Anyone can register now (open mode, or no user exists yet)" }
+                  registration_mode: { type: string, enum: [invite, open] }
+                  mail_available: { type: boolean, description: "The server can send mail: show \"forgot password\" and the invite's email field" }
+                  mobile_web: { type: boolean, description: "The app's web version is part of this server, at /m/" }
                   demo_mode: { type: boolean }
                   demo_sandbox: { type: boolean }
                   demo_hide_badge: { type: boolean }
@@ -1271,6 +1799,7 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 10 }
+                display_name: { type: string, maxLength: 40 }
                 workspace_name: { type: string }
                 default_currency: { type: string }
       responses:
@@ -1285,7 +1814,7 @@ paths:
                   user: { $ref: "#/components/schemas/User" }
                   workspace: { $ref: "#/components/schemas/Workspace" }
         "403":
-          description: Registration is locked (OMERTA_DISABLE_REGISTRATION=true)
+          description: The server is invite-only (OMERTA_REGISTRATION=invite)
 
   /api/v1/auth/login:
     post:
@@ -1314,6 +1843,10 @@ paths:
                   user: { $ref: "#/components/schemas/User" }
         "401":
           description: Invalid credentials
+        "403":
+          description: The account is disabled
+        "429":
+          description: Too many attempts from this address or for this account; see Retry-After
 
   /api/v1/auth/demo-login:
     post:
@@ -1357,6 +1890,614 @@ paths:
             application/json:
               schema:
                 { $ref: "#/components/schemas/Principal" }
+    patch:
+      operationId: updateMe
+      tags: [account]
+      summary: Change how other people see the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [display_name]
+              properties:
+                display_name: { type: string, maxLength: 40 }
+      responses:
+        "200":
+          description: Principal details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Principal" }
+
+  /api/v1/auth/me/password:
+    post:
+      operationId: changePassword
+      tags: [account]
+      summary: "Change the own password (current one required); other browser sessions end"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordChangeRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "400":
+          description: "New password too short"
+        "403":
+          description: "Current password is wrong, or device without elevation"
+
+  /api/v1/auth/password-reset:
+    post:
+      operationId: requestPasswordReset
+      tags: [account]
+      summary: "Mail a reset link; the answer is the same for known and unknown addresses"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetRequest" }
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "503":
+          description: The server cannot send mail
+
+  /api/v1/admin/ai:
+    get:
+      operationId: getAISettings
+      tags: [admin]
+      summary: "AI provider of this server (instance admin)"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AISettings" }
+    put:
+      operationId: updateAISettings
+      tags: [admin]
+      summary: "Save the AI provider; active at once"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AISettingsRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AISettings" }
+        "400":
+          description: Invalid settings
+    delete:
+      operationId: deleteAISettings
+      tags: [admin]
+      summary: "Remove the saved provider and return to the environment"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AISettings" }
+
+  /api/v1/admin/ai/test:
+    post:
+      operationId: testAISettings
+      tags: [admin]
+      summary: "Categorize a made-up booking with unsaved settings"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AISettingsRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AITestResult" }
+        "400":
+          description: Invalid settings
+        "502":
+          description: The provider refused; the error says why
+
+  /api/v1/admin/ai/models:
+    post:
+      operationId: listAIModels
+      tags: [admin]
+      summary: "Ask the provider for its models, with unsaved settings"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AISettingsRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AIModelList" }
+        "400":
+          description: Invalid settings
+        "502":
+          description: The provider refused; the error says why
+
+  /api/v1/admin/mail/test:
+    post:
+      operationId: sendTestMail
+      tags: [admin]
+      summary: "Send a test mail to the instance admin"
+      responses:
+        "200":
+          description: Sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "502":
+          description: The mail server refused; the error says why
+        "503":
+          description: Mail is not configured
+
+  /api/v1/auth/password-reset/redeem:
+    post:
+      operationId: redeemPasswordReset
+      tags: [account]
+      summary: "Set a new password with a reset link; every session ends"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordResetRedeemRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "400":
+          description: "New password too short"
+        "404":
+          description: "The invite is unknown, used, revoked or expired"
+        "429":
+          description: "Rate limited per address and per invite"
+
+  /api/v1/invites/lookup:
+    post:
+      operationId: lookupInvite
+      tags: [members]
+      summary: "Describe an invite to its holder (the secret stays out of the URL)"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteSecretRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteInfo" }
+        "404":
+          description: "The invite is unknown, used, revoked or expired"
+        "429":
+          description: "Rate limited per address and per invite"
+
+  /api/v1/invites/accept:
+    post:
+      operationId: acceptInvite
+      tags: [members]
+      summary: "Join with the signed-in user, or register a new user and sign in"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteAcceptRequest" }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteAcceptResponse" }
+        "400":
+          description: "Registration data is not valid"
+        "401":
+          description: "Not signed in and no registration data"
+        "404":
+          description: "The invite is unknown, used, revoked or expired"
+        "409":
+          description: "The email is registered, or the user already has access"
+        "429":
+          description: "Rate limited per address and per invite"
+
+  /api/v1/invites/pair:
+    post:
+      operationId: pairInvite
+      tags: [members]
+      summary: "App: register or sign in, join and pair the phone in one step"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InvitePairRequest" }
+      responses:
+        "201":
+          description: "Joined and paired"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitePairResponse" }
+        "400":
+          description: "Registration or device data is not valid"
+        "401":
+          description: "Invalid credentials"
+        "404":
+          description: "The invite is unknown, used, revoked or expired"
+        "409":
+          description: "The email is registered, or the user already has access"
+        "429":
+          description: "Rate limited per address and per invite"
+
+  /api/v1/admin/users:
+    get:
+      operationId: listUsers
+      tags: [admin]
+      summary: "List the users of this server (instance admin)"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserList" }
+        "403":
+          description: "Not the instance admin"
+
+  /api/v1/admin/users/{userId}:
+    patch:
+      operationId: updateUser
+      tags: [admin]
+      summary: Disable or re-enable a user (instance admin); disabling ends every session at once
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [disabled]
+              properties:
+                disabled: { type: boolean }
+      responses:
+        "200":
+          description: The users after the change
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserList" }
+        "409":
+          description: The caller's own account
+    delete:
+      operationId: deleteUser
+      tags: [admin]
+      summary: "Delete a user with their memberships, shares and private workspaces (instance admin)"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "User deleted"
+        "409":
+          description: "Own account, or last owner of a shared workspace"
+
+  /api/v1/admin/users/{userId}/reset-link:
+    post:
+      operationId: createPasswordResetLink
+      tags: [admin]
+      summary: "Create a single-use link to set a new password, valid 24 hours (instance admin)"
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "201":
+          description: "Link, shown once"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteOffer" }
+
+  /api/v1/admin/invites:
+    get:
+      operationId: listServerInvites
+      tags: [admin]
+      summary: "List open invites for new users of this server (instance admin)"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteList" }
+    post:
+      operationId: createServerInvite
+      tags: [admin]
+      summary: "Invite a new user who gets only their own private workspace (instance admin)"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerInviteRequest" }
+      responses:
+        "201":
+          description: "Invite, secret shown once"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteOffer" }
+
+  /api/v1/admin/invites/{inviteId}:
+    delete:
+      operationId: revokeServerInvite
+      tags: [admin]
+      summary: "Revoke an open server invite (instance admin)"
+      parameters:
+        - name: inviteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Invite revoked"
+
+  /api/v1/workspaces/{workspaceId}/members:
+    get:
+      operationId: listMembers
+      tags: [members]
+      summary: "List the members of a workspace (every member)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberList" }
+
+  /api/v1/workspaces/{workspaceId}/members/{userId}:
+    patch:
+      operationId: updateMember
+      tags: [members]
+      summary: "Change role or person of a member (owner, critical)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberUpdateRequest" }
+      responses:
+        "200":
+          description: "The members after the change"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MemberList" }
+        "403":
+          description: "Not an owner, or device without elevation (`elevation_required`)"
+        "409":
+          description: "Last owner, or the person belongs to another member"
+    delete:
+      operationId: removeMember
+      tags: [members]
+      summary: "Remove a member and revoke their API tokens for the workspace (owner, critical)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Member removed"
+        "403":
+          description: "Not an owner, or device without elevation (`elevation_required`)"
+        "409":
+          description: "Last owner"
+
+  /api/v1/workspaces/{workspaceId}/members/me:
+    delete:
+      operationId: leaveWorkspace
+      tags: [members]
+      summary: "Leave a workspace (every member, critical)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Left"
+        "409":
+          description: "The last owner cannot leave"
+
+  /api/v1/workspaces/{workspaceId}/shares:
+    get:
+      operationId: listShares
+      tags: [members]
+      summary: "List who sees single accounts of this workspace (owner)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShareList" }
+
+  /api/v1/workspaces/{workspaceId}/shares/{shareId}:
+    patch:
+      operationId: updateShare
+      tags: [members]
+      summary: "Change access or accounts of a share (owner, critical)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: shareId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ShareUpdateRequest" }
+      responses:
+        "200":
+          description: "The shares after the change"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShareList" }
+        "403":
+          description: "Not an owner, or device without elevation (`elevation_required`)"
+    delete:
+      operationId: deleteShare
+      tags: [members]
+      summary: "End a share (owner)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: shareId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Share ended"
+
+  /api/v1/workspaces/{workspaceId}/shares/me:
+    delete:
+      operationId: leaveShare
+      tags: [members]
+      summary: "Give up what this workspace shares with the caller"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Share given up"
+
+  /api/v1/workspaces/{workspaceId}/invites:
+    get:
+      operationId: listInvites
+      tags: [members]
+      summary: "List open invites of a workspace (owner)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteList" }
+    post:
+      operationId: createInvite
+      tags: [members]
+      summary: "Invite someone as member, or share single accounts (owner, critical)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InviteCreateRequest" }
+      responses:
+        "201":
+          description: "Invite, secret shown once"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InviteOffer" }
+        "403":
+          description: "Not an owner, or device without elevation (`elevation_required`)"
+
+  /api/v1/workspaces/{workspaceId}/invites/{inviteId}:
+    delete:
+      operationId: revokeInvite
+      tags: [members]
+      summary: "Revoke an open invite (owner)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: inviteId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "204":
+          description: "Invite revoked"
+
+  /api/v1/workspaces/{workspaceId}/audit-events:
+    get:
+      operationId: listWorkspaceAuditEvents
+      tags: [members]
+      summary: "List member, share and invite changes of a workspace, newest first (owner)"
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditEventList" }
 
   /api/v1/auth/me/preferences:
     get:
@@ -1398,6 +2539,259 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/views:
+    get:
+      operationId: listViews
+      summary: The signed-in user's combined views (not available to API tokens)
+      responses:
+        "200":
+          description: Views with the sources the user may see now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CombinedViewList" }
+    post:
+      operationId: createView
+      summary: Save a combined view of workspaces and shares
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CombinedViewRequest" }
+      responses:
+        "201":
+          description: View saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CombinedView" }
+        "400":
+          description: Invalid name, currency or a source the user cannot see
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "409":
+          description: Too many views
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}:
+    put:
+      operationId: updateView
+      summary: Replace a combined view
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CombinedViewRequest" }
+      responses:
+        "200":
+          description: View saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CombinedView" }
+        "400":
+          description: Invalid name, currency or a source the user cannot see
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    delete:
+      operationId: deleteView
+      summary: Delete a combined view; its sources are untouched
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: View deleted
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}/summary:
+    get:
+      operationId: getViewSummary
+      summary: Balances, income and spending across the sources of a view
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: months
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 60, default: 12 }
+      responses:
+        "200":
+          description: Summary in the target currency
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewSummary" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}/accounts:
+    get:
+      operationId: listViewAccounts
+      summary: Accounts across the sources of a view
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Accounts with their source
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewAccountList" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}/transactions:
+    get:
+      operationId: listViewTransactions
+      summary: Bookings across the sources of a view, newest first
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: source_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: account_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: category
+          in: query
+          description: Key of a merged category, or `uncategorized`
+          schema: { type: string }
+        - name: search
+          in: query
+          schema: { type: string }
+        - name: flow
+          in: query
+          schema: { type: string, enum: [income, expenses] }
+        - name: exclude_transfers
+          in: query
+          schema: { type: boolean }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Page of bookings
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewTransactionPage" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}/contracts:
+    get:
+      operationId: listViewContracts
+      summary: Contracts across the sources of a view
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Contracts and their monthly totals
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewContractList" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}/transfers:
+    get:
+      operationId: listViewTransfers
+      summary: Matched, suggested and rejected transfers between the sources of a view
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Transfers of this view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewTransferList" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+    put:
+      operationId: decideViewTransfer
+      summary: Confirm or reject a pair of bookings for the signed-in user (changes no booking)
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ViewTransferDecisionRequest" }
+      responses:
+        "200":
+          description: Decision stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "400":
+          description: Not a transfer between two sources of this view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /api/v1/system/status:
     get:
@@ -1634,19 +3028,13 @@ paths:
   /api/v1/workspaces:
     get:
       operationId: listWorkspaces
-      summary: List accessible workspaces
+      summary: List the caller's workspaces with their role, and what others share with them
       responses:
         "200":
           description: Workspace list
           content:
             application/json:
-              schema:
-                type: object
-                required: [workspaces]
-                properties:
-                  workspaces:
-                    type: array
-                    items: { $ref: "#/components/schemas/Workspace" }
+              schema: { $ref: "#/components/schemas/WorkspaceList" }
     post:
       operationId: createWorkspace
       summary: Create a new workspace with kind (personal, business, household)
@@ -1856,6 +3244,32 @@ paths:
               schema:
                 { $ref: "#/components/schemas/Account" }
 
+  /api/v1/workspaces/{workspaceId}/accounts/{accountId}/move/preview:
+    post:
+      operationId: previewMoveAccount
+      summary: What moving this account would change; nothing is written (session admin on both workspaces)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: accountId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveTargetRequest" }
+      responses:
+        "200":
+          description: Same numbers as the move itself
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/MoveResult" }
+
   /api/v1/workspaces/{workspaceId}/accounts/{accountId}/unlink:
     post:
       operationId: unlinkAccount
@@ -2058,7 +3472,7 @@ paths:
   /api/v1/workspaces/{workspaceId}/transactions/{transactionId}:
     patch:
       operationId: updateTransaction
-      summary: Update transaction classification (scope admin)
+      summary: Update a booking (editors and owners; recipients of an editing share may change category, note and transfer flag)
       parameters:
         - name: workspaceId
           in: path
@@ -2617,6 +4031,32 @@ paths:
               schema:
                 { $ref: "#/components/schemas/Connection" }
 
+  /api/v1/workspaces/{workspaceId}/connections/{connectionId}/move/preview:
+    post:
+      operationId: previewMoveConnection
+      summary: What moving this connection would change; nothing is written (session admin on both workspaces)
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: connectionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveTargetRequest" }
+      responses:
+        "200":
+          description: Same numbers as the move itself
+          content:
+            application/json:
+              schema:
+                { $ref: "#/components/schemas/MoveResult" }
+
   /api/v1/workspaces/{workspaceId}/connections/enable-banking/generate-key:
     post:
       operationId: generateEnableBankingKey
@@ -2919,6 +4359,8 @@ paths:
             application/json:
               schema:
                 { $ref: "#/components/schemas/SyncRun" }
+        "429":
+          description: The bank connection's daily budget is used up; see Retry-After
 
   /api/v1/workspaces/{workspaceId}/connections/{connectionId}/sync-runs:
     get:

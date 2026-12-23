@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -23,7 +24,7 @@ const (
 // HashPassword hashes a plaintext password with Argon2id and a random 16-byte salt.
 func HashPassword(password string) (string, error) {
 	if len(password) < minPassLen {
-		return "", fmt.Errorf("password must be at least %d characters", minPassLen)
+		return "", inputError("password must be at least %d characters", minPassLen)
 	}
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -39,6 +40,16 @@ func HashPassword(password string) (string, error) {
 		base64.RawStdEncoding.EncodeToString(hash),
 	), nil
 }
+
+// unknownUserHash is a hash no password matches, with the parameters of real ones.
+var unknownUserHash = sync.OnceValue(func() string {
+	raw, err := generateRandomToken(32)
+	if err != nil {
+		return ""
+	}
+	h, _ := HashPassword(raw)
+	return h
+})
 
 // VerifyPassword checks a plaintext password against a PHC-formatted Argon2id hash.
 func VerifyPassword(password, encoded string) (bool, error) {

@@ -90,12 +90,24 @@ func (s *Service) RedeemPairing(ctx context.Context, codeOrSecret string, reg De
 	if lookup == "" {
 		return nil, "", store.ErrPairingInvalid
 	}
+	dev, raw, err := newDevice(reg)
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := s.store.RedeemDevicePairing(ctx, lookup, dev, time.Now().UTC()); err != nil {
+		return nil, "", err
+	}
+	return dev, raw, nil
+}
+
+// newDevice validates the client's registration data and mints the raw device token.
+func newDevice(reg DeviceRegistration) (*domain.Device, string, error) {
 	name := strings.TrimSpace(reg.Name)
 	if name == "" {
-		return nil, "", errors.New("device name is required")
+		return nil, "", inputError("device name is required")
 	}
 	if utf8.RuneCountInString(name) > maxDeviceNameLength {
-		return nil, "", fmt.Errorf("device name must be at most %d characters", maxDeviceNameLength)
+		return nil, "", inputError("device name must be at most %d characters", maxDeviceNameLength)
 	}
 	pub := strings.TrimSpace(reg.PublicKey)
 	if pub != "" {
@@ -108,7 +120,7 @@ func (s *Service) RedeemPairing(ctx context.Context, codeOrSecret string, reg De
 		return nil, "", err
 	}
 	raw := deviceTokenPrefix + randPart
-	dev := &domain.Device{
+	return &domain.Device{
 		Name:        name,
 		Platform:    normalizePlatform(reg.Platform),
 		Model:       truncate(strings.TrimSpace(reg.Model), maxDeviceNameLength),
@@ -116,11 +128,7 @@ func (s *Service) RedeemPairing(ctx context.Context, codeOrSecret string, reg De
 		TokenHash:   HashToken(raw),
 		TokenPrefix: raw[:12],
 		PublicKey:   pub,
-	}
-	if _, err := s.store.RedeemDevicePairing(ctx, lookup, dev, time.Now().UTC()); err != nil {
-		return nil, "", err
-	}
-	return dev, raw, nil
+	}, raw, nil
 }
 
 func (s *Service) authenticateDeviceToken(ctx context.Context, rawToken string) (*Principal, error) {
@@ -132,7 +140,7 @@ func (s *Service) authenticateDeviceToken(ctx context.Context, rawToken string) 
 		return nil, ErrTokenRevoked
 	}
 	u, err := s.store.GetUserByID(ctx, dev.UserID)
-	if err != nil {
+	if err != nil || u.DisabledAt != nil {
 		return nil, ErrUnauthorized
 	}
 	_ = s.store.TouchDevice(ctx, dev.ID, time.Now().UTC())
@@ -141,6 +149,7 @@ func (s *Service) authenticateDeviceToken(ctx context.Context, rawToken string) 
 		UserID:        u.ID,
 		Email:         u.Email,
 		UserRole:      u.Role,
+		DisplayName:   u.DisplayName,
 		AllWorkspaces: true,
 		DeviceID:      dev.ID,
 		Scopes:        append([]string(nil), DeviceScopes...),

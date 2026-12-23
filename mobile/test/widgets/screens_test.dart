@@ -50,6 +50,9 @@ void main() {
     await settle(tester);
     expect(find.text('Bank connections'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Security & app lock'), 200, scrollable: find.byType(Scrollable).first);
+    // Clear of the navigation bar, which covers the lower edge.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await settle(tester);
     await tester.tap(find.text('Security & app lock'));
     await settle(tester);
     expect(find.text('PAIRED DEVICES'), findsOneWidget);

@@ -462,6 +462,7 @@ func (s *Server) handleImportWorkspaceBackupJSON(w http.ResponseWriter, r *http.
 			CounterpartyName:       bt.CounterpartyName,
 			CounterpartyIBANMasked: bt.CounterpartyIBANMasked,
 			RemittanceInfo:         bt.RemittanceInfo,
+			Note:                   bt.Note,
 			Status:                 bt.Status,
 			CategoryID:             remapOptionalID(bt.CategoryID, catIDMap),
 			ContractID:             remapOptionalID(bt.ContractID, contractIDMap),

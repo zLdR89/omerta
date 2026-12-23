@@ -26,7 +26,7 @@
 
 ## Try the Live Demo in 10 Seconds
 
-Spin up a completely isolated, deterministic demo environment with 2 workspaces (`Personal` EUR + `Nordic Studio UG` EUR/USD), 8 accounts, ~350 synthetic transactions, budgets, recurring contracts with price-increase alerts, depot holdings, and an automatic IBAN merge suggestion:
+Spin up a completely isolated, deterministic demo environment with 2 workspaces (`Personal` EUR + `Nordic Studio UG` EUR/USD), an account shared by a second person, a combined view of all of them, 8 accounts, ~350 synthetic transactions, budgets, recurring contracts with price-increase alerts, depot holdings, and an automatic IBAN merge suggestion:
 
 ```bash
 docker compose -f docker-compose.demo.yml up
@@ -50,6 +50,9 @@ make demo
   - **FinTS 3.0 / HBCI (German Banks):** Direct read-only MT940 fetch with interactive SCA/pushTAN support — banking PINs are **never** stored on disk or in the database.
   - **Historical Migration & Deduplication:** Drag-and-drop **Finanzguru `.xlsx`**, generic **Bank CSV**, and **Trade Republic / Brokerage Portfolio CSV** importers with automatic **IBAN-hash Account Merge** and overlap deduplication.
 - **Multi-Workspace & Household Attribution:** Separate `personal`, `business`, and `household` workspaces with multi-currency support (e.g., EUR + USD), per-person attribution (`Alex`, `Sam`, `Household`), and 1-click account reassignment with automatic AES-256-GCM AAD re-encryption.
+- **Several People, Private by Default:** Everyone has their own workspace. Share a whole one with roles (owner, editor, viewer) or only single accounts, by link or QR code; no mail server needed, SMTP optional.
+- **Everything Together:** An optional combined view adds up the workspaces and shared accounts you pick and nets out transfers between them, without copying or mixing anything.
+- **On the Phone:** Native Android/iOS app (Flutter) and the same app in the browser at `/m/`, served by your own server.
 - **Personal Finance Intelligence:**
   - **Dashboard & Free-to-Spend Forecast:** Net liquidity, upcoming fixed obligations (7–90 day horizon), total net worth (cash + portfolio).
   - **Contracts & Price Alerts:** Heuristic recurring-bill detector, price-increase alerts, and cancellation-deadline reminders.
@@ -57,7 +60,7 @@ make demo
   - **Proactive Webhook Alerts:** Deduplicated alerts for consent expiry, price hikes, cancellation deadlines, and budget breaches with native presets for **Home Assistant**, **ntfy**, **Matrix**, and custom JSON webhooks.
 - **AI-Native & Privacy-First:**
   - Built-in **Read-Only MCP Server** (`/mcp` HTTP JSON-RPC + `omerta mcp stdio`) with single- or multi-workspace scoped tokens (`list_workspaces`, `list_accounts`, `query_transactions`, `spending_summary`, `list_contracts`, `detect_price_increases`, `cashflow_forecast`, `budget_status`, `portfolio_summary`).
-  - Optional OpenAI-compatible `/v1` AI client (local Ollama or cloud LLMs) for single & batch category suggestions, strictly gated behind a configurable **PII Redaction Layer** (`strict`, `balanced`, `full`, or `disabled`).
+  - Optional AI provider, set up in the UI: any OpenAI-compatible URL (Ollama, LM Studio, OpenRouter, ...), OpenAI, Claude or Gemini, with your own prompt, for single & batch category suggestions, strictly gated behind a configurable **PII Redaction Layer** (`strict`, `balanced`, `full`, or `disabled`).
 - **Zero Lock-In & Hardened Security:**
   - 1-click **UTF-8 CSV Transactions Export** (formula-injection sanitized) and **Secret-Free Workspace JSON Backup**.
   - AES-256-GCM encryption at rest (`OMERTA_MASTER_KEY`), Argon2id passwords, `HttpOnly`/`SameSite=Lax` sessions, per-IP auth rate limiting, CSRF `Origin`/`Sec-Fetch-Site` guard, strict `script-src 'self'` CSP, cloud-metadata SSRF protection, and automated CI security gates (`govulncheck`, `gosec`, `npm audit`, `gitleaks`).
@@ -76,11 +79,11 @@ docker run -d --name omerta -p 127.0.0.1:8080:8080 \
   --env-file omerta.env -v omerta-data:/data ghcr.io/zldr89/omerta:latest
 ```
 
-**From source:**
+**From source** (Go, Node.js; Flutter only for the app at `/m/`):
 
 ```bash
 export OMERTA_MASTER_KEY="$(openssl rand -base64 32)"
-make build-static
+make build-static              # or: make web-build app-web-build && go build -o bin/omerta ./cmd/omerta
 ./bin/omerta serve
 # Open http://127.0.0.1:8080
 ```

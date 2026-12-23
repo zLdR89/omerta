@@ -18,7 +18,7 @@ class WelcomeScreen extends ConsumerStatefulWidget {
 }
 
 class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
-  final _server = TextEditingController();
+  final _server = TextEditingController(text: webOrigin ?? '');
   String? _serverError;
   bool _demoBusy = false;
 

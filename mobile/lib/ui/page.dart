@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/omerta_theme.dart';
 import 'adaptive.dart';
 import 'glass.dart';
+import 'top_bar.dart';
 
 /// Standard scrolling page: collapsing large title (iOS) / medium top app bar
 /// (Android), or an optional global [topBar] with compact page title row,
@@ -21,6 +22,7 @@ class OmertaPage extends StatelessWidget {
     this.showBack,
     this.glow = false,
     this.maxContentWidth = 860,
+    this.pinnedActions,
   });
 
   final String title;
@@ -40,6 +42,9 @@ class OmertaPage extends StatelessWidget {
   final bool? showBack;
   final bool glow;
   final double maxContentWidth;
+
+  /// Actions of the slim bar that stays once the [topBar] has scrolled away; null shows sync and the bell.
+  final List<Widget>? pinnedActions;
 
   @override
   Widget build(BuildContext context) {
@@ -99,12 +104,62 @@ class OmertaPage extends StatelessWidget {
         child: scroll,
       );
     }
+    if (topBar != null) {
+      scroll = _PinnedBar(title: title, actions: pinnedActions, threshold: showTitle ? 100 : 56, child: scroll);
+    }
     return Scaffold(
       body: Stack(
         children: [
           if (glow) const Positioned.fill(child: CanvasGlow()),
           Positioned.fill(
             child: MediaQuery.removePadding(context: context, removeBottom: true, child: scroll),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows [CompactTopBar] over [child] once its list has scrolled past [threshold].
+class _PinnedBar extends StatefulWidget {
+  const _PinnedBar({required this.title, required this.actions, required this.threshold, required this.child});
+  final String title;
+  final List<Widget>? actions;
+  final double threshold;
+  final Widget child;
+
+  @override
+  State<_PinnedBar> createState() => _PinnedBarState();
+}
+
+class _PinnedBarState extends State<_PinnedBar> {
+  bool _shown = false;
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+      final shown = n.metrics.pixels > widget.threshold;
+      if (shown != _shown) setState(() => _shown = shown);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: Stack(
+        children: [
+          Positioned.fill(child: widget.child),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: _shown
+                  ? CompactTopBar(title: widget.title, actions: widget.actions)
+                  : const SizedBox(width: double.infinity),
+            ),
           ),
         ],
       ),

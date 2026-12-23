@@ -52,8 +52,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
 
   // ---------------------------------------------------------------- Hero
   [
-    'v0.4.0 — Flutter mobile app, linked accounts &amp; interactive browser demo',
-    'v0.4.0 — Flutter-Mobile-App, verknüpfte Konten &amp; interaktive Browser-Demo',
+    'v0.5.0 — Shared workspaces, combined view &amp; your own AI provider',
+    'v0.5.0 — Gemeinsame Workspaces, Gesamtansicht &amp; eigener KI-Anbieter',
   ],
   ['data-decrypt>Your bank data.</span>', 'data-decrypt>Deine Bankdaten.</span>'],
   ['data-decrypt>Your hardware.</span>', 'data-decrypt>Deine Hardware.</span>'],
@@ -82,8 +82,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
     'Omerta-Dashboard, aufgenommen in der deterministischen --clean-ui-Demo.',
   ],
   [
-    'alt="Omerta installable PWA on a phone in dark mode (synthetic demo data)"',
-    'alt="Omerta als installierbare PWA auf einem Smartphone im dunklen Design (synthetische Demodaten)"',
+    'alt="Omerta mobile app in dark mode (synthetic demo data)"',
+    'alt="Omerta Mobile-App im dunklen Design (synthetische Demodaten)"',
   ],
   ['<span class="badge-raw">Contains PII</span>', '<span class="badge-raw">Enthält PII</span>'],
   ['<span class="badge-working">Redacting</span>', '<span class="badge-working">Schwärze …</span>'],
@@ -317,8 +317,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
   ['</svg> Shipped', '</svg> Erschienen'],
   ['>Now · <span', '>Jetzt · <span'],
   [
-    'Open source on GitHub with multi-arch GHCR images and checksummed binaries. Multi-bank hub, Web PWA, read-only MCP with PII redaction, digests, ECB FX net worth, backup &amp; restore.',
-    'Open Source auf GitHub mit Multi-Arch-Images auf GHCR und Binaries mit Prüfsummen. Hub für mehrere Banken, Web-PWA, lesender MCP mit PII-Schwärzung, Übersichten, Gesamtvermögen in EZB-Kursen, Backup &amp; Wiederherstellung.',
+    'Open source on GitHub with multi-arch GHCR images and checksummed binaries. Multi-bank hub, Web PWA, shared workspaces, combined view, AI provider of your choice, read-only MCP with PII redaction, backup &amp; restore.',
+    'Open Source auf GitHub mit Multi-Arch-Images auf GHCR und Binaries mit Prüfsummen. Hub für mehrere Banken, Web-PWA, gemeinsame Workspaces, Gesamtansicht, KI-Anbieter nach Wahl, lesender MCP mit PII-Schwärzung, Backup &amp; Wiederherstellung.',
   ],
   ['</svg> Next', '</svg> Als Nächstes'],
   ['>Public demo &amp; community</h3>', '>Öffentliche Demo &amp; Community</h3>'],

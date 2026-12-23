@@ -213,7 +213,7 @@ func TestMoveAccountAcrossWorkspacesNoDuplicateSync(t *testing.T) {
 	}
 
 	// Move 1st account to ws2 -> connection must NOT be cloned!
-	if err := st.MoveAccountToWorkspace(ctx, ws1.ID, accts1[0].ID, ws2.ID, reencrypt); err != nil {
+	if _, err := st.MoveAccountToWorkspace(ctx, ws1.ID, accts1[0].ID, ws2.ID, reencrypt, false); err != nil {
 		t.Fatalf("move acct 1: %v", err)
 	}
 	c1, _ := st.ListConnections(ctx, ws1.ID)
@@ -248,13 +248,13 @@ func TestMoveAccountAcrossWorkspacesNoDuplicateSync(t *testing.T) {
 	}
 
 	// Move split account back to ws1 -> must work even though connection lives in ws1!
-	if err := st.MoveAccountToWorkspace(ctx, ws2.ID, accts1[0].ID, ws1.ID, reencrypt); err != nil {
+	if _, err := st.MoveAccountToWorkspace(ctx, ws2.ID, accts1[0].ID, ws1.ID, reencrypt, false); err != nil {
 		t.Fatalf("move back to ws1: %v", err)
 	}
 
 	// Now move ALL 3 accounts one-by-one from ws1 -> ws2.
 	for _, a := range accts1 {
-		if err := st.MoveAccountToWorkspace(ctx, ws1.ID, a.ID, ws2.ID, reencrypt); err != nil {
+		if _, err := st.MoveAccountToWorkspace(ctx, ws1.ID, a.ID, ws2.ID, reencrypt, false); err != nil {
 			t.Fatalf("move account %s to ws2: %v", a.ExternalID, err)
 		}
 	}

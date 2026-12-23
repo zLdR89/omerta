@@ -50,6 +50,25 @@ flutter build apk --debug
   colour-vision-deficiency separation and contrast on both surfaces; re-check
   when changing them.
 
+## App in the browser (`/m/`)
+
+`tool/build_server_web.sh` (or `make app-web-build`) builds the app into `web/dist/m/`, which
+the server embeds and serves at `/m/`. Run it after `make web-build`, which empties `web/dist/`.
+Fonts and CanvasKit come from the server; its CSP allows no other host. Without this build the
+server answers 404 there and does not offer the link. The interactive demo on the landing page
+is a separate build (`tool/build_web_demo.sh`).
+
+Differences to the native app: no camera scanner (use the invite link or the short code) and no
+biometric key, so critical actions (invites, roles, bank connections) are done in the web UI or
+the native app.
+
+## Links
+
+- `omerta://pair?url=…&secret=…` pairs the phone with a signed-in user.
+- `omerta://invite?url=…&secret=…` opens an invite: a new phone registers or signs in and is
+  paired in the same step, a paired one joins with its user. The scanner also reads the QR code
+  of the web link `https://<server>/invite#<secret>`.
+
 ## Release builds
 
 ### Android
@@ -79,12 +98,12 @@ flutter build ipa --release --dart-define=OMERTA_DEMO_URL=https://…
 
 Upload `build/ios/ipa/*.ipa` with Transporter or `xcrun altool`, then distribute via
 TestFlight. Check on a real device: Face ID prompt for the device key (Secure
-Enclave), QR scanning, the `omerta://` pairing link and the Enable Banking in-app
+Enclave), QR scanning, the `omerta://` pairing and invite links and the Enable Banking in-app
 browser return (`omerta://enable-banking/callback`).
 
 ## Security model
 
-See ADR-0009. The app stores only its device token (Keychain / Android Keystore via
+See ADR-0009, and ADR-0012 for roles and shared accounts. The app stores only its device token (Keychain / Android Keystore via
 `flutter_secure_storage`) and a salted PIN hash. Admin actions require a fresh
 biometric signature from a hardware-bound P-256 key; the server grants a 5-minute
 elevation and records it in the audit log. Android sets `FLAG_SECURE` and disables

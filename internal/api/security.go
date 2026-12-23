@@ -16,6 +16,7 @@ import (
 const (
 	defaultAuthRateLimit       = 20
 	defaultAuthRateWindow      = time.Minute
+	inviteAttemptLimit         = 10
 	maxRateLimiterTrackedHosts = 4096
 )
 
@@ -61,8 +62,7 @@ func (l *authRateLimiter) Allow(key string, now time.Time) (allowed bool, retryA
 			}
 		}
 		if len(l.buckets) >= maxRateLimiterTrackedHosts {
-			// Hard cap prevents unbounded memory growth under spoofed-IP floods.
-			l.buckets = make(map[string]rateBucket)
+			l.evict()
 		}
 	}
 
@@ -80,6 +80,23 @@ func (l *authRateLimiter) Allow(key string, now time.Time) (allowed bool, retryA
 	b.count++
 	l.buckets[key] = b
 	return true, 0
+}
+
+// evict keeps memory bounded under floods. Addresses that have used up their limit go last,
+// so a flood does not hand them a fresh one.
+func (l *authRateLimiter) evict() {
+	room := maxRateLimiterTrackedHosts / 8
+	for _, blocked := range []bool{false, true} {
+		for k, b := range l.buckets {
+			if room == 0 {
+				return
+			}
+			if (b.count >= l.limit) == blocked {
+				delete(l.buckets, k)
+				room--
+			}
+		}
+	}
 }
 
 // SetAuthRateLimit customizes the per-IP authentication rate limiter (primarily for tests).
@@ -153,6 +170,17 @@ func (s *Server) isTrustedProxy(a netip.Addr) bool {
 // walked right-to-left and the first non-trusted address is used, so clients cannot
 // spoof their key by prepending fake entries.
 func (s *Server) clientIPKey(r *http.Request) string {
+	host := s.clientIP(r)
+	// One IPv6 customer has at least a /64 to pick addresses from.
+	if a, err := netip.ParseAddr(host); err == nil && a.Unmap().Is6() {
+		if p, err := a.WithZone("").Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return host
+}
+
+func (s *Server) clientIP(r *http.Request) string {
 	remote := remoteHost(r)
 	if len(s.trustedProxies) == 0 {
 		return remote

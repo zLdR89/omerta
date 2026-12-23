@@ -9,11 +9,27 @@ import (
 
 // User represents a local Omerta user account.
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	Role         string    `json:"role"` // "admin" or "user"
-	CreatedAt    time.Time `json:"created_at"`
+	ID           string `json:"id"`
+	Email        string `json:"email"`
+	PasswordHash string `json:"-"`
+	Role         string `json:"role"` // "admin" or "user"
+	// DisplayName is shown to people the user shares with; see Name.
+	DisplayName string `json:"display_name"`
+	// DisabledAt blocks sign-in, pairing and tokens while set.
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// Name is how other people see the user: the display name, else the part of the email
+// before the @ (never the full address).
+func (u User) Name() string {
+	if n := strings.TrimSpace(u.DisplayName); n != "" {
+		return n
+	}
+	if i := strings.IndexByte(u.Email, '@'); i > 0 {
+		return u.Email[:i]
+	}
+	return "Omerta"
 }
 
 // Session represents an authenticated HTTP cookie session.
@@ -32,6 +48,9 @@ type Workspace struct {
 	Kind            string    `json:"kind"` // "personal", "business", "household"
 	DefaultCurrency string    `json:"default_currency"`
 	CreatedAt       time.Time `json:"created_at"`
+	// Role and PersonID describe the caller's membership (filled by listings only).
+	Role     string  `json:"role,omitempty"`
+	PersonID *string `json:"person_id,omitempty"`
 }
 
 // NormalizeWorkspaceKind validates and normalizes a workspace kind (defaults to "personal").
@@ -64,7 +83,90 @@ type WorkspaceMember struct {
 	WorkspaceID string    `json:"workspace_id"`
 	UserID      string    `json:"user_id"`
 	Role        string    `json:"role"` // "owner", "editor", "viewer"
+	PersonID    *string   `json:"person_id,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Workspace roles.
+const (
+	RoleOwner  = "owner"
+	RoleEditor = "editor"
+	RoleViewer = "viewer"
+)
+
+// ValidRole reports whether r is a workspace role.
+func ValidRole(r string) bool { return r == RoleOwner || r == RoleEditor || r == RoleViewer }
+
+// Invite kinds.
+const (
+	InviteWorkspace     = "workspace"
+	InviteShare         = "share"
+	InviteServer        = "server"
+	InvitePasswordReset = "password_reset"
+)
+
+// Access levels of an account share.
+const (
+	AccessView = "view"
+	AccessEdit = "edit"
+)
+
+// Invite is a single-use offer to join a workspace, see shared accounts, get an account on
+// this server or set a new password. SecretHash is never exposed.
+type Invite struct {
+	ID          string     `json:"id"`
+	Kind        string     `json:"kind"`
+	SecretHash  string     `json:"-"`
+	WorkspaceID *string    `json:"workspace_id,omitempty"`
+	Role        string     `json:"role,omitempty"`
+	PersonID    *string    `json:"person_id,omitempty"`
+	Access      string     `json:"access,omitempty"`
+	AccountIDs  []string   `json:"account_ids,omitempty"`
+	UserID      *string    `json:"-"`
+	CreatedBy   string     `json:"-"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	UsedAt      *time.Time `json:"-"`
+	RevokedAt   *time.Time `json:"-"`
+}
+
+// Member is a workspace member with the user's name.
+type Member struct {
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	// Email is only filled for owners and for the member themselves.
+	Email    string    `json:"email,omitempty"`
+	Role     string    `json:"role"`
+	PersonID *string   `json:"person_id,omitempty"`
+	JoinedAt time.Time `json:"joined_at"`
+}
+
+// SharedAccount is one account of a share with its access level.
+type SharedAccount struct {
+	AccountID string `json:"account_id"`
+	Access    string `json:"access"`
+}
+
+// Share lists what one user outside the workspace may see (the owner's side of a share).
+// ID is the recipient's user id: there is one share per workspace and recipient.
+type Share struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Email     string          `json:"email"`
+	Access    string          `json:"access"`
+	Accounts  []SharedAccount `json:"accounts"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+// SharedEntry is the recipient's side: one entry per sharing workspace. ID is the
+// workspace the accounts live in and works in the workspace routes a share may use.
+type SharedEntry struct {
+	ID              string   `json:"id"`
+	SharedBy        string   `json:"shared_by"`
+	Access          string   `json:"access"`
+	DefaultCurrency string   `json:"default_currency"`
+	AccountIDs      []string `json:"account_ids"`
+	EditAccountIDs  []string `json:"edit_account_ids"`
 }
 
 // Connection represents a read-only banking or import connection.
@@ -94,7 +196,7 @@ type Account struct {
 	IBANMasked       string     `json:"iban_masked,omitempty"`
 	IBANHash         string     `json:"-"`
 	IdentityHash     string     `json:"-"`
-	AccountType      string     `json:"account_type"` // "checking", "savings", "card", "cash", "brokerage_cash"
+	AccountType      string     `json:"account_type"` // "checking", "savings", "card", "credit_card", "wallet", "cash", "brokerage_cash"
 	Currency         string     `json:"currency"`
 	BalanceMinor     int64      `json:"balance_minor"`
 	BalanceUpdatedAt *time.Time `json:"balance_updated_at,omitempty"`
@@ -107,7 +209,10 @@ type Account struct {
 	Nickname string `json:"nickname,omitempty"`
 	// GroupName is a user-defined group; empty means derived from the account type.
 	GroupName string `json:"group_name,omitempty"`
-	// BankLogo is the server path of the bank's stored logo, if Omerta has one.
+	// Brand is the company a card is co-branded with (derived, read-only); such a card is
+	// known by its product name instead of the issuing bank.
+	Brand string `json:"brand,omitempty"`
+	// BankLogo is the server path of the card brand's or bank's logo, if Omerta has one.
 	BankLogo string `json:"bank_logo,omitempty"`
 	// Hidden accounts are folded away in overviews but keep syncing and stay in analytics.
 	Hidden bool `json:"hidden"`
@@ -157,8 +262,10 @@ type Transaction struct {
 	CounterpartyName       string     `json:"counterparty_name,omitempty"`
 	CounterpartyIBANMasked string     `json:"counterparty_iban_masked,omitempty"`
 	// MerchantLogo is the API path of the recognised merchant's logo, if any.
-	MerchantLogo       string  `json:"merchant_logo,omitempty"`
-	RemittanceInfo     string  `json:"remittance_info,omitempty"`
+	MerchantLogo   string `json:"merchant_logo,omitempty"`
+	RemittanceInfo string `json:"remittance_info,omitempty"`
+	// Note is the user's own text; syncs never touch it.
+	Note               string  `json:"note,omitempty"`
 	Status             string  `json:"status"` // "booked", "pending"
 	CategoryID         *string `json:"category_id,omitempty"`
 	ContractID         *string `json:"contract_id,omitempty"`
@@ -176,6 +283,33 @@ type Transaction struct {
 	RawPayloadEncrypted string    `json:"-"`
 	CreatedAt           time.Time `json:"created_at"`
 	UpdatedAt           time.Time `json:"updated_at"`
+}
+
+// MoveResult says what moving accounts to another workspace changes; a preview (DryRun)
+// returns the same numbers without changing anything.
+type MoveResult struct {
+	DryRun       bool `json:"dry_run"`
+	Accounts     int  `json:"accounts"`
+	Transactions int  `json:"transactions"`
+	// Categorized counts moving bookings that keep their category (matched by name).
+	Categorized int `json:"categorized"`
+	// CategoriesMatched exist in the target already; CategoriesCreated are added there,
+	// parents included.
+	CategoriesMatched []string `json:"categories_matched"`
+	CategoriesCreated []string `json:"categories_created"`
+	// ContractsCleared and PersonsCleared count bookings that lose their contract or person;
+	// AccountPersonsCleared counts accounts that lose theirs.
+	ContractsCleared      int `json:"contracts_cleared"`
+	PersonsCleared        int `json:"persons_cleared"`
+	AccountPersonsCleared int `json:"account_persons_cleared"`
+	// TransfersReopened counts internal transfers, on both sides, that count as income or
+	// spending again because their other side ends up in the other workspace.
+	TransfersReopened int `json:"transfers_reopened"`
+	// SharesEnded counts people who lose access to a moving account.
+	SharesEnded int `json:"shares_ended"`
+	LinksSplit  int `json:"links_split"`
+	// ConnectionMoved reports whether the bank connection moves along.
+	ConnectionMoved bool `json:"connection_moved"`
 }
 
 // Duplicate states of a transaction.
@@ -324,14 +458,16 @@ type DevicePairing struct {
 // AuditEvent is an append-only record of a security-relevant action (pairing, revocation, elevation, admin action).
 // Detail never contains secrets.
 type AuditEvent struct {
-	ID          string    `json:"id"`
-	UserID      string    `json:"user_id"`
-	ActorKind   string    `json:"actor_kind"` // "session", "device", "system"
-	DeviceID    *string   `json:"device_id,omitempty"`
-	WorkspaceID *string   `json:"workspace_id,omitempty"`
-	Action      string    `json:"action"`
-	Detail      string    `json:"detail"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID          string  `json:"id"`
+	UserID      string  `json:"user_id"`
+	ActorKind   string  `json:"actor_kind"` // "session", "device", "system"
+	DeviceID    *string `json:"device_id,omitempty"`
+	WorkspaceID *string `json:"workspace_id,omitempty"`
+	Action      string  `json:"action"`
+	Detail      string  `json:"detail"`
+	// ActorName is filled by the workspace audit listing.
+	ActorName string    `json:"actor_name,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // NotificationChannel configures a proactive alert destination (Home Assistant, ntfy, Matrix, Custom).
@@ -511,4 +647,57 @@ type TransactionFilter struct {
 	Limit        int
 	Offset       int
 	Unlimited    bool
+}
+
+// Kinds of ViewSource.
+const (
+	SourceWorkspace = "workspace"
+	SourceShare     = "share"
+)
+
+// ViewSource is one source of a combined view: a workspace the user is a member of, or the
+// accounts of a workspace shared with them (then without the workspace's name).
+type ViewSource struct {
+	ID              string `json:"id"` // workspace id
+	Kind            string `json:"kind"`
+	Name            string `json:"name,omitempty"`
+	WorkspaceKind   string `json:"workspace_kind,omitempty"`
+	SharedBy        string `json:"shared_by,omitempty"`
+	Access          string `json:"access"` // role, or view/edit of a share
+	DefaultCurrency string `json:"default_currency"`
+}
+
+// CombinedView is a user's saved selection of sources (Plan 18, ADR-0013). It stores no
+// financial data and grants no access.
+type CombinedView struct {
+	ID             string       `json:"id"`
+	UserID         string       `json:"-"`
+	Name           string       `json:"name"` // empty: clients show "Total"
+	TargetCurrency string       `json:"target_currency"`
+	Start          bool         `json:"start"`
+	SourceIDs      []string     `json:"-"`
+	Sources        []ViewSource `json:"sources"` // only those accessible now
+	CreatedAt      time.Time    `json:"created_at"`
+	UpdatedAt      time.Time    `json:"updated_at"`
+}
+
+// TransferSide is a booking as the matching of transfers across sources sees it.
+type TransferSide struct {
+	ID               string
+	SourceID         string
+	AccountID        string
+	Date             time.Time
+	AmountMinor      int64
+	Currency         string
+	Counterparty     string
+	CounterpartyIBAN string // masked
+	Text             string
+	Flagged          bool // a transfer within its own workspace already
+	ContractID       string
+}
+
+// TransferDecision is a user's answer to a pair of bookings: a transfer or not.
+type TransferDecision struct {
+	OutID, InID string
+	Confirmed   bool
 }

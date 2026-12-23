@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/context';
@@ -19,6 +19,9 @@ let mockAuthState = {
     demo_hide_badge: false,
   },
   principal: { kind: 'session', user_id: 'u1', email: 'demo@omerta.local', role: 'admin' },
+  sharedWorkspaces: [],
+  views: [],
+  activeView: null,
   workspaces: [{ id: 'w1', name: 'Personal', kind: 'personal', default_currency: 'EUR', created_at: '2026-01-01' }],
   activeWorkspace: { id: 'w1', name: 'Personal', kind: 'personal', default_currency: 'EUR', created_at: '2026-01-01' },
   setActiveWorkspaceId: vi.fn(),
@@ -74,9 +77,8 @@ describe('Layout demo badge visibility', () => {
   });
 });
 
-describe('Layout sidebar and person filter', () => {
-  it('collapses the sidebar to an icon rail and offers the global person filter', async () => {
-    const { fireEvent } = await import('@testing-library/react');
+describe('Layout sidebar and switcher', () => {
+  it('collapses the sidebar to an icon rail', () => {
     render(
       <ThemeProvider>
         <I18nProvider>
@@ -86,7 +88,7 @@ describe('Layout sidebar and person filter', () => {
         </I18nProvider>
       </ThemeProvider>
     );
-    expect(screen.getByLabelText('Person')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Switch workspace or person: Personal · All/ }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
     expect(screen.getByRole('button', { name: 'Expand' })).toBeInTheDocument();
   });

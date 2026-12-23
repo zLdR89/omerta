@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -97,6 +98,12 @@ func (s *Server) handleCreateGlobalToken(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		primaryWS = wsList[0].ID
+		for _, ws := range wsList {
+			if ws.Role == domain.RoleOwner {
+				primaryWS = ws.ID
+				break
+			}
+		}
 	}
 	// Verify admin access on primary workspace and every requested workspace_id.
 	if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, primaryWS, auth.ScopeAdmin); err != nil {
@@ -197,7 +204,7 @@ func (s *Server) handleCreateNotificationChannel(w http.ResponseWriter, r *http.
 		return
 	}
 	if req.WorkspaceID != nil && strings.TrimSpace(*req.WorkspaceID) != "" {
-		if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, strings.TrimSpace(*req.WorkspaceID), auth.ScopeAdmin); err != nil {
+		if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, strings.TrimSpace(*req.WorkspaceID), auth.ScopeReadAnalytics); err != nil {
 			writeError(w, http.StatusForbidden, "forbidden workspace_id")
 			return
 		}
@@ -284,7 +291,7 @@ func (s *Server) handleUpdateNotificationChannel(w http.ResponseWriter, r *http.
 			existing.WorkspaceID = nil
 		} else {
 			v := strings.TrimSpace(*req.WorkspaceID)
-			if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, v, auth.ScopeAdmin); err != nil {
+			if err := s.authSvc.AuthorizeWorkspace(r.Context(), p, v, auth.ScopeReadAnalytics); err != nil {
 				writeError(w, http.StatusForbidden, "forbidden workspace_id")
 				return
 			}
@@ -437,11 +444,8 @@ func (s *Server) handleCreateBudget(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if req.PersonID != nil && strings.TrimSpace(*req.PersonID) != "" {
-		if _, err := s.store.GetPerson(r.Context(), wsID, strings.TrimSpace(*req.PersonID)); err != nil {
-			writeError(w, http.StatusBadRequest, "person_id does not belong to workspace")
-			return
-		}
+	if !s.checkRefs(w, r, wsID, workspaceRefs{category: &req.CategoryID, person: req.PersonID}) {
+		return
 	}
 	b := &domain.Budget{
 		WorkspaceID:       wsID,
@@ -481,6 +485,9 @@ func (s *Server) handleUpdateBudget(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !s.checkRefs(w, r, wsID, workspaceRefs{category: req.CategoryID}) {
 		return
 	}
 	if req.CategoryID != nil && strings.TrimSpace(*req.CategoryID) != "" {
@@ -567,7 +574,8 @@ func (s *Server) handleBudgetStatus(w http.ResponseWriter, r *http.Request) {
 // ---------------- AI Batch Category Suggestions (Human-in-the-Loop) ----------------
 
 func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Request) {
-	if s.aiCli == nil || s.aiCli.Mode() == privacy.ModeDisabled {
+	aiNow := s.ai.Load()
+	if !aiNow.enabled() {
 		writeError(w, http.StatusServiceUnavailable, privacy.ErrAIDisabled.Error())
 		return
 	}
@@ -608,11 +616,21 @@ func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Req
 		Reason           string `json:"reason,omitempty"`
 	}
 	out := make([]batchItem, 0, len(txs))
+	// Slow local models: answer with what is there before the server's write timeout.
+	ctx, cancel := context.WithTimeout(r.Context(), 100*time.Second)
+	defer cancel()
+	var lastErr error
+	failedInRow := 0
 	for _, tx := range txs {
-		sugg, err := s.aiCli.SuggestCategory(r.Context(), tx, cats)
+		sugg, err := aiNow.client.SuggestCategory(ctx, tx, cats)
 		if err != nil {
+			lastErr = err
+			if failedInRow++; failedInRow == 3 || ctx.Err() != nil {
+				break // the provider is down or misconfigured
+			}
 			continue
 		}
+		failedInRow = 0
 		out = append(out, batchItem{
 			TransactionID:    tx.ID,
 			CounterpartyName: tx.CounterpartyName,
@@ -623,6 +641,10 @@ func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Req
 			Confidence:       sugg.Confidence,
 			Reason:           sugg.Reason,
 		})
+	}
+	if len(out) == 0 && lastErr != nil {
+		writeAIError(w, lastErr)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"suggestions": out})
 }
@@ -739,6 +761,9 @@ func (s *Server) handleCreateHolding(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	secID := strings.TrimSpace(req.SecurityID)
+	if !s.checkRefs(w, r, wsID, workspaceRefs{person: req.PersonID, account: req.AccountID, security: &secID}) {
+		return
+	}
 	if secID == "" {
 		if strings.TrimSpace(req.ISIN) == "" || strings.TrimSpace(req.SecurityName) == "" {
 			writeError(w, http.StatusBadRequest, "either security_id or (isin + security_name) is required")
@@ -766,12 +791,6 @@ func (s *Server) handleCreateHolding(w http.ResponseWriter, r *http.Request) {
 	mv := req.MarketValueMinor
 	if mv == 0 && req.LastPriceMinor > 0 {
 		mv = domain.MultiplyMicrosByMinor(req.QuantityMicros, req.LastPriceMinor)
-	}
-	if req.PersonID != nil && strings.TrimSpace(*req.PersonID) != "" {
-		if _, err := s.store.GetPerson(r.Context(), wsID, strings.TrimSpace(*req.PersonID)); err != nil {
-			writeError(w, http.StatusBadRequest, "person_id does not belong to workspace")
-			return
-		}
 	}
 	h := &domain.Holding{
 		WorkspaceID:      wsID,
@@ -807,11 +826,8 @@ func (s *Server) handleUpdateHolding(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.PersonID != nil && strings.TrimSpace(*req.PersonID) != "" {
-		if _, err := s.store.GetPerson(r.Context(), wsID, strings.TrimSpace(*req.PersonID)); err != nil {
-			writeError(w, http.StatusBadRequest, "person_id does not belong to workspace")
-			return
-		}
+	if !s.checkRefs(w, r, wsID, workspaceRefs{person: req.PersonID, account: req.AccountID, security: &req.SecurityID}) {
+		return
 	}
 	h := &domain.Holding{
 		ID:               holdingID,
@@ -878,6 +894,10 @@ func (s *Server) handleImportPortfolioCSV(w http.ResponseWriter, r *http.Request
 		if payload.PersonID != nil {
 			personID = payload.PersonID
 		}
+	}
+
+	if !s.checkRefs(w, r, wsID, workspaceRefs{person: personID}) {
+		return
 	}
 
 	rows, err := importer.ParsePortfolioCSV(bytes.NewReader(csvBytes), defaultCur)

@@ -10,6 +10,7 @@ import '../api/transport.dart';
 import 'api.dart';
 import 'app_info.dart';
 import 'device_keys.dart';
+import 'preferences.dart';
 import 'session.dart';
 
 /// Parsed `omerta://pair?url=<server>&secret=<secret>` link from the web QR code.
@@ -28,6 +29,47 @@ class PairingLink {
   }
 }
 
+/// Invite to a workspace, to shared accounts or to a server. Read from the QR code or link
+/// (`https://<server>/invite#<secret>`) or from the deep link the invite page opens
+/// (`omerta://invite?url=<server>&secret=<secret>`).
+class InviteLink {
+  const InviteLink(this.server, this.secret);
+  final Uri server;
+  final String secret;
+
+  static InviteLink? parse(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null) return null;
+    if (uri.scheme == 'omerta' && uri.host == 'invite') {
+      return of(uri.queryParameters['url'], uri.queryParameters['secret']);
+    }
+    if (!uri.path.endsWith('/invite')) return null;
+    final base = uri.path.substring(0, uri.path.length - '/invite'.length);
+    return of('${uri.scheme}://${uri.authority}$base', uri.fragment);
+  }
+
+  /// [server] may be missing in the browser version, which belongs to the server it came from.
+  static InviteLink? of(String? server, String? secret) {
+    final url = normalizeServerUrl((server ?? '').isEmpty ? webOrigin ?? '' : server!);
+    if (url == null || (secret ?? '').isEmpty) return null;
+    return InviteLink(url, secret!);
+  }
+}
+
+/// Setup page for a scanned code: pairing or invite; null when it is neither.
+String? setupLocationFor(String raw) {
+  String to(String path, Uri server, String secret) =>
+      Uri(path: path, queryParameters: {'url': server.toString(), 'secret': secret}).toString();
+  final pair = PairingLink.parse(raw);
+  if (pair != null) return to('/setup/code', pair.server, pair.secret);
+  final invite = InviteLink.parse(raw);
+  if (invite != null) return to('/setup/invite', invite.server, invite.secret);
+  return null;
+}
+
+/// Address of the server the browser version was loaded from; null in the native apps.
+String? get webOrigin => kIsWeb ? Uri.base.origin : null;
+
 /// Validates a server address. HTTPS only; plain HTTP is accepted solely for
 /// loopback/emulator hosts in debug builds (local `make demo`).
 Uri? normalizeServerUrl(String input, {bool allowInsecureLocal = kDebugMode}) {
@@ -37,7 +79,9 @@ Uri? normalizeServerUrl(String input, {bool allowInsecureLocal = kDebugMode}) {
   final uri = Uri.tryParse(text);
   if (uri == null || uri.host.isEmpty || uri.hasQuery || uri.hasFragment || uri.userInfo.isNotEmpty) return null;
   final local = uri.host == 'localhost' || uri.host == '127.0.0.1' || (!kIsWeb && uri.host == '10.0.2.2');
-  if (uri.scheme == 'http' && !(allowInsecureLocal && local)) return null;
+  // The browser version already runs on that address.
+  final own = kIsWeb && uri.origin == webOrigin;
+  if (uri.scheme == 'http' && !(allowInsecureLocal && local) && !own) return null;
   if (uri.scheme != 'https' && uri.scheme != 'http') return null;
   final path = uri.path.endsWith('/') ? uri.path.substring(0, uri.path.length - 1) : uri.path;
   return uri.replace(path: path);
@@ -58,7 +102,16 @@ class PairingFailure implements Exception {
   String toString() => 'PairingFailure($kind, $detail)';
 }
 
-enum PairingFailureKind { invalidServer, unreachable, invalidCode, demoUnavailable, unknown }
+enum PairingFailureKind {
+  invalidServer,
+  unreachable,
+  invalidCode,
+  demoUnavailable,
+  invalidInvite,
+  wrongPassword,
+  accountConflict,
+  unknown,
+}
 
 final deviceKeysProvider = Provider<DeviceKeyService>((ref) => HardwareDeviceKeyService());
 
@@ -80,6 +133,75 @@ class PairingService {
     required String deviceName,
     required String keyPrompt,
     bool demo = false,
+  }) => _connect(
+    server: server,
+    keyPrompt: keyPrompt,
+    demo: demo,
+    statusKinds: const {401: PairingFailureKind.invalidCode, 404: PairingFailureKind.invalidCode},
+    redeem: (api, publicKey) async {
+      final r = await api.redeemDevicePairing(
+        body: RedeemDevicePairingRequest(
+          secret: secret,
+          code: code,
+          name: _deviceName(deviceName),
+          platform: AppInfo.platform,
+          model: AppInfo.model,
+          appVersion: AppInfo.version,
+          publicKey: publicKey,
+        ),
+      );
+      return (token: r.token, device: r.device, workspaceId: null);
+    },
+  );
+
+  /// Accepts an invite on a phone that is not connected yet: registers or signs in, joins
+  /// and pairs in one step.
+  Future<ServerSession> pairInvite({
+    required InviteLink link,
+    required bool register,
+    required String email,
+    required String password,
+    String? displayName,
+    required String deviceName,
+    required String keyPrompt,
+  }) => _connect(
+    server: link.server,
+    keyPrompt: keyPrompt,
+    statusKinds: const {
+      401: PairingFailureKind.wrongPassword,
+      404: PairingFailureKind.invalidInvite,
+      409: PairingFailureKind.accountConflict,
+    },
+    redeem: (api, publicKey) async {
+      final r = await api.pairInvite(
+        body: InvitePairRequest(
+          secret: link.secret,
+          email: email,
+          password: password,
+          register: register,
+          displayName: displayName,
+          name: _deviceName(deviceName),
+          platform: AppInfo.platform,
+          model: AppInfo.model,
+          appVersion: AppInfo.version,
+          publicKey: publicKey,
+        ),
+      );
+      return (token: r.token, device: r.device, workspaceId: r.workspaceId);
+    },
+  );
+
+  static String _deviceName(String name) => name.trim().isEmpty ? 'Omerta' : name.trim();
+
+  /// Creates the hardware key, lets [redeem] trade the secret for a device token and stores
+  /// the session. The key is deleted again when the server refuses.
+  Future<ServerSession> _connect({
+    required Uri server,
+    required String keyPrompt,
+    required Map<int, PairingFailureKind> statusKinds,
+    required Future<({String token, Device device, String? workspaceId})> Function(OmertaApi api, String? publicKey)
+    redeem,
+    bool demo = false,
   }) async {
     final serverId = ServerSession.serverIdFor(server);
     final keys = ref.read(deviceKeysProvider);
@@ -90,23 +212,12 @@ class PairingService {
       publicKey = created.value;
     }
     final api = OmertaApi(ref.read(transportFactoryProvider)(server, null));
-    final RedeemDevicePairingResponse result;
+    final ({String token, Device device, String? workspaceId}) result;
     try {
-      result = await api.redeemDevicePairing(
-        body: RedeemDevicePairingRequest(
-          secret: secret,
-          code: code,
-          name: deviceName.trim().isEmpty ? 'Omerta' : deviceName.trim(),
-          platform: AppInfo.platform,
-          model: AppInfo.model,
-          appVersion: AppInfo.version,
-          publicKey: publicKey,
-        ),
-      );
+      result = await redeem(api, publicKey);
     } on ApiException catch (e) {
       if (publicKey != null) await keys.deleteKey(alias);
-      if (e.status == 401 || e.status == 404) throw PairingFailure(PairingFailureKind.invalidCode, e.message);
-      throw PairingFailure(PairingFailureKind.unknown, e.message);
+      throw PairingFailure(statusKinds[e.status] ?? PairingFailureKind.unknown, e.message);
     } on NetworkException catch (e) {
       if (publicKey != null) await keys.deleteKey(alias);
       throw PairingFailure(PairingFailureKind.unreachable, '${e.cause}');
@@ -122,6 +233,10 @@ class PairingService {
       demo: demo,
       hasBiometricKey: result.device.hasBiometricKey,
     );
+    if (result.workspaceId != null) {
+      // Start where the invite leads to.
+      await ref.read(preferencesProvider.notifier).update((p) => p.copyWith(workspaceId: () => result.workspaceId));
+    }
     await ref.read(sessionProvider.notifier).save(session);
     return session;
   }

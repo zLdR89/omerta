@@ -10,6 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { api, type CurrencyNetWorth, type HoldingDetail } from '../lib/api';
+import { useAccess } from '../lib/access';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { formatBpsPercent, formatMinor, parseMajorToMinor } from '../lib/money';
@@ -31,6 +32,7 @@ import {
 
 export function PortfolioPage() {
   const { activeWorkspace, persons, personFilter } = useAuth();
+  const { manage } = useAccess();
   const { locale, t } = useI18n();
 
   const [loading, setLoading] = useState(true);
@@ -189,7 +191,7 @@ export function PortfolioPage() {
           <p className="text-sm text-muted-foreground">{t.phase25.portfolioSubtitle}</p>
         </div>
 
-        <div className="flex shrink-0 flex-nowrap items-center gap-2">
+        {manage && <div className="flex shrink-0 flex-nowrap items-center gap-2">
           <Button variant="outline" onClick={() => fileRef.current?.click()}>
             <Upload className="h-4 w-4" />
             <span className="hidden sm:inline">{t.phase25.importPortfolioCsv}</span>
@@ -213,7 +215,7 @@ export function PortfolioPage() {
             <Plus className="h-4 w-4" />
             <span>{t.phase25.addPosition}</span>
           </Button>
-        </div>
+        </div>}
       </div>
 
       {banner && (
@@ -321,7 +323,7 @@ export function PortfolioPage() {
                     <div className="text-[11px]">{formatBpsPercent(h.unrealized_gain_bps, locale)}</div>
                   </td>
                   <td className="py-3 px-1 sm:px-4 text-right">
-                    <ActionMenu
+                    {manage && <ActionMenu
                       label={t.phase25.positionActions}
                       items={[
                         { label: t.phase25.editPosition, icon: <Pencil className="h-3.5 w-3.5" />, onClick: () => openEditHolding(h) },
@@ -332,7 +334,7 @@ export function PortfolioPage() {
                           onClick: () => setConfirmDelete(h),
                         },
                       ]}
-                    />
+                    />}
                   </td>
                 </tr>
               ))}

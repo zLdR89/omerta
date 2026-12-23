@@ -16,5 +16,8 @@ Every contributor and AI coding agent must respect active ADRs alongside [AGENTS
 | [ADR-0009](./0009-mobile-device-auth-and-elevation.md) | Mobile Device Pairing, Per-Device Tokens, and Biometric Admin Elevation | Accepted | 2026-12-18 |
 | [ADR-0010](./0010-linked-accounts-and-duplicate-bookings.md) | Linked Accounts and Duplicate Bookings Across Sources | Accepted | 2026-12-19 |
 | [ADR-0011](./0011-optional-portal-sync-sidecar.md) | Optional Portal-Sync Sidecar for Non-PSD2 Card Issuers | Accepted | 2026-12-20 |
+| [ADR-0012](./0012-workspace-membership-shares-and-invites.md) | Workspace Membership, Account Shares and Invites | Accepted | 2026-12-22 |
+| [ADR-0013](./0013-combined-view.md) | Combined View Across Workspaces | Accepted | 2026-12-22 |
+| [ADR-0014](./0014-ai-provider-settings.md) | Instance-Wide AI Provider Settings | Accepted | 2026-12-23 |
 
 ADRs 0002–0008 record decisions that were already in effect since `v0.1.0`; they were written down retroactively before the public launch.

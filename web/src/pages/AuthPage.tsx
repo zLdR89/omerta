@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { Lock, Moon, Play, Sun } from 'lucide-react';
+import { Lock, Play } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
-import { useTheme } from '../lib/theme';
-import { Button, GlassPanel, Input } from '../components/ui';
+import { AuthShell, Field, FormError } from '../components/AuthShell';
+import { Button, Input } from '../components/ui';
 
 export function AuthPage() {
   const { authStatus, refreshSession } = useAuth();
-  const { locale, setLocale, t } = useI18n();
-  const { theme, toggleTheme } = useTheme();
+  const { t } = useI18n();
+  const tr = t.sharing.reset;
 
   const canRegister = authStatus?.registration_enabled ?? false;
   const demoMode = authStatus?.demo_mode ?? false;
@@ -24,7 +24,29 @@ export function AuthPage() {
   const [error, setError] = useState('');
 
   const effectiveMode = canRegister ? mode : 'login';
-  const wordmarkSrc = theme === 'dark' ? '/icons/wordmark-dark.svg' : '/icons/wordmark-light.svg';
+  const firstUser = !authStatus?.initialized;
+  const [forgot, setForgot] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
+
+  function switchTo(next: boolean) {
+    setForgot(next);
+    setResetSent(false);
+    setError('');
+  }
+
+  async function handleForgot(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await api.requestPasswordReset(email);
+      setResetSent(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleDemoLogin() {
     setError('');
@@ -61,37 +83,30 @@ export function AuthPage() {
     }
   }
 
+  if (forgot) {
+    return (
+      <AuthShell title={tr.requestTitle} subtitle={resetSent ? tr.requestHint : undefined}>
+        <FormError>{error}</FormError>
+        {!resetSent && (
+          <form onSubmit={(e) => void handleForgot(e)} className="space-y-4">
+            <Field id="forgot-email" label={t.auth.email} type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Button type="submit" size="lg" disabled={submitting} className="w-full">
+              {submitting ? t.app.loading : tr.requestButton}
+            </Button>
+          </form>
+        )}
+        <Button variant="ghost" size="sm" className="w-full" onClick={() => switchTo(false)}>
+          {tr.back}
+        </Button>
+      </AuthShell>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4">
-      <div className="fixed top-4 right-4 flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setLocale(locale === 'de' ? 'en' : 'de')}
-          className="h-9 min-w-[44px] font-data text-xs font-semibold uppercase"
-        >
-          {locale.toUpperCase()}
-        </Button>
-        <Button variant="outline" size="sm" onClick={toggleTheme} className="h-9 w-9 min-w-[44px] px-0">
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </Button>
-      </div>
-
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex flex-col items-center text-center space-y-3">
-          <img src={wordmarkSrc} alt="Omerta" className="h-12 w-auto" />
-        </div>
-
-        <GlassPanel variant="featured" className="space-y-5">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              {effectiveMode === 'register' ? t.auth.registerTitle : t.auth.signInTitle}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {effectiveMode === 'register' ? t.auth.registerSubtitle : t.auth.signInSubtitle}
-            </p>
-          </div>
-
+    <AuthShell
+      title={effectiveMode === 'register' ? (firstUser ? t.auth.registerTitle : t.auth.switchToRegister) : t.auth.signInTitle}
+      subtitle={effectiveMode === 'register' ? (firstUser ? t.auth.registerSubtitle : undefined) : t.auth.signInSubtitle}
+    >
           {demoMode && (
             <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/10 p-4">
               <p className="text-xs text-muted-foreground">{t.auth.demoHint}</p>
@@ -129,14 +144,7 @@ export function AuthPage() {
             </div>
           )}
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-md border border-status-critical/40 bg-status-critical/10 px-3 py-2 text-sm status-critical"
-            >
-              {error}
-            </div>
-          )}
+          <FormError>{error}</FormError>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
@@ -207,6 +215,14 @@ export function AuthPage() {
             </Button>
           </form>
 
+          {authStatus?.mail_available && effectiveMode === 'login' && (
+            <div className="text-center">
+              <Button variant="ghost" size="sm" onClick={() => switchTo(true)}>
+                {tr.forgot}
+              </Button>
+            </div>
+          )}
+
           {canRegister && (
             <div className="pt-2 border-t border-border text-center">
               <Button
@@ -221,8 +237,6 @@ export function AuthPage() {
               </Button>
             </div>
           )}
-        </GlassPanel>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

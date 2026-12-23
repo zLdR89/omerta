@@ -1,11 +1,13 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { Bell, Bot, Building2, Globe, Layers, Smartphone, Users, Wand2 } from 'lucide-react';
+import { Bell, Bot, Building2, Globe, Layers, Smartphone, UserRound, UserRoundCog, Users, UsersRound, Wand2 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
+import { useAccess } from '../lib/access';
 import { useI18n } from '../i18n/context';
 import { cn, WorkspaceKindBadge } from '../components/ui';
 
 export function SettingsPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, principal } = useAuth();
+  const { share } = useAccess();
   const { t } = useI18n();
 
   const globalTabs = [
@@ -13,9 +15,12 @@ export function SettingsPage() {
     { to: '/settings/notifications', label: t.settings.tabs.notifications, icon: Bell },
     { to: '/settings/ai', label: t.settings.tabs.ai, icon: Bot },
     { to: '/settings/devices', label: t.settings.tabs.devices, icon: Smartphone },
+    { to: '/settings/account', label: t.sharing.account.tab, icon: UserRound },
+    ...(principal?.role === 'admin' ? [{ to: '/settings/users', label: t.sharing.admin.tab, icon: UserRoundCog }] : []),
   ];
 
   const workspaceTabs = [
+    { to: '/settings/members', label: t.sharing.members.title, icon: UsersRound },
     { to: '/settings/connections', label: t.settings.tabs.connections, icon: Building2 },
     { to: '/settings/persons', label: t.settings.tabs.persons, icon: Users },
     { to: '/settings/rules', label: t.settings.tabs.rules, icon: Wand2 },
@@ -58,8 +63,8 @@ export function SettingsPage() {
           </div>
         </div>
 
-        {/* Active Workspace Settings */}
-        <div className="space-y-2">
+        {/* Active Workspace Settings: shared accounts have none of their own */}
+        {!share && <div className="space-y-2">
           <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
             <span>{t.settings.workspaceGroup}:</span>
             {activeWorkspace && (
@@ -94,7 +99,7 @@ export function SettingsPage() {
               );
             })}
           </div>
-        </div>
+        </div>}
       </nav>
 
       <Outlet />

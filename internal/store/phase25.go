@@ -353,6 +353,9 @@ func (s *Store) GetBudget(ctx context.Context, workspaceID, id string) (*domain.
 }
 
 func (s *Store) ListBudgets(ctx context.Context, workspaceID, personID string) ([]domain.Budget, error) {
+	if err := outOfScope(ctx); err != nil {
+		return nil, err
+	}
 	var rows *sql.Rows
 	var err error
 	if strings.TrimSpace(personID) != "" {
@@ -506,6 +509,9 @@ func (s *Store) GetSecurity(ctx context.Context, workspaceID, id string) (*domai
 }
 
 func (s *Store) ListSecurities(ctx context.Context, workspaceID string) ([]domain.Security, error) {
+	if err := outOfScope(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
 		SELECT id, workspace_id, isin, ticker, name, asset_class, currency,
 		       last_price_minor, price_updated_at, created_at, updated_at
@@ -635,6 +641,9 @@ func (s *Store) DeleteHolding(ctx context.Context, workspaceID, id string) error
 }
 
 func (s *Store) ListHoldingDetails(ctx context.Context, workspaceID, personID string) ([]domain.HoldingDetail, error) {
+	if AccountScopeFrom(ctx) != nil {
+		return nil, nil // net worth of a share covers account balances only
+	}
 	var rows *sql.Rows
 	var err error
 	if strings.TrimSpace(personID) != "" {
@@ -643,7 +652,7 @@ func (s *Store) ListHoldingDetails(ctx context.Context, workspaceID, personID st
 			       h.quantity_micros, h.avg_cost_minor, h.market_value_minor, h.currency, h.source, h.updated_at,
 			       sec.isin, sec.ticker, sec.name, sec.asset_class, sec.last_price_minor
 			FROM holdings h
-			INNER JOIN securities sec ON sec.id = h.security_id
+			INNER JOIN securities sec ON sec.id = h.security_id AND sec.workspace_id = h.workspace_id
 			WHERE h.workspace_id = ? AND h.person_id = ?
 			ORDER BY h.market_value_minor DESC, sec.name ASC
 		`), workspaceID, strings.TrimSpace(personID))
@@ -653,7 +662,7 @@ func (s *Store) ListHoldingDetails(ctx context.Context, workspaceID, personID st
 			       h.quantity_micros, h.avg_cost_minor, h.market_value_minor, h.currency, h.source, h.updated_at,
 			       sec.isin, sec.ticker, sec.name, sec.asset_class, sec.last_price_minor
 			FROM holdings h
-			INNER JOIN securities sec ON sec.id = h.security_id
+			INNER JOIN securities sec ON sec.id = h.security_id AND sec.workspace_id = h.workspace_id
 			WHERE h.workspace_id = ?
 			ORDER BY h.market_value_minor DESC, sec.name ASC
 		`), workspaceID)

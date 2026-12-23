@@ -14,6 +14,7 @@ import '../../data/account_view.dart';
 import '../../data/category_names.dart';
 import '../../data/providers.dart';
 import '../../data/tx_sections.dart';
+import '../../l10n/generated/app_localizations.dart';
 import '../../theme/brand_tokens.dart';
 import '../../theme/omerta_theme.dart';
 import '../../ui/adaptive.dart';
@@ -136,8 +137,15 @@ class _TxList extends ConsumerStatefulWidget {
 }
 
 class _TxListState extends ConsumerState<_TxList> {
+  /// The list opens at "today": forecast months sit above it (scroll up), older days below.
+  final _todayKey = UniqueKey();
   final _scroll = ScrollController();
-  bool _forecastExpanded = false;
+  final _searchFocus = FocusNode();
+  bool _searchOpen = false;
+
+  /// Once the list has moved off "today", the page header shrinks to the slim bar.
+  bool _compact = false;
+  bool _awayFromToday = false;
 
   @override
   void initState() {
@@ -148,12 +156,70 @@ class _TxListState extends ConsumerState<_TxList> {
   @override
   void dispose() {
     _scroll.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
   void _onScroll() {
     final p = _scroll.position;
     if (p.pixels > p.maxScrollExtent - 600) ref.read(txMoreProvider.notifier).loadMore();
+    // Scrolling up to the end of the loaded forecast asks for the next month (up to 12),
+    // also when the months loaded so far have nothing due.
+    if (p.pixels < 0 && p.pixels < p.minScrollExtent + 80 && p.minScrollExtent < 0) _loadForecastMonth();
+    _foldHeader(p);
+  }
+
+  void _foldHeader(ScrollPosition p) {
+    final away = p.pixels.abs() > 200;
+    if (away != _awayFromToday) setState(() => _awayFromToday = away);
+    // Only into older days (the forecast above keeps the full header), with some slack
+    // both ways, and only for a list long enough to stay scrolled.
+    final compact = _compact ? p.pixels > 8 : p.pixels > 60 && p.maxScrollExtent > 600 && !_searchFocus.hasFocus;
+    if (compact != _compact) setState(() => _compact = compact);
+  }
+
+  /// Back to "today" with the header, for a new selection.
+  void _toTop() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (_compact) setState(() => _compact = false);
+  }
+
+  void _toggleSearch() {
+    Haptics.selection();
+    if (_searchOpen || widget.search.text.isNotEmpty) {
+      widget.search.clear();
+      widget.onSearch('');
+      setState(() => _searchOpen = false);
+    } else {
+      setState(() {
+        _searchOpen = true;
+        _compact = false;
+      });
+      _searchFocus.requestFocus();
+    }
+  }
+
+  void _loadForecastMonth() {
+    if (ref.read(txForecastMonthsProvider) >= 11 || ref.read(txForecastProvider).isLoading) return;
+    ref.read(txForecastMonthsProvider.notifier).more();
+  }
+
+  /// Scrolls up into the forecast; loads the next month first when nothing is due yet.
+  Future<void> _showForecast({required bool empty}) async {
+    Haptics.selection();
+    if (empty) {
+      _loadForecastMonth();
+      try {
+        await ref.read(txForecastProvider.future);
+      } catch (_) {
+        // The row above "today" stays usable for another try.
+      }
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    if (!mounted || !_scroll.hasClients) return;
+    final p = _scroll.position;
+    final target = (-p.viewportDimension * 0.7).clamp(p.minScrollExtent, 0.0);
+    await _scroll.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
   @override
@@ -162,6 +228,14 @@ class _TxListState extends ConsumerState<_TxList> {
     final search = widget.search;
     final onSearch = widget.onSearch;
     final filter = ref.watch(txFilterProvider);
+    // A new selection may be too short to scroll the header back in.
+    ref.listen(txFilterProvider, (_, _) => _toTop());
+    ref.listen(personFilterProvider, (_, _) => _toTop());
+    final searching = _searchOpen || filter.search.isNotEmpty || search.text.isNotEmpty;
+    final account = filter.accountId == null ? null : ref.watch(accountsByIdProvider)[filter.accountId];
+    final category = filter.categoryId == null
+        ? null
+        : ref.watch(categoriesProvider).value?.where((c) => c.id == filter.categoryId).firstOrNull;
     final txs = ref.watch(transactionsProvider);
     final more = ref.watch(txMoreProvider);
     final allLoaded = [...?txs.value, ...more.items];
@@ -178,6 +252,23 @@ class _TxListState extends ConsumerState<_TxList> {
         .whereType<DateTime>()
         .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
     final bottom = MediaQuery.paddingOf(context).bottom;
+    final filtered = filter.kind != TxKind.all || account != null || category != null;
+    final searchButton = IconButton(
+      tooltip: searching ? l.close : l.search,
+      onPressed: _toggleSearch,
+      icon: Icon(searching ? Icons.search_off_rounded : Icons.search_rounded),
+    );
+    // The dot means "a filter is on"; how many bookings lack a category is in the sheet.
+    final filterButton = IconButton(
+      tooltip: filtered ? l.txFilterActive : l.filter,
+      onPressed: () => _showFilter(context, ref),
+      icon: Badge(
+        isLabelVisible: filtered,
+        smallSize: 8,
+        backgroundColor: context.colors.primary,
+        child: const Icon(Icons.tune_rounded),
+      ),
+    );
     final header = <Widget>[
       const MobileTopBar(),
       Padding(
@@ -189,7 +280,14 @@ class _TxListState extends ConsumerState<_TxList> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Semantics(header: true, child: Text(l.navTransactions, style: context.text.headlineMedium)),
+                  Semantics(
+                    header: true,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(l.navTransactions, style: context.text.headlineMedium),
+                    ),
+                  ),
                   if (lastSync != null) Text(l.lastSync(_ago(context, lastSync)), style: context.text.bodySmall),
                 ],
               ),
@@ -204,20 +302,15 @@ class _TxListState extends ConsumerState<_TxList> {
                 },
                 icon: Icon(Icons.done_all_rounded, color: context.colors.primary),
               ),
-            IconButton(
-              tooltip: l.txJumpToday,
-              onPressed: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut),
-              icon: const Icon(Icons.today_rounded),
-            ),
-            IconButton(
-              tooltip: l.filter,
-              onPressed: () => _showFilter(context, ref),
-              icon: Badge(
-                isLabelVisible: filter.accountId != null || filter.categoryId != null,
-                smallSize: 8,
-                child: const Icon(Icons.tune_rounded),
+            if (_awayFromToday)
+              IconButton(
+                tooltip: l.txJumpToday,
+                onPressed: () =>
+                    _scroll.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut),
+                icon: const Icon(Icons.today_rounded),
               ),
-            ),
+            searchButton,
+            filterButton,
           ],
         ),
       ),
@@ -245,136 +338,132 @@ class _TxListState extends ConsumerState<_TxList> {
             ),
           ),
         ),
-      if (filter.accountId != null && ref.watch(accountsByIdProvider)[filter.accountId] != null)
+      if (searching)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: TextField(
+            controller: search,
+            focusNode: _searchFocus,
+            onChanged: onSearch,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: l.txSearchHint,
+              prefixIcon: const Icon(Icons.search_rounded),
+              isDense: true,
+            ),
+          ),
+        ),
+      if (filtered)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (filter.kind != TxKind.all)
                 InputChip(
-                  avatar: BankAvatar(ref.watch(accountsByIdProvider)[filter.accountId]!, size: 22),
-                  label: Text(accountTitle(ref.watch(accountsByIdProvider)[filter.accountId]!, l.accountType)),
+                  label: Text(_kindLabel(l, filter.kind)),
+                  deleteButtonTooltipMessage: l.txFilterRemove,
+                  onDeleted: () => ref.read(txFilterProvider.notifier).set(filter.copyWith(kind: TxKind.all)),
+                ),
+              if (category != null)
+                InputChip(
+                  label: Text(categoryLabel(context, category)),
+                  deleteButtonTooltipMessage: l.txFilterRemove,
+                  onDeleted: () => ref.read(txFilterProvider.notifier).set(filter.copyWith(categoryId: () => null)),
+                ),
+              if (account != null) ...[
+                InputChip(
+                  avatar: BankAvatar(account, size: 22),
+                  label: Text(accountTitle(account, l.accountType)),
                   deleteButtonTooltipMessage: l.accountFilterClear,
                   onDeleted: () => ref.read(txFilterProvider.notifier).set(filter.copyWith(accountId: () => null)),
                 ),
-                if (!filter.onlyDuplicates &&
-                    hiddenDuplicatesOf(ref.watch(accountsByIdProvider)[filter.accountId]!) > 0)
+                if (!filter.onlyDuplicates && hiddenDuplicatesOf(account) > 0)
                   ActionChip(
                     avatar: const Icon(Icons.layers_outlined, size: 18),
-                    label: Text(
-                      l.accountHiddenDuplicates(hiddenDuplicatesOf(ref.watch(accountsByIdProvider)[filter.accountId]!)),
-                    ),
+                    label: Text(l.accountHiddenDuplicates(hiddenDuplicatesOf(account))),
                     onPressed: () => ref.read(txFilterProvider.notifier).set(filter.copyWith(onlyDuplicates: true)),
                   ),
               ],
-            ),
+            ],
           ),
         ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: TextField(
-          controller: search,
-          onChanged: onSearch,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: l.txSearchHint,
-            prefixIcon: const Icon(Icons.search_rounded),
-            isDense: true,
-          ),
-        ),
-      ),
-      SizedBox(
-        height: 48,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          children: [
-            for (final k in TxKind.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  selected: filter.kind == k,
-                  showCheckmark: false,
-                  label: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(switch (k) {
-                        TxKind.all => l.all,
-                        TxKind.expenses => l.txExpenses,
-                        TxKind.income => l.txIncome,
-                        TxKind.uncategorized => l.txUncategorized,
-                      }),
-                      if (k == TxKind.uncategorized && uncategorized > 0) ...[
-                        const SizedBox(width: 6),
-                        Text(
-                          '$uncategorized',
-                          style: dataStyle(
-                            context,
-                            size: 12,
-                            color: filter.kind == k ? context.colors.onPrimary : context.tokens.warning,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  onSelected: (_) {
-                    Haptics.selection();
-                    ref.read(txFilterProvider.notifier).set(filter.copyWith(kind: k));
-                  },
-                ),
-              ),
-          ],
-        ),
-      ),
     ];
-    final slivers = switch (txs) {
+    final body = switch (txs) {
       AsyncValue(:final value?) => _groups(context, ref, [...value, ...more.items]),
-      AsyncError(:final error) => <Widget>[
-        SliverToBoxAdapter(
-          child: ErrorPanel(error: error, onRetry: () => ref.invalidate(transactionsProvider)),
-        ),
-      ],
-      _ => const <Widget>[
-        SliverPadding(
-          padding: EdgeInsets.all(16),
-          sliver: SliverToBoxAdapter(child: SkeletonList(rows: 8)),
-        ),
-      ],
+      AsyncError(:final error) => (
+        before: const <Widget>[],
+        after: <Widget>[
+          SliverToBoxAdapter(
+            child: ErrorPanel(error: error, onRetry: () => ref.invalidate(transactionsProvider)),
+          ),
+        ],
+      ),
+      _ => (
+        before: const <Widget>[],
+        after: const <Widget>[
+          SliverPadding(
+            padding: EdgeInsets.all(16),
+            sliver: SliverToBoxAdapter(child: SkeletonList(rows: 8)),
+          ),
+        ],
+      ),
     };
+    // Pulling down at the top loads forecast months first; it syncs once all are loaded
+    // (or none are shown). The sync button in the top bar always works.
+    final pullSyncs = body.before.isEmpty || ref.watch(txForecastMonthsProvider) >= 11;
     return SafeArea(
       bottom: false,
-      child: RefreshIndicator.adaptive(
-        onRefresh: () => triggerWorkspaceSync(context, ref),
-        color: context.colors.primary,
-        child: CustomScrollView(
-          controller: _scroll,
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: header),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.bottomCenter,
+            child: _compact
+                ? CompactTopBar(
+                    title: l.navTransactions,
+                    safeArea: false,
+                    actions: [searchButton, filterButton, const AlertsIconButton()],
+                  )
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: header),
+          ),
+          Expanded(
+            child: RefreshIndicator.adaptive(
+              onRefresh: () => triggerWorkspaceSync(context, ref),
+              notificationPredicate: (n) => pullSyncs && defaultScrollNotificationPredicate(n),
+              color: context.colors.primary,
+              child: CustomScrollView(
+                controller: _scroll,
+                center: _todayKey,
+                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                slivers: [
+                  ...body.before,
+                  SliverToBoxAdapter(key: _todayKey, child: const SizedBox.shrink()),
+                  ...body.after,
+                  if (more.loading)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Center(child: BrandSpinner(size: 28)),
+                      ),
+                    ),
+                  if (uncategorized > 0 && ref.watch(accessProvider).edit)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: _AiBanner(count: uncategorized),
+                      ),
+                    ),
+                  SliverToBoxAdapter(child: SizedBox(height: bottom + 24)),
+                ],
+              ),
             ),
-            ...slivers,
-            if (more.loading)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: BrandSpinner(size: 28)),
-                ),
-              ),
-            if (uncategorized > 0)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: _AiBanner(count: uncategorized),
-                ),
-              ),
-            SliverToBoxAdapter(child: SizedBox(height: bottom + 24)),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -388,14 +477,17 @@ class _TxListState extends ConsumerState<_TxList> {
     return Dates.short(t, context.localeTag);
   }
 
-  List<Widget> _groups(BuildContext context, WidgetRef ref, List<Transaction> txs) {
+  ({List<Widget> before, List<Widget> after}) _groups(BuildContext context, WidgetRef ref, List<Transaction> txs) {
     final l = context.l10n;
     if (txs.isEmpty) {
-      return <Widget>[
-        SliverToBoxAdapter(
-          child: EmptyState(icon: Icons.receipt_long_outlined, title: l.txNone),
-        ),
-      ];
+      return (
+        before: const <Widget>[],
+        after: <Widget>[
+          SliverToBoxAdapter(
+            child: EmptyState(icon: Icons.receipt_long_outlined, title: l.txNone),
+          ),
+        ],
+      );
     }
     final filter = ref.watch(txFilterProvider);
     final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
@@ -413,7 +505,8 @@ class _TxListState extends ConsumerState<_TxList> {
         currencies.length == 1 &&
         txCurrencies.difference(currencies).isEmpty;
     final balance = balanceOk ? scope.fold<int>(0, (s, a) => s + a.balanceMinor) : null;
-    final forecast = unfiltered && filter.accountId == null
+    final showForecast = unfiltered && filter.accountId == null;
+    final forecast = showForecast
         ? forecastItems(ref.watch(txForecastProvider).value, AppClock.now(), ref.watch(txForecastMonthsProvider))
         : const <ForecastItem>[];
     final sections = buildTxSections(txs, balanceMinor: balance, forecast: forecast);
@@ -451,67 +544,88 @@ class _TxListState extends ConsumerState<_TxList> {
     );
     final future = sections.where((x) => x.kind == TxSectionKind.forecast).toList();
     final rest = sections.where((x) => x.kind != TxSectionKind.forecast).toList();
-    final futureSum = future.fold<int>(0, (s, x) => s + x.sumMinor);
-    final futureCount = future.fold<int>(0, (s, x) => s + x.forecast.length);
-    final months = ref.watch(txForecastMonthsProvider);
+    final current = future.where((x) => x.month!.year == today.year && x.month!.month == today.month).firstOrNull;
+    final months = showForecast ? ref.watch(txForecastMonthsProvider) : 11;
+    final forecastState = showForecast ? ref.watch(txForecastProvider) : null;
+    final loading = forecastState?.isLoading ?? false;
+    final unknown = forecastState != null && !forecastState.hasValue;
+    final failed = unknown && !loading;
     final nextMonth = DateTime(today.year, today.month + 1 + months, 1);
-    return <Widget>[
-      if (future.isNotEmpty)
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-          sliver: SliverToBoxAdapter(
-            child: _DashedForecastCard(
-              child: InkWell(
-                borderRadius: BrandRadii.lgBorder,
-                onTap: () {
-                  Haptics.selection();
-                  setState(() => _forecastExpanded = !_forecastExpanded);
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Row(
-                    children: [
-                      Icon(Icons.auto_graph_rounded, size: 18, color: context.colors.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          '${l.txForecast} · $futureCount',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: overlineStyle(context).copyWith(color: context.colors.primary),
+    return (
+      // Slivers before the centre grow upwards, so the forecast reads top-down as usual.
+      before: [
+        if (months < 11)
+          SliverToBoxAdapter(
+            child: Center(
+              child: loading
+                  ? const Padding(padding: EdgeInsets.all(10), child: BrandSpinner(size: 28))
+                  : TextButton.icon(
+                      onPressed: _loadForecastMonth,
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: Text(l.txForecastMonth(Dates.monthYear(nextMonth, context.localeTag))),
+                    ),
+            ),
+          ),
+        for (final sec in future) group(sec, pinned: false),
+      ],
+      after: [
+        if (showForecast)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            sliver: SliverToBoxAdapter(
+              child: _DashedForecastCard(
+                child: InkWell(
+                  borderRadius: BrandRadii.lgBorder,
+                  onTap: failed
+                      ? () => ref.invalidate(txForecastProvider)
+                      : unknown
+                      ? null
+                      : () => _showForecast(empty: future.isEmpty),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        Icon(Icons.auto_graph_rounded, size: 18, color: context.colors.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            failed
+                                ? '${l.txForecast} · ${l.errorTitle}'
+                                : unknown
+                                ? l.txForecast
+                                : '${l.txForecast} · ${current?.forecast.length ?? 0}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: overlineStyle(context).copyWith(color: context.colors.primary),
+                          ),
                         ),
-                      ),
-                      AmountText(futureSum, cur, size: 13, weight: FontWeight.w500, signed: true, colorize: true),
-                      const SizedBox(width: 4),
-                      Icon(
-                        _forecastExpanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                        size: 20,
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ],
+                        if (unknown && !failed)
+                          const BrandSpinner(size: 18)
+                        else if (!failed)
+                          AmountText(
+                            current?.sumMinor ?? 0,
+                            cur,
+                            size: 13,
+                            weight: FontWeight.w500,
+                            signed: true,
+                            colorize: true,
+                          ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          failed ? Icons.refresh_rounded : Icons.arrow_upward_rounded,
+                          size: 18,
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      if (_forecastExpanded) ...[
-        if (months < 11)
-          SliverToBoxAdapter(
-            child: Center(
-              child: TextButton.icon(
-                onPressed: ref.watch(txForecastProvider).isLoading
-                    ? null
-                    : () => ref.read(txForecastMonthsProvider.notifier).more(),
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: Text(l.txForecastMonth(Dates.monthYear(nextMonth, context.localeTag))),
-              ),
-            ),
-          ),
-        for (final sec in future) group(sec, pinned: false),
+        for (final sec in rest) group(sec, pinned: true),
       ],
-      for (final sec in rest) group(sec, pinned: true),
-    ];
+    );
   }
 
   String _dayLabel(BuildContext context, DateTime day, DateTime today) {
@@ -523,6 +637,13 @@ class _TxListState extends ConsumerState<_TxList> {
     return date;
   }
 
+  String _kindLabel(AppLocalizations l, TxKind k) => switch (k) {
+    TxKind.all => l.all,
+    TxKind.expenses => l.txExpenses,
+    TxKind.income => l.txIncome,
+    TxKind.uncategorized => l.txUncategorized,
+  };
+
   Future<void> _showFilter(BuildContext context, WidgetRef ref) {
     return showOmertaSheet<void>(
       context,
@@ -533,6 +654,7 @@ class _TxListState extends ConsumerState<_TxList> {
           final f = ref.watch(txFilterProvider);
           final accounts = ref.watch(accountsProvider).value ?? const <Account>[];
           final cats = ref.watch(categoriesProvider).value ?? const <Category>[];
+          final uncategorized = ref.watch(uncategorizedProvider).value?.length ?? 0;
           void set(TxFilter n) => ref.read(txFilterProvider.notifier).set(n);
           return ListView(
             controller: scroll,
@@ -542,12 +664,32 @@ class _TxListState extends ConsumerState<_TxList> {
                 children: [
                   Expanded(child: Text(l.filter, style: ctx.text.titleMedium)),
                   TextButton(
-                    onPressed: () => set(f.copyWith(accountId: () => null, categoryId: () => null)),
+                    onPressed: () => set(f.copyWith(kind: TxKind.all, accountId: () => null, categoryId: () => null)),
                     child: Text(l.reset),
                   ),
                 ],
               ),
               const SizedBox(height: 8),
+              Overline(l.txFilterKind),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final k in TxKind.values)
+                    ChoiceChip(
+                      label: Text(
+                        k == TxKind.uncategorized && uncategorized > 0
+                            ? '${_kindLabel(l, k)} · $uncategorized'
+                            : _kindLabel(l, k),
+                      ),
+                      selected: f.kind == k,
+                      showCheckmark: false,
+                      onSelected: (_) => set(f.copyWith(kind: k)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
               Overline(l.account),
               const SizedBox(height: 8),
               Wrap(
@@ -664,6 +806,7 @@ class _ForecastCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final loc = context.localeTag;
+    final edit = ref.watch(accessProvider).edit;
     return _DashedForecastCard(
       child: Column(
         children: [
@@ -709,7 +852,7 @@ class _ForecastCard extends ConsumerWidget {
                         signed: true,
                         colorize: true,
                       ),
-                      if (items[i].contractId != null)
+                      if (edit && items[i].contractId != null)
                         PopupMenuButton<String>(
                           padding: EdgeInsets.zero,
                           icon: const Icon(Icons.more_vert_rounded, size: 18),
@@ -890,23 +1033,26 @@ class _TxRow extends ConsumerWidget {
 
   Future<void> _menu(BuildContext context, WidgetRef ref, Offset at) async {
     final l = context.l10n;
+    final edit = ref.read(accessProvider).editBooking(t.accountId);
     Haptics.light();
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final choice = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(at & const Size(1, 1), Offset.zero & overlay.size),
       items: [
-        PopupMenuItem(
-          value: 'categorize',
-          child: ListTile(leading: const Icon(Icons.sell_outlined), title: Text(l.txCategorize)),
-        ),
-        PopupMenuItem(
-          value: 'transfer',
-          child: ListTile(
-            leading: const Icon(Icons.compare_arrows_rounded),
-            title: Text(t.isInternalTransfer ? l.txUnmarkTransfer : l.txMarkTransfer),
+        if (edit) ...[
+          PopupMenuItem(
+            value: 'categorize',
+            child: ListTile(leading: const Icon(Icons.sell_outlined), title: Text(l.txCategorize)),
           ),
-        ),
+          PopupMenuItem(
+            value: 'transfer',
+            child: ListTile(
+              leading: const Icon(Icons.compare_arrows_rounded),
+              title: Text(t.isInternalTransfer ? l.txUnmarkTransfer : l.txMarkTransfer),
+            ),
+          ),
+        ],
         PopupMenuItem(
           value: 'details',
           child: ListTile(leading: const Icon(Icons.open_in_full_rounded), title: Text(l.txDetailTitle)),
@@ -995,6 +1141,21 @@ class _TxRow extends ConsumerWidget {
                               color: t.categoryId == null && !t.isInternalTransfer ? context.tokens.warning : null,
                             ),
                           ),
+                          if ((t.note ?? '').isNotEmpty)
+                            Row(
+                              children: [
+                                Icon(Icons.sticky_note_2_outlined, size: 13, color: context.colors.primary),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    t.note!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.text.bodySmall,
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -1014,7 +1175,7 @@ class _TxRow extends ConsumerWidget {
         ),
       ),
     );
-    if (split) return row;
+    if (split || !ref.watch(accessProvider).editBooking(t.accountId)) return row;
     return Dismissible(
       key: ValueKey('tx-${t.id}'),
       direction: DismissDirection.horizontal,

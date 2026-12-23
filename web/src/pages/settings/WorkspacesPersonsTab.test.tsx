@@ -6,6 +6,7 @@ import { WorkspacesPersonsTab } from './WorkspacesPersonsTab';
 const listAllAccounts = vi.fn();
 const listPersons = vi.fn();
 const moveAccount = vi.fn();
+const previewMoveAccount = vi.fn();
 const patchAccount = vi.fn();
 const refreshWorkspaces = vi.fn();
 const setActiveWorkspaceId = vi.fn();
@@ -34,6 +35,8 @@ vi.mock('../../lib/api', async (importOriginal) => {
       listPersons: (wsId: string) => listPersons(wsId),
       moveAccount: (wsId: string, accountId: string, targetWorkspaceId: string) =>
         moveAccount(wsId, accountId, targetWorkspaceId),
+      previewMoveAccount: (wsId: string, accountId: string, targetWorkspaceId: string) =>
+        previewMoveAccount(wsId, accountId, targetWorkspaceId),
       patchAccount: (wsId: string, accountId: string, payload: { person_id?: string }) =>
         patchAccount(wsId, accountId, payload),
     },
@@ -73,6 +76,21 @@ describe('WorkspacesPersonsTab', () => {
     });
     patchAccount.mockResolvedValue({});
     moveAccount.mockResolvedValue({});
+    previewMoveAccount.mockResolvedValue({
+      dry_run: true,
+      accounts: 1,
+      transactions: 42,
+      categorized: 40,
+      categories_matched: ['Groceries'],
+      categories_created: ['Garden'],
+      contracts_cleared: 0,
+      persons_cleared: 0,
+      account_persons_cleared: 1,
+      transfers_reopened: 2,
+      shares_ended: 0,
+      links_split: 0,
+      connection_moved: false,
+    });
   });
 
   it('allows changing both workspace and person for an account', async () => {
@@ -92,6 +110,17 @@ describe('WorkspacesPersonsTab', () => {
 
     const workspaceSelect = screen.getByLabelText('Target workspace');
     fireEvent.change(workspaceSelect, { target: { value: 'ws-2' } });
+
+    // The preview comes first; nothing moves before the user confirms it.
+    const changes = await screen.findByRole('list', { name: 'What changes' });
+    expect(previewMoveAccount).toHaveBeenCalledWith('ws-1', 'acc-1', 'ws-2');
+    expect(changes).toHaveTextContent('42 bookings move along');
+    expect(changes).toHaveTextContent('New categories in the target: Garden');
+    expect(changes).toHaveTextContent('2 internal transfers count as income or spending again');
+    expect(changes).not.toHaveTextContent('lose their contract');
+    expect(moveAccount).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
     await waitFor(() => expect(moveAccount).toHaveBeenCalledWith('ws-1', 'acc-1', 'ws-2'));
   });
 });

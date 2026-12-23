@@ -16,6 +16,9 @@ import (
 	"github.com/zLdR89/omerta/internal/domain"
 )
 
+// maxUnzippedXLSX stops small files that unpack to gigabytes.
+const maxUnzippedXLSX = 256 << 20
+
 // FinanzguruResult wraps the normalized SyncResult plus optional category/contract hints
 // extracted from Finanzguru's analysis columns.
 type FinanzguruResult struct {
@@ -31,7 +34,7 @@ func ParseFinanzguruXLSX(r io.Reader, defaultCurrency string) (*FinanzguruResult
 	if err != nil {
 		return nil, fmt.Errorf("read xlsx: %w", err)
 	}
-	f, err := excelize.OpenReader(bytes.NewReader(data))
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: maxUnzippedXLSX})
 	if err != nil {
 		return nil, fmt.Errorf("open finanzguru xlsx: %w", err)
 	}

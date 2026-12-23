@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omerta/app/router.dart';
 import 'package:omerta/core/pairing.dart';
 
 void main() {
@@ -30,6 +31,50 @@ void main() {
       expect(PairingLink.parse('omerta://pair?url=https%3A%2F%2Fx.example'), isNull);
       expect(PairingLink.parse('not a link'), isNull);
     });
+  });
+
+  group('InviteLink.parse', () {
+    test('reads the QR link of the server, also below a path', () {
+      final link = InviteLink.parse('https://omerta.example.org/invite#s3cret');
+      expect(link!.server.toString(), 'https://omerta.example.org');
+      expect(link.secret, 's3cret');
+      final sub = InviteLink.parse('https://example.org/omerta/invite#s3cret');
+      expect(sub!.server.toString(), 'https://example.org/omerta');
+    });
+
+    test('reads the deep link of the invite page', () {
+      final link = InviteLink.parse('omerta://invite?url=https%3A%2F%2Fomerta.example.org&secret=s3cret');
+      expect(link!.server.host, 'omerta.example.org');
+      expect(link.secret, 's3cret');
+    });
+
+    test('rejects insecure servers, missing secrets and other links', () {
+      expect(InviteLink.parse('http://omerta.example.org/invite#s3cret'), isNull);
+      expect(InviteLink.parse('https://omerta.example.org/invite'), isNull);
+      expect(InviteLink.parse('https://omerta.example.org/reset#s3cret'), isNull);
+      expect(InviteLink.parse('omerta://invite?url=http%3A%2F%2Fx.example&secret=a'), isNull);
+      expect(InviteLink.parse('omerta://invite?secret=a'), isNull);
+    });
+  });
+
+  test('a scanned code leads to pairing or to the invite', () {
+    expect(
+      setupLocationFor('omerta://pair?url=https%3A%2F%2Fomerta.example.org&secret=abc'),
+      '/setup/code?url=https%3A%2F%2Fomerta.example.org&secret=abc',
+    );
+    expect(
+      setupLocationFor('https://omerta.example.org/invite#abc'),
+      '/setup/invite?url=https%3A%2F%2Fomerta.example.org&secret=abc',
+    );
+    expect(setupLocationFor('WIFI:S:guest;;'), isNull);
+  });
+
+  test('deep links of the system map to pages of the app', () {
+    expect(
+      mapDeepLink(Uri.parse('omerta://invite?url=https%3A%2F%2Fomerta.example.org&secret=abc')),
+      '/invite?url=https%3A%2F%2Fomerta.example.org&secret=abc',
+    );
+    expect(mapDeepLink(Uri.parse('omerta://other?secret=abc')), isNull);
   });
 
   group('normalizePairingCode', () {

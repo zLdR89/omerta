@@ -6,9 +6,7 @@ import {
   X,
   ArrowLeftRight,
   BarChart3,
-  Briefcase,
   FileSpreadsheet,
-  Home,
   LayoutDashboard,
   LogOut,
   Moon,
@@ -18,12 +16,16 @@ import {
   TrendingUp,
   User,
   Languages,
+  type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../i18n/context';
 import { useTheme } from '../lib/theme';
 import { usePersistentState } from '../lib/usePersistentState';
-import { ActionMenu, Button, cn, Select, StatusPill } from './ui';
+import { useAccess } from '../lib/access';
+import { AccessBanner } from './AccessBanner';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { ActionMenu, Button, cn, StatusPill } from './ui';
 
 type SidebarMode = 'auto' | 'rail' | 'full';
 
@@ -42,7 +44,7 @@ function useWideScreen(minWidth: number): boolean {
 
 /** Shows the active global person filter next to a page title, with a one-click reset. */
 export function ActivePersonChip() {
-  const { persons, personFilter, setPersonFilter } = useAuth();
+  const { activeWorkspace, persons, personFilter, setPersonFilter } = useAuth();
   const { t } = useI18n();
   const person = persons.find((p) => p.id === personFilter);
   if (!person) return null;
@@ -55,15 +57,15 @@ export function ActivePersonChip() {
       title={t.nav.clearPerson}
     >
       <User className="h-3 w-3" />
-      {person.name}
+      {person.id === activeWorkspace?.person_id ? t.sharing.switcher.me : person.name}
       <X className="h-3 w-3" />
     </button>
   );
 }
 
 export function Layout() {
-  const { authStatus, systemStatus, principal, workspaces, activeWorkspace, setActiveWorkspaceId, logout, persons, personFilter, setPersonFilter } =
-    useAuth();
+  const { authStatus, systemStatus, principal, logout, activeView } = useAuth();
+  const access = useAccess();
   const [sidebarMode, setSidebarMode] = usePersistentState<SidebarMode>('sidebar', 'auto');
   const wide = useWideScreen(1280);
   const rail = sidebarMode === 'rail' || (sidebarMode === 'auto' && !wide);
@@ -73,26 +75,22 @@ export function Layout() {
     Boolean(systemStatus?.demo_mode || authStatus?.demo_mode) &&
     !Boolean(systemStatus?.demo_hide_badge || authStatus?.demo_hide_badge);
 
-  const navItems = [
+  type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; matchPrefix?: string };
+  const workspaceItems: NavItem[] = [
+    ...(access.share ? [] : [{ to: '/portfolio', label: t.nav.portfolio, icon: TrendingUp }]),
+    { to: '/analytics', label: t.nav.analytics, icon: BarChart3 },
+    ...(access.manage ? [{ to: '/import', label: t.nav.importMerge, icon: FileSpreadsheet }] : []),
+    { to: '/settings/workspaces', label: t.nav.settings, icon: Settings, matchPrefix: '/settings' },
+  ];
+  const navItems: NavItem[] = [
     { to: '/', label: t.nav.dashboard, icon: LayoutDashboard, end: true },
     { to: '/transactions', label: t.nav.transactions, icon: ArrowLeftRight },
     { to: '/contracts', label: t.nav.contracts, icon: Repeat },
-    { to: '/portfolio', label: t.nav.portfolio, icon: TrendingUp },
-    { to: '/analytics', label: t.nav.analytics, icon: BarChart3 },
-    { to: '/import', label: t.nav.importMerge, icon: FileSpreadsheet },
-    { to: '/settings/workspaces', label: t.nav.settings, icon: Settings, matchPrefix: '/settings' },
+    // A combined view is read only and has no settings, budgets or imports of its own.
+    ...(activeView ? [] : workspaceItems),
   ];
 
   const wordmarkSrc = theme === 'dark' ? '/icons/wordmark-dark.svg' : '/icons/wordmark-light.svg';
-
-  const activeKindIcon =
-    activeWorkspace?.kind === 'business' ? (
-      <Briefcase className="h-3.5 w-3.5 text-status-info" />
-    ) : activeWorkspace?.kind === 'household' ? (
-      <Home className="h-3.5 w-3.5 text-status-positive" />
-    ) : (
-      <User className="h-3.5 w-3.5 text-primary" />
-    );
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col">
@@ -117,44 +115,10 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-2 min-w-0">
-            {/* Workspace Switcher */}
-            {workspaces.length > 0 && activeWorkspace && (
-              <div className="flex items-center gap-1.5">
-                <span className="hidden sm:inline-flex">{activeKindIcon}</span>
-                <Select
-                  aria-label="Workspace"
-                  value={activeWorkspace.id}
-                  onChange={(e) => setActiveWorkspaceId(e.target.value)}
-                  className="h-9 text-xs sm:text-sm font-semibold max-w-[104px] sm:max-w-[230px]"
-                >
-                  {workspaces.map((ws) => (
-                    <option key={ws.id} value={ws.id}>
-                      {ws.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
-
-            {/* Global person filter (applies to every page) */}
-            {persons.length > 0 && (
-              <Select
-                aria-label={t.nav.person}
-                value={personFilter}
-                onChange={(e) => setPersonFilter(e.target.value)}
-                className={cn(
-                  'h-9 text-xs sm:text-sm font-semibold max-w-[100px] sm:max-w-[180px]',
-                  personFilter && 'border-primary/60 text-primary'
-                )}
-              >
-                <option value="">{t.nav.allPersons}</option>
-                {persons.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-            )}
+            {/* Narrow screens: the switcher sits here, on wide ones at the top of the sidebar */}
+            <div className="min-w-0 max-w-[190px] sm:max-w-[280px] lg:hidden">
+              <WorkspaceSwitcher />
+            </div>
 
             <div className="hidden sm:flex items-center gap-2">
             {/* DE / EN Switcher */}
@@ -226,6 +190,9 @@ export function Layout() {
             rail ? 'lg:w-[68px] px-2' : 'lg:w-64 px-3'
           )}
         >
+          <div className="mb-4">
+            <WorkspaceSwitcher iconOnly={rail} />
+          </div>
           <nav aria-label="Main navigation" className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -258,7 +225,7 @@ export function Layout() {
           <div className={cn('mt-auto pt-6 space-y-2', rail ? 'px-0' : 'px-3')}>
             {!rail && (
               <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
-                <p className="leading-relaxed break-all">{principal?.email}</p>
+                <p className="leading-relaxed break-all">{principal?.display_name || principal?.email}</p>
               </div>
             )}
             <button
@@ -282,7 +249,8 @@ export function Layout() {
           id="main-content"
           className="flex-1 min-w-0 px-4 py-6 pb-24 lg:px-8 lg:py-8 lg:pb-10"
         >
-          <div className="mx-auto max-w-[1280px]">
+          <div className="mx-auto max-w-[1280px] space-y-4">
+            {!activeView && <AccessBanner />}
             <Outlet />
           </div>
         </main>
@@ -293,7 +261,7 @@ export function Layout() {
         aria-label="Mobile navigation"
         className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-background/95 backdrop-blur-xl lg:hidden safe-bottom"
       >
-        <div className="grid grid-cols-7">
+        <div className="grid auto-cols-fr grid-flow-col">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (

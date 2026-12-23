@@ -24,3 +24,5 @@ docker compose --profile portal-sync up -d
 2. Install Python 3 + Playwright Chromium in an isolated venv (`/opt/omerta-portal-sync`).
 3. Run `server.py` bound strictly to `127.0.0.1:8089` as a dedicated non-root user.
 4. Set `OMERTA_PORTAL_SYNC_URL=http://127.0.0.1:8089` and `OMERTA_PORTAL_SYNC_SECRET=<random-hex>` in `/etc/omerta/omerta.env` and restart `omerta.service`.
+
+Without `PORTAL_SYNC_SECRET` the sidecar only starts on a loopback address. Tests: `python3 -m unittest` in this folder.
