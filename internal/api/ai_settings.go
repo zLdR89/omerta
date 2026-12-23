@@ -168,7 +168,7 @@ func (s *Server) handlePutAISettings(w http.ResponseWriter, r *http.Request, p *
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	plain, err := json.Marshal(storedAISettings(next.cfg))
+	plain, err := json.Marshal(storedAISettings(next.cfg)) // #nosec G117 -- encrypted with AES-256-GCM below before it is stored
 	if err == nil {
 		var enc string
 		if enc, err = s.vault.EncryptString(string(plain), aiSettingsAAD); err == nil {
