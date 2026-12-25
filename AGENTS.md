@@ -38,3 +38,5 @@ Run and verify all checks before proposing a commit:
 1. `go test -race ./...`
 2. `go vet ./...` (and `golangci-lint run` if installed)
 3. `gitleaks detect --source . --config .gitleaks.toml` (must report 0 leaks)
+
+Every release section in `CHANGELOG.md` starts with an optional upgrade note and `### Highlights` (at most six short lines about what users notice). `scripts/release-notes.sh` turns them into the GitHub release notes; without highlights the release fails.

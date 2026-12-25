@@ -1,6 +1,7 @@
 # Changelog
 
 All notable changes to Omerta are documented in this file.
+Each release starts with **Highlights**: at most six short lines, which are also its GitHub release notes (`scripts/release-notes.sh`).
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until `v1.0.0`, minor versions may contain breaking changes; the REST API v1 / OpenAPI 3.1 contract is stabilized before the native mobile app.
 
 ## [Unreleased]
@@ -8,6 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.5.0] - 2026-12-23
 
 > **Upgrade note:** the optional portal-sync sidecar needs `OMERTA_PORTAL_SYNC_SECRET` when it runs in Docker or on another host. Registration is now invite-only once the first user exists. Servers that relied on open registration set `OMERTA_REGISTRATION=open`. `OMERTA_DISABLE_REGISTRATION=true` keeps working and means `invite`.
+
+### Highlights
+- **Share with others:** invite people to a workspace as owner, editor or viewer, or share single accounts. By link or QR code, without a mail server.
+- **Everything together:** the combined view adds up several workspaces and shared accounts and nets out transfers between them.
+- **Your own AI model:** connect Ollama, OpenAI, Claude, Gemini or any OpenAI-compatible server in the settings to suggest categories.
+- **App in the browser:** your server delivers the mobile app at `/m/`, nothing to install.
+- **Safer:** fixes from a security review of the whole code, among them stricter workspace isolation and API token limits.
+- **Repaired:** the interactive demo on the landing page shows bookings again.
 
 ### Added
 - **AI provider in the settings ([ADR-0014](docs/adr/0014-ai-provider-settings.md)):** the instance admin connects an OpenAI-compatible server (Ollama, LM Studio, OpenRouter, ...), OpenAI, Claude or Gemini under **Settings -> AI & MCP**, with model list, connection test and an own prompt for category suggestions. Active without a restart; the key is stored encrypted. New `OMERTA_AI_PROVIDER`.
@@ -57,6 +66,13 @@ Findings of a review of the whole repository, each with a regression test:
 
 ## [0.4.0] - 2026-12-21
 
+### Highlights
+- **Mobile app** for iOS and Android: pair by QR code, app lock, biometric confirmation for critical actions.
+- **Linked accounts:** the same account from two sources counts once, duplicate bookings are found and hidden.
+- **New sources:** PayPal, and Amazon Visa through Openbank Pay (experimental).
+- **Try it first:** the landing page runs the real app in your browser with synthetic data. It is also available in German.
+- **Clearer overview:** adjustable dashboard, person filter everywhere and markers for unread bookings.
+
 ### Added
 - **Flutter Mobile App (`mobile/`, Phase 4 MVP):** Native iOS/Android & PWA client on the stabilized OpenAPI 3.1 contract with device pairing (QR / short code), mandatory app lock, biometric elevation for critical actions ([ADR-0009](docs/adr/0009-mobile-device-auth-and-elevation.md)), global top bar across all five tabs, counter-rotating vault-dial `BrandSpinner` & splash screens, and iOS standalone PWA support (`mobile/web/`).
 - **Interactive Mobile Demo on Landing Page (`site/`):** Self-hosted Flutter Web app running directly in a mock iPhone frame on deterministic synthetic demo data (zero server calls, zero cookies, zero third-party requests, live Dark/Light & DE/EN sync).
@@ -71,6 +87,12 @@ Findings of a review of the whole repository, each with a regression test:
 - Landing page quickstart stores the master key in `omerta.env` instead of an ephemeral shell variable; version references updated to v0.4.0.
 
 ## [0.3.0] - 2026-12-18
+
+### Highlights
+- **First public release** on GitHub, with static binaries, container images for amd64 and arm64, checksums and SBOM.
+- **Landing page** without trackers or cookies.
+- **Public demo setup** with Docker Compose, Caddy and TLS in `deploy/demo/`.
+- **Behind a reverse proxy:** `OMERTA_TRUSTED_PROXIES` makes sign-in limits work per visitor.
 
 ### Fixed
 - OpenAPI spec now documents the securities endpoints (`/api/v1/workspaces/{workspaceId}/securities`).
@@ -87,6 +109,11 @@ Findings of a review of the whole repository, each with a regression test:
 
 ## [0.2.0] - 2026-12-17
 
+### Highlights
+- **Restore backups:** import a workspace backup with a preview and without duplicates.
+- **Weekly and monthly digests** through your notification channels, without personal data.
+- **Several currencies:** net worth in one currency with daily ECB rates.
+
 ### Added
 - Idempotent workspace backup restore (`POST /api/v1/workspaces/{workspaceId}/import/backup.json`, `?dry_run=true` preview) with ID remapping and deduplication.
 - Weekly and monthly PII-free financial digests (`weekly_digest`, `monthly_digest`) via encrypted notification channels, plus on-demand preview/send endpoint.
@@ -94,6 +121,13 @@ Findings of a review of the whole repository, each with a regression test:
 - Demo parity: synthetic FX rates, digest fixtures, and sandboxed ECB refresh.
 
 ## [0.1.0] - 2026-12-17
+
+### Highlights
+- **All banks in one place, read only:** Enable Banking (PSD2), FinTS, Finanzguru, CSV and portfolio imports.
+- **One small program:** a single binary with SQLite or PostgreSQL, secrets encrypted.
+- **Know where you stand:** free to spend, contracts, price increases, budgets and net worth.
+- **Alerts** through Home Assistant, ntfy, Matrix or a webhook.
+- **AI on your terms:** read-only MCP server with redaction of personal data.
 
 ### Added
 - Core engine: single static Go binary (`CGO_ENABLED=0`) with SQLite (WAL) and PostgreSQL parity, versioned migrations, AES-256-GCM secret vault (`OMERTA_MASTER_KEY`), Argon2id auth, and scoped read-only API/MCP tokens.

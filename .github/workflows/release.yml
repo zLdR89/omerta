@@ -67,10 +67,12 @@ jobs:
           cd dist
           sha256sum omerta-linux-amd64 omerta-linux-arm64 omerta-sbom.cdx.json > SHA256SUMS
           cat SHA256SUMS
+      - name: Release notes from the changelog
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME" > dist/RELEASE_NOTES.md
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: dist/RELEASE_NOTES.md
           files: |
             dist/omerta-linux-amd64
             dist/omerta-linux-arm64
