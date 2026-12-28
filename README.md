@@ -13,8 +13,9 @@
 [![GHCR](https://img.shields.io/badge/ghcr.io-zldr89%2Fomerta-blue?logo=docker)](https://github.com/zLdR89/omerta/pkgs/container/omerta)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support-D4AE61?logo=kofi&logoColor=white)](https://ko-fi.com/RedleZ)
+[![Sponsor on GitHub](https://img.shields.io/badge/GitHub%20Sponsors-support-D4AE61?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/zLdR89)
 
-**[Website & Live Demo](https://zldr89.github.io/omerta/)** · [Quickstart](docs/quickstart.md) · [Changelog](CHANGELOG.md)
+**[Website & Live Demo](https://zldr89.github.io/omerta/)** · [Quickstart](docs/quickstart.md) · [Changelog](CHANGELOG.md) · [Support Omerta](#support-omerta)
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="site/public/media/dashboard-light-1440.webp" />
