@@ -5,6 +5,7 @@ import { accessOf } from '../../lib/access';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { formatDateTime } from '../../lib/money';
+import { AIFunctions } from './AIFunctions';
 import { AIProviderForm } from './AIProviderForm';
 import { Button, GlassPanel, InfoTip, Input, Select, StatusPill } from '../../components/ui';
 
@@ -235,6 +236,8 @@ export function AIMCPTab() {
           <span>{piiDesc}</span>
         </div>
       </GlassPanel>
+
+      <AIFunctions />
 
       {principal?.role === 'admin' && <AIProviderForm />}
 

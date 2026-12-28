@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../api/generated/models.dart';
 import '../../core/app_info.dart';
 import '../../core/app_lock.dart';
 import '../../core/clock.dart';
+import '../../core/embed_demo.dart';
 import '../../core/format.dart';
 import '../../core/preferences.dart';
 import '../../core/session.dart';
@@ -212,6 +214,23 @@ class MoreScreen extends ConsumerWidget {
             ),
           ),
         ),
+        // The landing page around the embedded demo has its own support section.
+        if (AppInfo.supportLink && !EmbedDemoConfig.active.embed)
+          SliverBox(
+            Center(
+              child: TextButton(
+                onPressed: () => launchUrl(
+                  AppInfo.supportUrl(Localizations.localeOf(context).languageCode),
+                  mode: LaunchMode.externalApplication,
+                ),
+                style: TextButton.styleFrom(
+                  foregroundColor: context.colors.onSurfaceVariant,
+                  textStyle: context.text.bodySmall,
+                ),
+                child: Text(l.supportOmerta),
+              ),
+            ),
+          ),
       ],
     );
   }

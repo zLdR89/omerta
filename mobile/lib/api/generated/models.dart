@@ -135,6 +135,7 @@ class AISettings {
     required this.piiMode,
     required this.categoryPrompt,
     required this.defaultCategoryPrompt,
+    this.outsideConfirmed,
   });
 
   factory AISettings.fromJson(Map<String, dynamic> json) => AISettings(
@@ -146,6 +147,7 @@ class AISettings {
     piiMode: json['pii_mode'] as String,
     categoryPrompt: json['category_prompt'] as String,
     defaultCategoryPrompt: json['default_category_prompt'] as String,
+    outsideConfirmed: json['outside_confirmed'] == null ? null : json['outside_confirmed'] as bool,
   );
 
   /// Where the active provider comes from; saved settings win over OMERTA_AI_* One of: none, environment, settings.
@@ -166,6 +168,9 @@ class AISettings {
   final String categoryPrompt;
   final String defaultCategoryPrompt;
 
+  /// The admin confirmed balanced or full for an address that may be outside the own network
+  final bool? outsideConfirmed;
+
   Map<String, dynamic> toJson() => {
     'source': source,
     'provider': provider,
@@ -175,6 +180,7 @@ class AISettings {
     'pii_mode': piiMode,
     'category_prompt': categoryPrompt,
     'default_category_prompt': defaultCategoryPrompt,
+    if (outsideConfirmed != null) 'outside_confirmed': outsideConfirmed!,
   };
 }
 
@@ -186,6 +192,7 @@ class AISettingsRequest {
     this.apiKey,
     required this.piiMode,
     required this.categoryPrompt,
+    this.outsideConfirmed,
   });
 
   factory AISettingsRequest.fromJson(Map<String, dynamic> json) => AISettingsRequest(
@@ -195,6 +202,7 @@ class AISettingsRequest {
     apiKey: json['api_key'] == null ? null : json['api_key'] as String,
     piiMode: json['pii_mode'] as String,
     categoryPrompt: json['category_prompt'] as String,
+    outsideConfirmed: json['outside_confirmed'] == null ? null : json['outside_confirmed'] as bool,
   );
 
   /// One of: openai_compatible, openai, anthropic, gemini.
@@ -213,6 +221,9 @@ class AISettingsRequest {
   /// Replaces the instructions; Omerta always appends the answer format
   final String categoryPrompt;
 
+  /// Allows balanced or full for an address that may be outside the own network, after a 409; not for the built-in cloud providers
+  final bool? outsideConfirmed;
+
   Map<String, dynamic> toJson() => {
     'provider': provider,
     'base_url': baseUrl,
@@ -220,6 +231,7 @@ class AISettingsRequest {
     if (apiKey != null) 'api_key': apiKey!,
     'pii_mode': piiMode,
     'category_prompt': categoryPrompt,
+    if (outsideConfirmed != null) 'outside_confirmed': outsideConfirmed!,
   };
 }
 
@@ -308,6 +320,8 @@ class Workspace {
     required this.name,
     required this.kind,
     required this.defaultCurrency,
+    this.aiCategories,
+    this.aiQuestions,
     required this.createdAt,
     this.role,
     this.personId,
@@ -318,6 +332,8 @@ class Workspace {
     name: json['name'] as String,
     kind: json['kind'] as String,
     defaultCurrency: json['default_currency'] as String,
+    aiCategories: json['ai_categories'] == null ? null : json['ai_categories'] as String,
+    aiQuestions: json['ai_questions'] == null ? null : json['ai_questions'] as String,
     createdAt: DateTime.parse(json['created_at'] as String),
     role: json['role'] == null ? null : json['role'] as String,
     personId: json['person_id'] == null ? null : json['person_id'] as String,
@@ -329,6 +345,12 @@ class Workspace {
   /// One of: personal, business, household.
   final String kind;
   final String defaultCurrency;
+
+  /// AI category suggestions: never, on click, or by itself after a sync One of: off, click, auto.
+  final String? aiCategories;
+
+  /// Ask Omerta: never or on click One of: off, click.
+  final String? aiQuestions;
   final DateTime createdAt;
 
   /// The caller's role (listings only) One of: owner, editor, viewer.
@@ -342,6 +364,8 @@ class Workspace {
     'name': name,
     'kind': kind,
     'default_currency': defaultCurrency,
+    if (aiCategories != null) 'ai_categories': aiCategories!,
+    if (aiQuestions != null) 'ai_questions': aiQuestions!,
     'created_at': createdAt.toUtc().toIso8601String(),
     if (role != null) 'role': role!,
     if (personId != null) 'person_id': personId!,
@@ -2925,6 +2949,79 @@ class CategorySuggestion {
   Map<String, dynamic> toJson() => {'category_name': categoryName, 'confidence': confidence, 'reason': reason};
 }
 
+class OpenMerchant {
+  const OpenMerchant({
+    required this.key,
+    required this.name,
+    required this.moneyIn,
+    required this.bookings,
+    required this.transactionId,
+    required this.aiWithheld,
+    this.suggestedCategoryId,
+  });
+
+  factory OpenMerchant.fromJson(Map<String, dynamic> json) => OpenMerchant(
+    key: json['key'] as String,
+    name: json['name'] as String,
+    moneyIn: json['money_in'] as bool,
+    bookings: (json['bookings'] as num).toInt(),
+    transactionId: json['transaction_id'] as String,
+    aiWithheld: json['ai_withheld'] as bool,
+    suggestedCategoryId: json['suggested_category_id'] == null ? null : json['suggested_category_id'] as String,
+  );
+
+  final String key;
+  final String name;
+  final bool moneyIn;
+  final int bookings;
+
+  /// Latest booking
+  final String transactionId;
+
+  /// The name may be a private person's and is not sent to the AI
+  final bool aiWithheld;
+
+  /// AI suggestion of an automatic run; a person confirms it
+  final String? suggestedCategoryId;
+
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'name': name,
+    'money_in': moneyIn,
+    'bookings': bookings,
+    'transaction_id': transactionId,
+    'ai_withheld': aiWithheld,
+    if (suggestedCategoryId != null) 'suggested_category_id': suggestedCategoryId!,
+  };
+}
+
+class SuggestMerchantCategoriesRequest {
+  const SuggestMerchantCategoriesRequest({required this.keys});
+
+  factory SuggestMerchantCategoriesRequest.fromJson(Map<String, dynamic> json) =>
+      SuggestMerchantCategoriesRequest(keys: (json['keys'] as List).map((v) => v as String).toList());
+
+  final List<String> keys;
+
+  Map<String, dynamic> toJson() => {'keys': keys.map((v) => v).toList()};
+}
+
+class MerchantCategorySuggestion {
+  const MerchantCategorySuggestion({required this.key, required this.categoryId, required this.categoryName});
+
+  factory MerchantCategorySuggestion.fromJson(Map<String, dynamic> json) => MerchantCategorySuggestion(
+    key: json['key'] as String,
+    categoryId: json['category_id'] as String,
+    categoryName: json['category_name'] as String,
+  );
+
+  final String key;
+  final String categoryId;
+  final String categoryName;
+
+  Map<String, dynamic> toJson() => {'key': key, 'category_id': categoryId, 'category_name': categoryName};
+}
+
 class BatchCategorySuggestion {
   const BatchCategorySuggestion({
     required this.transactionId,
@@ -3433,12 +3530,14 @@ class WorkspaceCreateRequest {
 
 /// Partial update; omitted fields stay unchanged.
 class WorkspaceUpdateRequest {
-  const WorkspaceUpdateRequest({this.name, this.kind, this.defaultCurrency});
+  const WorkspaceUpdateRequest({this.name, this.kind, this.defaultCurrency, this.aiCategories, this.aiQuestions});
 
   factory WorkspaceUpdateRequest.fromJson(Map<String, dynamic> json) => WorkspaceUpdateRequest(
     name: json['name'] == null ? null : json['name'] as String,
     kind: json['kind'] == null ? null : json['kind'] as String,
     defaultCurrency: json['default_currency'] == null ? null : json['default_currency'] as String,
+    aiCategories: json['ai_categories'] == null ? null : json['ai_categories'] as String,
+    aiQuestions: json['ai_questions'] == null ? null : json['ai_questions'] as String,
   );
 
   final String? name;
@@ -3447,10 +3546,225 @@ class WorkspaceUpdateRequest {
   final String? kind;
   final String? defaultCurrency;
 
+  /// One of: off, click, auto.
+  final String? aiCategories;
+
+  /// One of: off, click.
+  final String? aiQuestions;
+
   Map<String, dynamic> toJson() => {
     if (name != null) 'name': name!,
     if (kind != null) 'kind': kind!,
     if (defaultCurrency != null) 'default_currency': defaultCurrency!,
+    if (aiCategories != null) 'ai_categories': aiCategories!,
+    if (aiQuestions != null) 'ai_questions': aiQuestions!,
+  };
+}
+
+class AskRequest {
+  const AskRequest({required this.question, this.preview});
+
+  factory AskRequest.fromJson(Map<String, dynamic> json) => AskRequest(
+    question: json['question'] as String,
+    preview: json['preview'] == null ? null : json['preview'] as bool,
+  );
+
+  final String question;
+
+  /// Return what would be sent and send nothing
+  final bool? preview;
+
+  Map<String, dynamic> toJson() => {'question': question, if (preview != null) 'preview': preview!};
+}
+
+/// The exact texts for the AI provider
+class AskSent {
+  const AskSent({required this.system, required this.message, required this.question});
+
+  factory AskSent.fromJson(Map<String, dynamic> json) => AskSent(
+    system: json['system'] as String,
+    message: json['message'] as String,
+    question: json['question'] as String,
+  );
+
+  final String system;
+  final String message;
+
+  /// The question as it appears in message
+  final String question;
+
+  Map<String, dynamic> toJson() => {'system': system, 'message': message, 'question': question};
+}
+
+/// What the question was understood as
+class AskQuery {
+  const AskQuery({
+    required this.kind,
+    required this.period,
+    required this.category,
+    required this.merchant,
+    required this.groupBy,
+  });
+
+  factory AskQuery.fromJson(Map<String, dynamic> json) => AskQuery(
+    kind: json['kind'] as String,
+    period: json['period'] as String,
+    category: json['category'] as String,
+    merchant: json['merchant'] as String,
+    groupBy: json['group_by'] as String,
+  );
+
+  /// One of: spending, income, count, largest, balance, contracts, budget, none.
+  final String kind;
+
+  /// this_month, last_month, this_year, last_year, last_30_days, last_12_months, all, 2026 or 2026-03
+  final String period;
+  final String category;
+  final String merchant;
+
+  /// One of: category, merchant, month.
+  final String groupBy;
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'period': period,
+    'category': category,
+    'merchant': merchant,
+    'group_by': groupBy,
+  };
+}
+
+class AskLine {
+  const AskLine({
+    this.label,
+    required this.currency,
+    required this.amountMinor,
+    required this.count,
+    this.transactionId,
+  });
+
+  factory AskLine.fromJson(Map<String, dynamic> json) => AskLine(
+    label: json['label'] == null ? null : json['label'] as String,
+    currency: json['currency'] as String,
+    amountMinor: (json['amount_minor'] as num).toInt(),
+    count: (json['count'] as num).toInt(),
+    transactionId: json['transaction_id'] == null ? null : json['transaction_id'] as String,
+  );
+
+  final String? label;
+  final String currency;
+  final int amountMinor;
+  final int count;
+  final String? transactionId;
+
+  Map<String, dynamic> toJson() => {
+    if (label != null) 'label': label!,
+    'currency': currency,
+    'amount_minor': amountMinor,
+    'count': count,
+    if (transactionId != null) 'transaction_id': transactionId!,
+  };
+}
+
+class AskBooking {
+  const AskBooking({
+    required this.id,
+    required this.date,
+    required this.name,
+    required this.amountMinor,
+    required this.currency,
+  });
+
+  factory AskBooking.fromJson(Map<String, dynamic> json) => AskBooking(
+    id: json['id'] as String,
+    date: DateTime.parse(json['date'] as String),
+    name: json['name'] as String,
+    amountMinor: (json['amount_minor'] as num).toInt(),
+    currency: json['currency'] as String,
+  );
+
+  final String id;
+  final DateTime date;
+  final String name;
+  final int amountMinor;
+  final String currency;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'date': date.toUtc().toIso8601String(),
+    'name': name,
+    'amount_minor': amountMinor,
+    'currency': currency,
+  };
+}
+
+class AskAnswer {
+  const AskAnswer({
+    required this.query,
+    this.from,
+    this.to,
+    required this.totals,
+    this.groups,
+    this.bookings,
+    required this.bookingCount,
+  });
+
+  factory AskAnswer.fromJson(Map<String, dynamic> json) => AskAnswer(
+    query: AskQuery.fromJson(json['query'] as Map<String, dynamic>),
+    from: json['from'] == null ? null : DateTime.parse(json['from'] as String),
+    to: json['to'] == null ? null : DateTime.parse(json['to'] as String),
+    totals: (json['totals'] as List).map((v) => AskLine.fromJson(v as Map<String, dynamic>)).toList(),
+    groups: json['groups'] == null
+        ? null
+        : (json['groups'] as List).map((v) => AskLine.fromJson(v as Map<String, dynamic>)).toList(),
+    bookings: json['bookings'] == null
+        ? null
+        : (json['bookings'] as List).map((v) => AskBooking.fromJson(v as Map<String, dynamic>)).toList(),
+    bookingCount: (json['booking_count'] as num).toInt(),
+  );
+
+  final AskQuery query;
+  final DateTime? from;
+
+  /// Exclusive
+  final DateTime? to;
+  final List<AskLine> totals;
+  final List<AskLine>? groups;
+
+  /// The newest bookings behind the totals, at most 50
+  final List<AskBooking>? bookings;
+  final int bookingCount;
+
+  Map<String, dynamic> toJson() => {
+    'query': query.toJson(),
+    if (from != null) 'from': from!.toUtc().toIso8601String(),
+    if (to != null) 'to': to!.toUtc().toIso8601String(),
+    'totals': totals.map((v) => v.toJson()).toList(),
+    if (groups != null) 'groups': groups!.map((v) => v.toJson()).toList(),
+    if (bookings != null) 'bookings': bookings!.map((v) => v.toJson()).toList(),
+    'booking_count': bookingCount,
+  };
+}
+
+class AskResponse {
+  const AskResponse({required this.sent, this.understood, this.answer});
+
+  factory AskResponse.fromJson(Map<String, dynamic> json) => AskResponse(
+    sent: AskSent.fromJson(json['sent'] as Map<String, dynamic>),
+    understood: json['understood'] == null ? null : json['understood'] as bool,
+    answer: json['answer'] == null ? null : AskAnswer.fromJson(json['answer'] as Map<String, dynamic>),
+  );
+
+  final AskSent sent;
+
+  /// Missing in a preview
+  final bool? understood;
+  final AskAnswer? answer;
+
+  Map<String, dynamic> toJson() => {
+    'sent': sent.toJson(),
+    if (understood != null) 'understood': understood!,
+    if (answer != null) 'answer': answer!.toJson(),
   };
 }
 
@@ -6074,29 +6388,33 @@ class ImportCsvResponse {
 
 class ImportFinanzguruXlsxResponse {
   const ImportFinanzguruXlsxResponse({
-    required this.connectionId,
+    this.connectionId,
     this.accountsImported,
     required this.transactionsAdded,
     required this.transactionsUpdated,
+    this.categoriesAdded,
   });
 
   factory ImportFinanzguruXlsxResponse.fromJson(Map<String, dynamic> json) => ImportFinanzguruXlsxResponse(
-    connectionId: json['connection_id'] as String,
+    connectionId: json['connection_id'] == null ? null : json['connection_id'] as String,
     accountsImported: json['accounts_imported'] == null ? null : (json['accounts_imported'] as num).toInt(),
     transactionsAdded: (json['transactions_added'] as num).toInt(),
     transactionsUpdated: (json['transactions_updated'] as num).toInt(),
+    categoriesAdded: json['categories_added'] == null ? null : (json['categories_added'] as num).toInt(),
   );
 
-  final String connectionId;
+  final String? connectionId;
   final int? accountsImported;
   final int transactionsAdded;
   final int transactionsUpdated;
+  final int? categoriesAdded;
 
   Map<String, dynamic> toJson() => {
-    'connection_id': connectionId,
+    if (connectionId != null) 'connection_id': connectionId!,
     if (accountsImported != null) 'accounts_imported': accountsImported!,
     'transactions_added': transactionsAdded,
     'transactions_updated': transactionsUpdated,
+    if (categoriesAdded != null) 'categories_added': categoriesAdded!,
   };
 }
 
@@ -6420,6 +6738,39 @@ class SubmitFinTSTanResponse {
     if (transactionsUpdated != null) 'transactions_updated': transactionsUpdated!,
     if (syncRun != null) 'sync_run': syncRun!.toJson(),
   };
+}
+
+class ListOpenMerchantsResponse {
+  const ListOpenMerchantsResponse({required this.merchants, required this.unnamedBookings});
+
+  factory ListOpenMerchantsResponse.fromJson(Map<String, dynamic> json) => ListOpenMerchantsResponse(
+    merchants: (json['merchants'] as List).map((v) => OpenMerchant.fromJson(v as Map<String, dynamic>)).toList(),
+    unnamedBookings: (json['unnamed_bookings'] as num).toInt(),
+  );
+
+  final List<OpenMerchant> merchants;
+
+  /// Uncategorized bookings that name no merchant
+  final int unnamedBookings;
+
+  Map<String, dynamic> toJson() => {
+    'merchants': merchants.map((v) => v.toJson()).toList(),
+    'unnamed_bookings': unnamedBookings,
+  };
+}
+
+class SuggestMerchantCategoriesResponse {
+  const SuggestMerchantCategoriesResponse({required this.suggestions});
+
+  factory SuggestMerchantCategoriesResponse.fromJson(Map<String, dynamic> json) => SuggestMerchantCategoriesResponse(
+    suggestions: (json['suggestions'] as List)
+        .map((v) => MerchantCategorySuggestion.fromJson(v as Map<String, dynamic>))
+        .toList(),
+  );
+
+  final List<MerchantCategorySuggestion> suggestions;
+
+  Map<String, dynamic> toJson() => {'suggestions': suggestions.map((v) => v.toJson()).toList()};
 }
 
 class SuggestCategoriesBatchResponse {

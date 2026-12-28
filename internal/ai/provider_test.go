@@ -63,7 +63,7 @@ func TestAnthropicWireFormatAndCustomPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := c.SuggestCategory(context.Background(), domain.Transaction{}, []domain.Category{{Name: "Dining"}})
+	got, err := c.SuggestCategory(context.Background(), domain.Transaction{}, []domain.Category{{Name: "Dining"}}, nil)
 	if err != nil || got.CategoryName != "Dining" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
@@ -82,7 +82,7 @@ func TestAnthropicRefusal(t *testing.T) {
 	}))
 	defer srv.Close()
 	c, _ := NewClient(Config{Provider: ProviderAnthropic, Model: "m", APIKey: "k"}, &http.Client{Transport: rewrite{srv.URL}})
-	if _, err := c.SuggestCategory(context.Background(), domain.Transaction{}, nil); err == nil || !strings.Contains(err.Error(), "declined") {
+	if _, err := c.SuggestCategory(context.Background(), domain.Transaction{}, nil, nil); err == nil || !strings.Contains(err.Error(), "declined") {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -118,7 +118,7 @@ func TestRedirectsAreNotFollowedAndKeysNotEchoed(t *testing.T) {
 		t.Fatalf("redirect followed (leaked=%v, err=%v)", leaked, err)
 	}
 	c, _ := NewClient(cfg, nil)
-	_, err := c.SuggestCategory(context.Background(), domain.Transaction{}, nil)
+	_, err := c.SuggestCategory(context.Background(), domain.Transaction{}, nil, nil)
 	if err == nil || strings.Contains(err.Error(), "very-private") {
 		t.Fatalf("err = %v", err)
 	}

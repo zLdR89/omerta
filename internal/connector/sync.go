@@ -323,6 +323,7 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 	}
 
 	occurrences := map[string]int{}
+	categoryIDs := map[string]*string{} // workspace + name
 	for _, tSnap := range res.Transactions {
 		accountID, ok := extToAccountID[tSnap.AccountExternalID]
 		if !ok {
@@ -359,6 +360,17 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 			Status:                 tSnap.Status,
 			RawPayloadEncrypted:    rawEnc,
 		}
+		if tSnap.CategoryName != "" {
+			key := acctWS + "/" + tSnap.CategoryName
+			id, known := categoryIDs[key]
+			if !known {
+				if c, err := s.store.GetCategoryByName(ctx, acctWS, tSnap.CategoryName); err == nil {
+					id = &c.ID
+				}
+				categoryIDs[key] = id
+			}
+			txItem.CategoryID = id
+		}
 		created, err := s.store.UpsertTransaction(ctx, txItem)
 		if err != nil {
 			return added, updated, fmt.Errorf("upsert transaction: %w", err)
@@ -375,6 +387,9 @@ func (s *SyncService) IngestResult(ctx context.Context, workspaceID, connectionI
 	for wsID := range touchedWorkspaces {
 		if err := s.store.RefreshLinks(ctx, wsID); err != nil {
 			return added, updated, fmt.Errorf("link accounts: %w", err)
+		}
+		if err := s.store.InheritDuplicateCategories(ctx, wsID); err != nil {
+			return added, updated, fmt.Errorf("inherit categories: %w", err)
 		}
 	}
 	// Best-effort internal transfer pairing across each touched workspace.

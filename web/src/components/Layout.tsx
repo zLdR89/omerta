@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
+  MessageCircleQuestion,
   Moon,
   Repeat,
   Settings,
@@ -23,6 +24,7 @@ import { useI18n } from '../i18n/context';
 import { useTheme } from '../lib/theme';
 import { usePersistentState } from '../lib/usePersistentState';
 import { useAccess } from '../lib/access';
+import { AskOmerta } from './AskOmerta';
 import { AccessBanner } from './AccessBanner';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { ActionMenu, Button, cn, StatusPill } from './ui';
@@ -64,7 +66,8 @@ export function ActivePersonChip() {
 }
 
 export function Layout() {
-  const { authStatus, systemStatus, principal, logout, activeView } = useAuth();
+  const { authStatus, systemStatus, principal, logout, activeView, activeWorkspace } = useAuth();
+  const [asking, setAsking] = useState(false);
   const access = useAccess();
   const [sidebarMode, setSidebarMode] = usePersistentState<SidebarMode>('sidebar', 'auto');
   const wide = useWideScreen(1280);
@@ -74,6 +77,10 @@ export function Layout() {
   const showDemoBadge =
     Boolean(systemStatus?.demo_mode || authStatus?.demo_mode) &&
     !Boolean(systemStatus?.demo_hide_badge || authStatus?.demo_hide_badge);
+
+  // Questions cover the whole workspace, so shares and combined views have none.
+  const askWorkspace =
+    systemStatus?.ai_enabled && !activeView && !access.share && activeWorkspace?.ai_questions !== 'off' ? activeWorkspace : null;
 
   type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; matchPrefix?: string };
   const workspaceItems: NavItem[] = [
@@ -119,6 +126,20 @@ export function Layout() {
             <div className="min-w-0 max-w-[190px] sm:max-w-[280px] lg:hidden">
               <WorkspaceSwitcher />
             </div>
+
+            {askWorkspace && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAsking(true)}
+                className="h-9 min-w-[44px] px-2.5"
+                aria-label={t.ask.title}
+                title={t.ask.title}
+              >
+                <MessageCircleQuestion className="h-4 w-4 text-primary" />
+                <span className="hidden md:inline">{t.ask.title}</span>
+              </Button>
+            )}
 
             <div className="hidden sm:flex items-center gap-2">
             {/* DE / EN Switcher */}
@@ -255,6 +276,8 @@ export function Layout() {
           </div>
         </main>
       </div>
+
+      {asking && askWorkspace && <AskOmerta key={askWorkspace.id} wsId={askWorkspace.id} onClose={() => setAsking(false)} />}
 
       {/* Mobile Bottom Navigation (>= 44px touch targets + safe-area) */}
       <nav

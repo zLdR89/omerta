@@ -1,6 +1,6 @@
 # Omerta Phase 4 — Native Mobile App (Flutter)
 
-> Status: Approved (2026-12-18) — runs in parallel to Phase 3.4; release gated on Plan 10 exit gate  
+> Status: In progress — milestones 1-5 done, next is the store release (milestone 6). Since 2026-12-28 no longer gated on Plan 10  
 > Prerequisites: REST API v1 + `api/openapi.yaml`, scoped bearer tokens (`omrt_...`), brandkit Flutter target  
 > References: `AGENTS.md`, ADR-0002, ADR-0003, ADR-0005, ADR-0007
 
@@ -50,7 +50,7 @@
 3. App skeleton: setup, pairing, lock, navigation, dashboard against demo server (`make demo`).
 4. All remaining views, admin actions, bank flows.
 5. CI: `flutter analyze`, tests, golden tests, Android build; iOS build on Mac.
-6. Release after Plan 10 exit gate: App Store + Google Play (TestFlight / internal track first).
+6. Release: App Store + Google Play (TestFlight / internal track first).
 
 ## 6. Open decisions
 - Remote push (post-MVP): APNs/FCM keys belong to the store publisher, so self-hosted servers cannot send directly; needs a publisher-run relay with end-to-end encrypted payloads. Decide later.
@@ -59,7 +59,7 @@ Decided 2026-12-18: monorepo `mobile/`; iOS + Android in MVP; full web parity; m
 
 ## 7. Progress (2026-12-18, branch `feat/mobile-app`)
 
-Milestones 1-5 implemented; milestone 6 (store release) stays blocked on the Plan 10 exit gate.
+Milestones 1-5 implemented; milestone 6 (store release) is next.
 
 **1. Server (done).**
 - Device pairing via QR deep link (`omerta://pair?url=…&secret=…`) or short code, 5 minutes, single use, rate-limited redeem; per-device `omrd_` tokens (hash stored), list/rename/revoke in API and web settings (Devices tab).
@@ -77,9 +77,10 @@ Milestones 1-5 implemented; milestone 6 (store release) stays blocked on the Pla
 **5. CI (done).** Job `mobile` in CI: fonts (checksum-pinned), generator drift, `dart format`, `flutter analyze`, unit + widget + golden tests (phone/tablet x dark/light, iOS/Android shells), `flutter build apk --debug`. iOS build is documented in `mobile/README.md` and runs on the maintainer's Mac.
 
 **Open points**
+- Parity with the web first: AI provider form, merchants without a category, Ask Omerta (Plans 19 to 21).
 - iOS: first build, signing (team, provisioning profiles) and a real-device run on the maintainer's Mac; verify Face ID prompt texts and the Secure Enclave key path.
 - Store accounts (Apple Developer, Google Play Console) and the Play upload key (`android/key.properties`, not in the repo); store listings, privacy labels, screenshots.
-- Public demo URL for "Try demo" and App Store review: decided with Plan 10; builds pass it via `--dart-define=OMERTA_DEMO_URL=…`, otherwise the app asks for a URL.
+- "Try demo" and App Store review: there is no hosted server demo (Plan 10). Decide between the bundled in-memory demo (`mobile/lib/core/demo_transport.dart`) and a temporary server for the review; builds pass a URL via `--dart-define=OMERTA_DEMO_URL=…`, otherwise the app asks for a URL.
 - Real-device checks: biometric elevation end to end on Android (StrongBox/TEE) and iOS, Enable Banking redirect back into the app on both platforms, FinTS decoupled TAN flow against a real bank.
 - Android `FLAG_SECURE` blocks screenshots and screen recording; store screenshots need a debug-only switch or emulator captures.
 - Brandkit upstream: the vendored files import `package:material_ui` (Flutter 3.50 split Material out of the SDK); fold that change back into the brandkit Flutter target.

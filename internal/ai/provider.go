@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/zLdR89/omerta/internal/privacy"
 	"github.com/zLdR89/omerta/internal/safehttp"
@@ -42,10 +44,10 @@ const (
 )
 
 // DefaultCategoryPrompt is the replaceable part of the categorization prompt.
-const DefaultCategoryPrompt = "You are a personal finance categorization engine. Choose the single best category from available_categories for the provided transaction."
+const DefaultCategoryPrompt = "You are a personal finance categorization engine. You get the name of a merchant from a bank statement, often German, and whether money was spent or received. Work out what kind of business it is, then choose the single best category from available_categories."
 
 // categoryFormat is always appended: the parser depends on it, whatever the prompt says.
-const categoryFormat = `Use a category_name exactly as written in available_categories. Respond ONLY with valid JSON: {"category_name":"...","confidence":0-100,"reason":"..."}. The confidence is an integer.`
+const categoryFormat = `Use a category_name exactly as written in available_categories, without its description. If the name does not tell what kind of business it is, answer with an empty category_name instead of guessing. Respond ONLY with valid JSON: {"category_name":"...","confidence":0-100,"reason":"..."}. The confidence is an integer.`
 
 // Config configures the AI client.
 type Config struct {
@@ -55,6 +57,9 @@ type Config struct {
 	APIKey         string       `json:"-"` // optional for local servers
 	PIIMode        privacy.Mode // disabled, strict, balanced, full
 	CategoryPrompt string       // empty means DefaultCategoryPrompt
+	// OutsideConfirmed: the admin was warned that the address may be outside the own network and
+	// wants another mode than strict all the same. Never honoured for the built-in cloud providers.
+	OutsideConfirmed bool
 }
 
 // Normalize fills defaults, sets the address of cloud providers and validates everything but
@@ -77,13 +82,16 @@ func (c Config) Normalize() (Config, error) {
 		return c, errors.New("the API key contains a line break")
 	}
 	enabled := c.PIIMode != privacy.ModeDisabled
+	if c.Provider != ProviderCompatible || !enabled || c.PIIMode == privacy.ModeStrict {
+		c.OutsideConfirmed = false // nothing to confirm
+	}
 	if fixed, ok := cloudBaseURLs[c.Provider]; ok {
 		c.BaseURL = fixed
 		if enabled && c.APIKey == "" {
 			return c, errors.New("an API key is required for this provider")
 		}
-		if c.PIIMode == privacy.ModeFull {
-			return c, errors.New("full PII mode is only available for your own OpenAI-compatible server")
+		if enabled && c.PIIMode != privacy.ModeStrict {
+			return c, ErrCloudStrictOnly
 		}
 		return c, nil
 	}
@@ -103,9 +111,50 @@ func (c Config) Normalize() (Config, error) {
 	if safehttp.BlockedHost(u.Hostname()) {
 		return c, errors.New("this AI base URL is not allowed")
 	}
+	if ip := net.ParseIP(u.Hostname()); ip != nil && enabled && c.PIIMode != privacy.ModeStrict && !c.OutsideConfirmed && !safehttp.OwnNetworkIP(ip) {
+		return c, ErrMaybeOutside
+	}
 	// People often paste the full endpoint.
 	c.BaseURL = strings.TrimRight(strings.TrimSuffix(strings.TrimRight(c.BaseURL, "/"), "/chat/completions"), "/")
 	return c, nil
+}
+
+var (
+	// ErrCloudStrictOnly is returned for other privacy modes than strict with a built-in cloud provider.
+	ErrCloudStrictOnly = errors.New("cloud providers only work with the strict privacy mode")
+	// ErrMaybeOutside asks for a confirmation (OutsideConfirmed): a public address may still
+	// belong to an own server, for example with IPv6.
+	ErrMaybeOutside = errors.New("this address is also public, so the server may be outside your own network: use the strict privacy mode or confirm it")
+)
+
+// CheckNetwork resolves the host name of an own server, so a public one needs a
+// confirmation when the settings are saved. A name that does not resolve passes: the client checks every connection.
+func (c Config) CheckNetwork(ctx context.Context) error {
+	if c.PIIMode == privacy.ModeStrict || c.PIIMode == privacy.ModeDisabled || c.OutsideConfirmed {
+		return nil
+	}
+	u, err := url.Parse(c.BaseURL)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	ips, _ := net.DefaultResolver.LookupIP(ctx, "ip", u.Hostname())
+	for _, ip := range ips {
+		if !safehttp.OwnNetworkIP(ip) {
+			return ErrMaybeOutside
+		}
+	}
+	return nil
+}
+
+// OrStrict falls back to strict where nothing else is allowed (any more), so settings from an
+// older version keep working and send less.
+func (c Config) OrStrict() Config {
+	if _, err := c.Normalize(); errors.Is(err, ErrCloudStrictOnly) || errors.Is(err, ErrMaybeOutside) {
+		c.PIIMode = privacy.ModeStrict
+	}
+	return c
 }
 
 type chatMessage struct {
@@ -122,13 +171,30 @@ func (c *Client) complete(ctx context.Context, systemPrompt, userPrompt string) 
 			Message chatMessage `json:"message"`
 		} `json:"choices"`
 	}
-	err := c.call(ctx, http.MethodPost, "/chat/completions", map[string]any{
+	body := map[string]any{
 		"model": c.cfg.Model,
 		"messages": []chatMessage{
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userPrompt},
 		},
-	}, &out)
+	}
+	// Local models think for a minute before a one-line answer unless told not to. Servers that
+	// do not know the parameters get the plain request.
+	tuned := c.cfg.Provider == ProviderCompatible && !c.plain.Load()
+	if tuned {
+		body["reasoning_effort"], body["temperature"] = "none", 0
+		body["response_format"] = map[string]string{"type": "json_object"}
+	}
+	err := c.call(ctx, http.MethodPost, "/chat/completions", body, &out)
+	var status *statusError
+	if tuned && errors.As(err, &status) && (status.code == http.StatusBadRequest || status.code == http.StatusUnprocessableEntity) {
+		delete(body, "reasoning_effort")
+		delete(body, "temperature")
+		delete(body, "response_format")
+		if err = c.call(ctx, http.MethodPost, "/chat/completions", body, &out); err == nil {
+			c.plain.Store(true)
+		}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -202,6 +268,15 @@ func ListModels(ctx context.Context, cfg Config, httpClient *http.Client) ([]str
 	return ids, nil
 }
 
+type statusError struct {
+	code int
+	msg  string
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("AI provider returned status %d: %s", e.code, e.msg)
+}
+
 func (c *Client) call(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -243,7 +318,7 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		if len(msg) > 200 {
 			msg = strings.ToValidUTF8(msg[:200], "")
 		}
-		return fmt.Errorf("AI provider returned status %d: %s", resp.StatusCode, msg)
+		return &statusError{resp.StatusCode, msg}
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return fmt.Errorf("decode AI response: %w", err)

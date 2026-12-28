@@ -489,7 +489,8 @@ func (s *Server) ingestOpenbankPayResult(
 	conn.LastSyncAt = &now
 	_ = s.store.UpdateConnection(ctx, conn)
 
-	_, _ = intel.ApplyRulesToWorkspace(ctx, s.store, wsID)
+	_, _ = intel.Categorize(ctx, s.store, wsID)
+	s.SuggestAfterSync(wsID)
 
 	resp := map[string]any{
 		"connection_id":        conn.ID,

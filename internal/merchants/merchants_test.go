@@ -129,3 +129,21 @@ func TestRasterTypeAndTinyPNG(t *testing.T) {
 		t.Fatal("svg is not a raster")
 	}
 }
+
+func TestCatalogCategoriesAreDefaults(t *testing.T) {
+	defaults := map[string]bool{"Income": true, "Housing": true, "Utilities": true, "Groceries": true, "Dining": true, "Transport": true,
+		"Subscriptions": true, "Insurance": true, "Telecom": true, "Health": true, "Shopping": true, "Taxes & Fees": true, "Transfer": true}
+	n := 0
+	for _, m := range All() {
+		if m.Category == "" {
+			continue
+		}
+		n++
+		if !defaults[m.Category] || IsPaymentService(m) {
+			t.Errorf("%s: category %q", m.Name, m.Category)
+		}
+	}
+	if n < 90 {
+		t.Errorf("only %d brands have a category", n)
+	}
+}

@@ -644,8 +644,9 @@ func TestSandboxInterceptionDemoLoginAndMCP(t *testing.T) {
 	}
 	_ = json.NewDecoder(aiResp.Body).Decode(&aiBody)
 	_ = aiResp.Body.Close()
-	if len(aiBody.Suggestions) < 10 {
-		t.Fatalf("expected >= 10 simulated AI suggestions, got %d", len(aiBody.Suggestions))
+	// The syncs above already categorized the open bookings of merchants the demo knows.
+	if len(aiBody.Suggestions) < 5 {
+		t.Fatalf("expected >= 5 simulated AI suggestions, got %d", len(aiBody.Suggestions))
 	}
 
 	// 8. MCP list_workspaces using deterministic DemoMCPToken()

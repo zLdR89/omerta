@@ -115,3 +115,36 @@ func TestAISettingsRefusedInDemo(t *testing.T) {
 		t.Fatal("the demo made an outbound call")
 	}
 }
+
+func TestAIOutsideAddressNeedsConfirmation(t *testing.T) {
+	e, srv := newMembersEnvServer(t)
+	form := func(over obj) obj {
+		o := obj{"provider": "openai_compatible", "base_url": "https://198.51.100.7/v1", "model": "m", "pii_mode": "balanced", "category_prompt": ""}
+		for k, v := range over {
+			o[k] = v
+		}
+		return o
+	}
+	for _, route := range [][2]string{{"PUT", "/admin/ai"}, {"POST", "/admin/ai/test"}, {"POST", "/admin/ai/models"}} {
+		e.want(409, route[0], route[1], form(nil), e.owner)
+	}
+	if e.want(200, "GET", "/admin/ai", nil, e.owner)["source"] != "none" {
+		t.Fatal("a refused address was saved")
+	}
+	e.want(400, "PUT", "/admin/ai", form(obj{"provider": "openai", "api_key": "k", "outside_confirmed": true}), e.owner)
+
+	if got := e.want(200, "PUT", "/admin/ai", form(obj{"outside_confirmed": true}), e.owner); got["pii_mode"] != "balanced" || got["outside_confirmed"] != true {
+		t.Fatalf("confirmed = %v", got)
+	}
+	// It survives a restart, but counts only for the request it was sent with.
+	if err := srv.LoadAISettings(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.want(200, "GET", "/admin/ai", nil, e.owner); got["pii_mode"] != "balanced" || got["outside_confirmed"] != true {
+		t.Fatalf("after a restart = %v", got)
+	}
+	e.want(409, "PUT", "/admin/ai", form(obj{"base_url": "https://198.51.100.8/v1"}), e.owner)
+	if got := e.want(200, "PUT", "/admin/ai", form(obj{"pii_mode": "strict", "outside_confirmed": true}), e.owner); got["outside_confirmed"] != false {
+		t.Fatalf("strict keeps a confirmation: %v", got)
+	}
+}

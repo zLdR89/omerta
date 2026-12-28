@@ -74,3 +74,22 @@ func TestRedactAccountStrictOmitsIBAN(t *testing.T) {
 		t.Fatalf("full account redaction should include masked IBAN: %+v", rFull)
 	}
 }
+
+func TestPossiblePerson(t *testing.T) {
+	// Short company forms inside a name must not turn a person into a business.
+	for _, n := range []string{"Nicole Mustermann", "Agnes Muster", "José Sample", "Max Mustermann und Erika Mustermann",
+		"Otto Beispiel", "Dr. Erika Mustermann", "Erika Mustermann 1234", "Mustermann, Max", "Plusch Beispiel"} {
+		if !PossiblePerson(n) {
+			t.Errorf("%q must count as a possible person", n)
+		}
+		if got := RedactTransaction(ModeStrict, domain.Transaction{CounterpartyName: n}, "").CounterpartyLabel; !strings.HasPrefix(got, "PERSON_") {
+			t.Errorf("strict mode sends %q", got)
+		}
+	}
+	for _, n := range []string{"Muster & Co. KG", "Sample GmbH", "Turnverein Beispiel e.V.", "Stadtapotheke am Markt", "Pizzeria Beispiel",
+		"REWE Markt 123", "PAYPAL *SAMPLE STORE", "beispiel-shop.de Order", "Stadt Beispielhausen", "Bakery", ""} {
+		if PossiblePerson(n) {
+			t.Errorf("%q must count as a business", n)
+		}
+	}
+}

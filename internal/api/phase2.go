@@ -113,6 +113,8 @@ func (s *Server) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		Name            *string `json:"name"`
 		Kind            *string `json:"kind"`
 		DefaultCurrency *string `json:"default_currency"`
+		AICategories    *string `json:"ai_categories"`
+		AIQuestions     *string `json:"ai_questions"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -142,10 +144,28 @@ func (s *Server) handleUpdateWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 		existing.DefaultCurrency = cur
 	}
+	aiBefore := [2]string{existing.AICategories, existing.AIQuestions}
+	if v := req.AICategories; v != nil {
+		if *v != domain.AIOff && *v != domain.AIClick && *v != domain.AIAuto {
+			writeError(w, http.StatusBadRequest, "ai_categories must be off, click or auto")
+			return
+		}
+		existing.AICategories = *v
+	}
+	if v := req.AIQuestions; v != nil {
+		if *v != domain.AIOff && *v != domain.AIClick {
+			writeError(w, http.StatusBadRequest, "ai_questions must be off or click")
+			return
+		}
+		existing.AIQuestions = *v
+	}
 
 	if err := s.store.UpdateWorkspace(r.Context(), existing); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to update workspace")
 		return
+	}
+	if aiBefore != [2]string{existing.AICategories, existing.AIQuestions} {
+		s.audit(r.Context(), p, "ai.functions_changed", wsID, "categories "+existing.AICategories+", questions "+existing.AIQuestions)
 	}
 	writeJSON(w, http.StatusOK, existing)
 }

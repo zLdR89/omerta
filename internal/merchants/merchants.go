@@ -26,16 +26,20 @@ type Merchant struct {
 	Name   string
 	Icon   string // Simple Icons slug, if the brand has a mark there
 	Domain string // brand website, for the website icon when Icon is empty
-	strict bool
-	tokens [][]string
+	// Category is the default category of money spent there; empty for brands that sell all
+	// kinds of things or only move money.
+	Category string
+	strict   bool
+	tokens   [][]string
 }
 
 type catalogEntry struct {
-	Name    string   `json:"name"`
-	Aliases []string `json:"aliases"`
-	Icon    string   `json:"icon"`
-	Domain  string   `json:"domain"`
-	Strict  bool     `json:"strict"`
+	Name     string   `json:"name"`
+	Aliases  []string `json:"aliases"`
+	Icon     string   `json:"icon"`
+	Domain   string   `json:"domain"`
+	Category string   `json:"category"`
+	Strict   bool     `json:"strict"`
 }
 
 type icon struct {
@@ -63,7 +67,7 @@ func load() {
 		byKey = map[string]*Merchant{}
 		byFirst = map[string][]*Merchant{}
 		for _, e := range entries {
-			m := &Merchant{Key: keyOf(e.Name), Name: e.Name, Icon: e.Icon, Domain: e.Domain, strict: e.Strict}
+			m := &Merchant{Key: keyOf(e.Name), Name: e.Name, Icon: e.Icon, Domain: e.Domain, Category: e.Category, strict: e.Strict}
 			for _, a := range e.Aliases {
 				if t := tokenize(a); len(t) > 0 {
 					m.tokens = append(m.tokens, t)
@@ -122,6 +126,9 @@ var businessTokens = map[string]bool{
 // wrappers are payment services whose bookings often name the real merchant after them
 // ("PAYPAL *NETFLIX"): the merchant behind them wins.
 var wrappers = map[string]bool{"paypal": true, "klarna": true}
+
+// IsPaymentService reports services that pay on behalf of other merchants.
+func IsPaymentService(m *Merchant) bool { return m != nil && wrappers[m.Key] }
 
 // Match returns the merchant a counterparty name refers to, or nil. The longest alias
 // wins ("ebay kleinanzeigen" is Kleinanzeigen, not eBay).

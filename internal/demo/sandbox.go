@@ -241,12 +241,20 @@ func NewSandboxAITransport() http.RoundTripper {
 			}
 		}
 
-		cat, conf, reason := classifyDemoTransaction(userPayload)
-		innerJSON, _ := json.Marshal(map[string]any{
-			"category_name": cat,
-			"confidence":    conf,
-			"reason":        reason,
-		})
+		var innerJSON []byte
+		var ask struct {
+			Question string `json:"question"`
+		}
+		if json.Unmarshal([]byte(userPayload), &ask) == nil && ask.Question != "" {
+			innerJSON, _ = json.Marshal(planDemoQuestion(ask.Question))
+		} else {
+			cat, conf, reason := classifyDemoTransaction(userPayload)
+			innerJSON, _ = json.Marshal(map[string]any{
+				"category_name": cat,
+				"confidence":    conf,
+				"reason":        reason,
+			})
+		}
 		respPayload, _ := json.Marshal(map[string]any{
 			"id":      "chatcmpl-omerta-demo",
 			"object":  "chat.completion",
@@ -260,6 +268,46 @@ func NewSandboxAITransport() http.RoundTripper {
 			Request:    req,
 		}, nil
 	})
+}
+
+// planDemoQuestion stands in for a model: it recognizes the usual words of a question.
+func planDemoQuestion(question string) map[string]string {
+	lower := strings.ToLower(question)
+	pick := func(rules ...[2]string) string { // {"word|word", value}, first match wins
+		for _, r := range rules {
+			for _, w := range strings.Split(r[0], "|") {
+				if strings.Contains(lower, w) {
+					return r[1]
+				}
+			}
+		}
+		return ""
+	}
+	q := map[string]string{
+		"kind": pick([2]string{"wetter|weather|aktie|stock|soll ich|should i|lösch|delete|überweise|kündige", "none"},
+			[2]string{"budget", "budget"}, [2]string{"abo|vertrag|verträge|subscription|contract", "contracts"},
+			[2]string{"auf meinen konten|kontostand|in my accounts|balance", "balance"},
+			[2]string{"verdient|einnahmen|bekommen|earn|income|receive", "income"},
+			[2]string{"wie oft|how often|how many", "count"}, [2]string{"größte|teuerste|largest|biggest", "largest"},
+			[2]string{"ausgegeben|ausgaben|gebe ich|kostet|gekostet|gezahlt|spend|spent|cost|paid|expenses", "spending"}),
+		"period": pick([2]string{"letzten monat|last month", "last_month"}, [2]string{"dieses jahr|this year", "this_year"},
+			[2]string{"letztes jahr|last year", "last_year"}, [2]string{"12 monat|12 month", "last_12_months"},
+			[2]string{"30 tage|30 days", "last_30_days"}, [2]string{"monat|month", "this_month"}, [2]string{"", "all"}),
+		"category": pick([2]string{"lebensmittel|groceries", "Groceries"}, [2]string{"restaurant|essen|dining", "Dining"},
+			[2]string{"auto|bahn|tanken|transport", "Transport"}, [2]string{"strom|utilities", "Utilities"},
+			[2]string{"shopping|einkaufen", "Shopping"}, [2]string{"gesundheit|health", "Health"}),
+		"group_by": pick([2]string{"wofür|what do i spend|nach kategorie|by category", "category"},
+			[2]string{"läden|händler|merchants|shops", "merchant"}, [2]string{"pro monat|per month|nach monat|entwickelt", "month"}),
+		"merchant": pick([2]string{"rewe", "REWE"}, [2]string{"edeka", "EDEKA"}, [2]string{"ikea", "IKEA"},
+			[2]string{"amazon", "Amazon"}, [2]string{"person_1", "PERSON_1"}),
+	}
+	if q["kind"] == "" {
+		q["kind"] = "none"
+	}
+	if q["kind"] == "budget" {
+		q["period"] = "this_month"
+	}
+	return q
 }
 
 func classifyDemoTransaction(payload string) (category string, confidence int, reason string) {

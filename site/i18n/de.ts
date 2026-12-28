@@ -56,8 +56,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
 
   // ---------------------------------------------------------------- Hero
   [
-    'v0.5.0 — Shared workspaces, combined view &amp; your own AI provider',
-    'v0.5.0 — Gemeinsame Workspaces, Gesamtansicht &amp; eigener KI-Anbieter',
+    'v0.6.0 — Categories that learn &amp; Ask Omerta',
+    'v0.6.0 — Kategorien, die mitlernen &amp; Frag Omerta',
   ],
   ['data-decrypt>Your bank data.</span>', 'data-decrypt>Deine Bankdaten.</span>'],
   ['data-decrypt>Your hardware.</span>', 'data-decrypt>Deine Hardware.</span>'],

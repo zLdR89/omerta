@@ -12,14 +12,16 @@
    "amazon mktplace",
    "amzn mktp"
   ],
-  "domain": "amazon.de"
+  "domain": "amazon.de",
+  "category": "Shopping"
  },
  {
   "name": "Audible",
   "aliases": [
    "audible"
   ],
-  "icon": "audible"
+  "icon": "audible",
+  "category": "Subscriptions"
  },
  {
   "name": "PayPal",
@@ -42,14 +44,16 @@
    "netflix",
    "netflix.com"
   ],
-  "icon": "netflix"
+  "icon": "netflix",
+  "category": "Subscriptions"
  },
  {
   "name": "Spotify",
   "aliases": [
    "spotify"
   ],
-  "icon": "spotify"
+  "icon": "spotify",
+  "category": "Subscriptions"
  },
  {
   "name": "YouTube",
@@ -57,7 +61,8 @@
    "youtube",
    "youtube premium"
   ],
-  "icon": "youtube"
+  "icon": "youtube",
+  "category": "Subscriptions"
  },
  {
   "name": "Google",
@@ -99,7 +104,8 @@
   "aliases": [
    "adobe"
   ],
-  "domain": "adobe.com"
+  "domain": "adobe.com",
+  "category": "Subscriptions"
  },
  {
   "name": "Disney+",
@@ -108,14 +114,16 @@
    "disney+",
    "disneyplus"
   ],
-  "domain": "disneyplus.com"
+  "domain": "disneyplus.com",
+  "category": "Subscriptions"
  },
  {
   "name": "DAZN",
   "aliases": [
    "dazn"
   ],
-  "icon": "dazn"
+  "icon": "dazn",
+  "category": "Subscriptions"
  },
  {
   "name": "RTL+",
@@ -124,7 +132,8 @@
    "rtl+",
    "rtl plus"
   ],
-  "icon": "rtl"
+  "icon": "rtl",
+  "category": "Subscriptions"
  },
  {
   "name": "Anthropic",
@@ -132,7 +141,8 @@
    "anthropic",
    "claude.ai"
   ],
-  "icon": "anthropic"
+  "icon": "anthropic",
+  "category": "Subscriptions"
  },
  {
   "name": "OpenAI",
@@ -140,7 +150,8 @@
    "openai",
    "chatgpt"
   ],
-  "domain": "openai.com"
+  "domain": "openai.com",
+  "category": "Subscriptions"
  },
  {
   "name": "ElevenLabs",
@@ -148,14 +159,16 @@
    "elevenlabs",
    "elevenlabs.io"
   ],
-  "icon": "elevenlabs"
+  "icon": "elevenlabs",
+  "category": "Subscriptions"
  },
  {
   "name": "GitHub",
   "aliases": [
    "github"
   ],
-  "icon": "github"
+  "icon": "github",
+  "category": "Subscriptions"
  },
  {
   "name": "Hetzner",
@@ -163,14 +176,16 @@
    "hetzner",
    "hetzner online"
   ],
-  "icon": "hetzner"
+  "icon": "hetzner",
+  "category": "Telecom"
  },
  {
   "name": "Cloudflare",
   "aliases": [
    "cloudflare"
   ],
-  "icon": "cloudflare"
+  "icon": "cloudflare",
+  "category": "Telecom"
  },
  {
   "name": "IONOS",
@@ -178,56 +193,64 @@
    "ionos",
    "1&1 ionos"
   ],
-  "icon": "ionos"
+  "icon": "ionos",
+  "category": "Telecom"
  },
  {
   "name": "Strato",
   "aliases": [
    "strato"
   ],
-  "domain": "strato.de"
+  "domain": "strato.de",
+  "category": "Telecom"
  },
  {
   "name": "JetBrains",
   "aliases": [
    "jetbrains"
   ],
-  "icon": "jetbrains"
+  "icon": "jetbrains",
+  "category": "Subscriptions"
  },
  {
   "name": "Dropbox",
   "aliases": [
    "dropbox"
   ],
-  "icon": "dropbox"
+  "icon": "dropbox",
+  "category": "Subscriptions"
  },
  {
   "name": "Figma",
   "aliases": [
    "figma"
   ],
-  "icon": "figma"
+  "icon": "figma",
+  "category": "Subscriptions"
  },
  {
   "name": "Discord",
   "aliases": [
    "discord"
   ],
-  "icon": "discord"
+  "icon": "discord",
+  "category": "Subscriptions"
  },
  {
   "name": "Patreon",
   "aliases": [
    "patreon"
   ],
-  "icon": "patreon"
+  "icon": "patreon",
+  "category": "Subscriptions"
  },
  {
   "name": "Twitch",
   "aliases": [
    "twitch"
   ],
-  "icon": "twitch"
+  "icon": "twitch",
+  "category": "Subscriptions"
  },
  {
   "name": "Steam",
@@ -237,7 +260,8 @@
    "steampowered",
    "valve"
   ],
-  "icon": "steam"
+  "icon": "steam",
+  "category": "Shopping"
  },
  {
   "name": "PlayStation",
@@ -246,28 +270,32 @@
    "sony interactive",
    "playstation network"
   ],
-  "icon": "playstation"
+  "icon": "playstation",
+  "category": "Shopping"
  },
  {
   "name": "Nintendo",
   "aliases": [
    "nintendo"
   ],
-  "domain": "nintendo.com"
+  "domain": "nintendo.com",
+  "category": "Shopping"
  },
  {
   "name": "Epic Games",
   "aliases": [
    "epic games"
   ],
-  "icon": "epicgames"
+  "icon": "epicgames",
+  "category": "Shopping"
  },
  {
   "name": "TradingView",
   "aliases": [
    "tradingview"
   ],
-  "icon": "tradingview"
+  "icon": "tradingview",
+  "category": "Subscriptions"
  },
  {
   "name": "Deutsche Telekom",
@@ -276,14 +304,16 @@
    "telekom",
    "telekom deutschland"
   ],
-  "icon": "deutschetelekom"
+  "icon": "deutschetelekom",
+  "category": "Telecom"
  },
  {
   "name": "Vodafone",
   "aliases": [
    "vodafone"
   ],
-  "icon": "vodafone"
+  "icon": "vodafone",
+  "category": "Telecom"
  },
  {
   "name": "O2",
@@ -292,7 +322,8 @@
    "telefonica",
    "telefonica germany"
   ],
-  "icon": "o2"
+  "icon": "o2",
+  "category": "Telecom"
  },
  {
   "name": "1&1",
@@ -301,14 +332,16 @@
    "1und1",
    "1 und 1"
   ],
-  "domain": "1und1.de"
+  "domain": "1und1.de",
+  "category": "Telecom"
  },
  {
   "name": "congstar",
   "aliases": [
    "congstar"
   ],
-  "domain": "congstar.de"
+  "domain": "congstar.de",
+  "category": "Telecom"
  },
  {
   "name": "E.ON",
@@ -316,21 +349,24 @@
    "e.on",
    "eon energie"
   ],
-  "domain": "eon.de"
+  "domain": "eon.de",
+  "category": "Utilities"
  },
  {
   "name": "Vattenfall",
   "aliases": [
    "vattenfall"
   ],
-  "domain": "vattenfall.de"
+  "domain": "vattenfall.de",
+  "category": "Utilities"
  },
  {
   "name": "Allianz",
   "aliases": [
    "allianz"
   ],
-  "domain": "allianz.de"
+  "domain": "allianz.de",
+  "category": "Insurance"
  },
  {
   "name": "HUK-COBURG",
@@ -339,14 +375,16 @@
    "huk coburg",
    "huk-coburg"
   ],
-  "domain": "huk.de"
+  "domain": "huk.de",
+  "category": "Insurance"
  },
  {
   "name": "ADAC",
   "aliases": [
    "adac"
   ],
-  "domain": "adac.de"
+  "domain": "adac.de",
+  "category": "Insurance"
  },
  {
   "name": "CHECK24",
@@ -364,7 +402,8 @@
    "db bahn",
    "db regio"
   ],
-  "icon": "deutschebahn"
+  "icon": "deutschebahn",
+  "category": "Transport"
  },
  {
   "name": "FlixBus",
@@ -372,28 +411,32 @@
    "flixbus",
    "flix"
   ],
-  "domain": "flixbus.de"
+  "domain": "flixbus.de",
+  "category": "Transport"
  },
  {
   "name": "Lufthansa",
   "aliases": [
    "lufthansa"
   ],
-  "icon": "lufthansa"
+  "icon": "lufthansa",
+  "category": "Transport"
  },
  {
   "name": "Ryanair",
   "aliases": [
    "ryanair"
   ],
-  "icon": "ryanair"
+  "icon": "ryanair",
+  "category": "Transport"
  },
  {
   "name": "easyJet",
   "aliases": [
    "easyjet"
   ],
-  "icon": "easyjet"
+  "icon": "easyjet",
+  "category": "Transport"
  },
  {
   "name": "Uber",
@@ -401,7 +444,8 @@
    "uber",
    "uber eats"
   ],
-  "icon": "uber"
+  "icon": "uber",
+  "category": "Transport"
  },
  {
   "name": "Bolt",
@@ -409,7 +453,8 @@
    "bolt"
   ],
   "domain": "bolt.eu",
-  "strict": true
+  "strict": true,
+  "category": "Transport"
  },
  {
   "name": "FREE NOW",
@@ -417,14 +462,16 @@
    "free now",
    "freenow"
   ],
-  "domain": "free-now.com"
+  "domain": "free-now.com",
+  "category": "Transport"
  },
  {
   "name": "SIXT",
   "aliases": [
    "sixt"
   ],
-  "domain": "sixt.de"
+  "domain": "sixt.de",
+  "category": "Transport"
  },
  {
   "name": "Airbnb",
@@ -476,7 +523,8 @@
   "aliases": [
    "ebay"
   ],
-  "icon": "ebay"
+  "icon": "ebay",
+  "category": "Shopping"
  },
  {
   "name": "Kleinanzeigen",
@@ -484,35 +532,40 @@
    "kleinanzeigen",
    "ebay kleinanzeigen"
   ],
-  "icon": "kleinanzeigen"
+  "icon": "kleinanzeigen",
+  "category": "Shopping"
  },
  {
   "name": "AliExpress",
   "aliases": [
    "aliexpress"
   ],
-  "icon": "aliexpress"
+  "icon": "aliexpress",
+  "category": "Shopping"
  },
  {
   "name": "Temu",
   "aliases": [
    "temu"
   ],
-  "domain": "temu.com"
+  "domain": "temu.com",
+  "category": "Shopping"
  },
  {
   "name": "SHEIN",
   "aliases": [
    "shein"
   ],
-  "domain": "shein.com"
+  "domain": "shein.com",
+  "category": "Shopping"
  },
  {
   "name": "Zalando",
   "aliases": [
    "zalando"
   ],
-  "icon": "zalando"
+  "icon": "zalando",
+  "category": "Shopping"
  },
  {
   "name": "OTTO",
@@ -520,14 +573,16 @@
    "otto"
   ],
   "icon": "otto",
-  "strict": true
+  "strict": true,
+  "category": "Shopping"
  },
  {
   "name": "Galaxus",
   "aliases": [
    "galaxus"
   ],
-  "icon": "galaxus"
+  "icon": "galaxus",
+  "category": "Shopping"
  },
  {
   "name": "MediaMarkt",
@@ -535,7 +590,8 @@
    "media markt",
    "mediamarkt"
   ],
-  "icon": "mediamarkt"
+  "icon": "mediamarkt",
+  "category": "Shopping"
  },
  {
   "name": "Saturn",
@@ -543,35 +599,40 @@
    "saturn"
   ],
   "icon": "saturn",
-  "strict": true
+  "strict": true,
+  "category": "Shopping"
  },
  {
   "name": "IKEA",
   "aliases": [
    "ikea"
   ],
-  "icon": "ikea"
+  "icon": "ikea",
+  "category": "Housing"
  },
  {
   "name": "Nike",
   "aliases": [
    "nike"
   ],
-  "icon": "nike"
+  "icon": "nike",
+  "category": "Shopping"
  },
  {
   "name": "Adidas",
   "aliases": [
    "adidas"
   ],
-  "icon": "adidas"
+  "icon": "adidas",
+  "category": "Shopping"
  },
  {
   "name": "Decathlon",
   "aliases": [
    "decathlon"
   ],
-  "domain": "decathlon.de"
+  "domain": "decathlon.de",
+  "category": "Shopping"
  },
  {
   "name": "H&M",
@@ -580,7 +641,8 @@
    "h & m",
    "hm hennes"
   ],
-  "domain": "hm.com"
+  "domain": "hm.com",
+  "category": "Shopping"
  },
  {
   "name": "Zara",
@@ -588,14 +650,16 @@
    "zara"
   ],
   "icon": "zara",
-  "strict": true
+  "strict": true,
+  "category": "Shopping"
  },
  {
   "name": "Primark",
   "aliases": [
    "primark"
   ],
-  "domain": "primark.com"
+  "domain": "primark.com",
+  "category": "Shopping"
  },
  {
   "name": "Douglas",
@@ -603,35 +667,40 @@
    "douglas"
   ],
   "domain": "douglas.de",
-  "strict": true
+  "strict": true,
+  "category": "Shopping"
  },
  {
   "name": "Thalia",
   "aliases": [
    "thalia"
   ],
-  "domain": "thalia.de"
+  "domain": "thalia.de",
+  "category": "Shopping"
  },
  {
   "name": "Fressnapf",
   "aliases": [
    "fressnapf"
   ],
-  "domain": "fressnapf.de"
+  "domain": "fressnapf.de",
+  "category": "Shopping"
  },
  {
   "name": "Zooplus",
   "aliases": [
    "zooplus"
   ],
-  "domain": "zooplus.de"
+  "domain": "zooplus.de",
+  "category": "Shopping"
  },
  {
   "name": "Bitiba",
   "aliases": [
    "bitiba"
   ],
-  "domain": "bitiba.de"
+  "domain": "bitiba.de",
+  "category": "Shopping"
  },
  {
   "name": "OBI",
@@ -639,14 +708,16 @@
    "obi"
   ],
   "domain": "obi.de",
-  "strict": true
+  "strict": true,
+  "category": "Housing"
  },
  {
   "name": "Hornbach",
   "aliases": [
    "hornbach"
   ],
-  "domain": "hornbach.de"
+  "domain": "hornbach.de",
+  "category": "Housing"
  },
  {
   "name": "BAUHAUS",
@@ -654,7 +725,8 @@
    "bauhaus"
   ],
   "domain": "bauhaus.info",
-  "strict": true
+  "strict": true,
+  "category": "Housing"
  },
  {
   "name": "toom",
@@ -663,42 +735,48 @@
    "toom baumarkt"
   ],
   "domain": "toom.de",
-  "strict": true
+  "strict": true,
+  "category": "Housing"
  },
  {
   "name": "Tchibo",
   "aliases": [
    "tchibo"
   ],
-  "domain": "tchibo.de"
+  "domain": "tchibo.de",
+  "category": "Shopping"
  },
  {
   "name": "Groupon",
   "aliases": [
    "groupon"
   ],
-  "icon": "groupon"
+  "icon": "groupon",
+  "category": "Shopping"
  },
  {
   "name": "EDEKA",
   "aliases": [
    "edeka"
   ],
-  "icon": "edeka"
+  "icon": "edeka",
+  "category": "Groceries"
  },
  {
   "name": "REWE",
   "aliases": [
    "rewe"
   ],
-  "icon": "rewe"
+  "icon": "rewe",
+  "category": "Groceries"
  },
  {
   "name": "Lidl",
   "aliases": [
    "lidl"
   ],
-  "icon": "lidl"
+  "icon": "lidl",
+  "category": "Groceries"
  },
  {
   "name": "ALDI",
@@ -706,7 +784,8 @@
    "aldi",
    "aldi nord"
   ],
-  "icon": "aldinord"
+  "icon": "aldinord",
+  "category": "Groceries"
  },
  {
   "name": "ALDI SÜD",
@@ -715,14 +794,16 @@
    "aldi sued",
    "aldi süd"
   ],
-  "domain": "aldi-sued.de"
+  "domain": "aldi-sued.de",
+  "category": "Groceries"
  },
  {
   "name": "Kaufland",
   "aliases": [
    "kaufland"
   ],
-  "icon": "kaufland"
+  "icon": "kaufland",
+  "category": "Groceries"
  },
  {
   "name": "Netto",
@@ -730,7 +811,8 @@
    "netto",
    "netto marken-discount"
   ],
-  "icon": "netto"
+  "icon": "netto",
+  "category": "Groceries"
  },
  {
   "name": "PENNY",
@@ -739,7 +821,8 @@
    "penny markt"
   ],
   "icon": "penny",
-  "strict": true
+  "strict": true,
+  "category": "Groceries"
  },
  {
   "name": "NORMA",
@@ -747,7 +830,8 @@
    "norma"
   ],
   "domain": "norma-online.de",
-  "strict": true
+  "strict": true,
+  "category": "Groceries"
  },
  {
   "name": "Globus",
@@ -755,7 +839,8 @@
    "globus"
   ],
   "icon": "globus",
-  "strict": true
+  "strict": true,
+  "category": "Groceries"
  },
  {
   "name": "Metro",
@@ -763,7 +848,8 @@
    "metro"
   ],
   "icon": "metro",
-  "strict": true
+  "strict": true,
+  "category": "Groceries"
  },
  {
   "name": "dm",
@@ -774,14 +860,16 @@
    "dm-drogerie"
   ],
   "icon": "dm",
-  "strict": true
+  "strict": true,
+  "category": "Groceries"
  },
  {
   "name": "Rossmann",
   "aliases": [
    "rossmann"
   ],
-  "icon": "rossmann"
+  "icon": "rossmann",
+  "category": "Groceries"
  },
  {
   "name": "Müller",
@@ -790,14 +878,16 @@
    "mueller drogerie",
    "drogerie muller"
   ],
-  "domain": "mueller.de"
+  "domain": "mueller.de",
+  "category": "Groceries"
  },
  {
   "name": "Starbucks",
   "aliases": [
    "starbucks"
   ],
-  "icon": "starbucks"
+  "icon": "starbucks",
+  "category": "Dining"
  },
  {
   "name": "McDonald's",
@@ -806,21 +896,24 @@
    "mcdonald s",
    "mc donalds"
   ],
-  "icon": "mcdonalds"
+  "icon": "mcdonalds",
+  "category": "Dining"
  },
  {
   "name": "Burger King",
   "aliases": [
    "burger king"
   ],
-  "icon": "burgerking"
+  "icon": "burgerking",
+  "category": "Dining"
  },
  {
   "name": "KFC",
   "aliases": [
    "kfc"
   ],
-  "icon": "kfc"
+  "icon": "kfc",
+  "category": "Dining"
  },
  {
   "name": "Lieferando",
@@ -828,42 +921,48 @@
    "lieferando",
    "takeaway.com"
   ],
-  "domain": "lieferando.de"
+  "domain": "lieferando.de",
+  "category": "Dining"
  },
  {
   "name": "Wolt",
   "aliases": [
    "wolt"
   ],
-  "domain": "wolt.com"
+  "domain": "wolt.com",
+  "category": "Dining"
  },
  {
   "name": "HelloFresh",
   "aliases": [
    "hellofresh"
   ],
-  "icon": "hellofresh"
+  "icon": "hellofresh",
+  "category": "Groceries"
  },
  {
   "name": "Aral",
   "aliases": [
    "aral"
   ],
-  "icon": "aral"
+  "icon": "aral",
+  "category": "Transport"
  },
  {
   "name": "Shell",
   "aliases": [
    "shell"
   ],
-  "icon": "shell"
+  "icon": "shell",
+  "category": "Transport"
  },
  {
   "name": "Esso",
   "aliases": [
    "esso"
   ],
-  "domain": "esso.de"
+  "domain": "esso.de",
+  "category": "Transport"
  },
  {
   "name": "JET",
@@ -872,7 +971,8 @@
    "jet tankstelle"
   ],
   "icon": "jet",
-  "strict": true
+  "strict": true,
+  "category": "Transport"
  },
  {
   "name": "TotalEnergies",
@@ -880,14 +980,16 @@
    "totalenergies",
    "total tankstelle"
   ],
-  "domain": "totalenergies.de"
+  "domain": "totalenergies.de",
+  "category": "Transport"
  },
  {
   "name": "Tesla",
   "aliases": [
    "tesla"
   ],
-  "icon": "tesla"
+  "icon": "tesla",
+  "category": "Transport"
  },
  {
   "name": "Coinbase",
@@ -992,21 +1094,24 @@
   "aliases": [
    "xiaomi"
   ],
-  "icon": "xiaomi"
+  "icon": "xiaomi",
+  "category": "Shopping"
  },
  {
   "name": "Ubiquiti",
   "aliases": [
    "ubiquiti"
   ],
-  "icon": "ubiquiti"
+  "icon": "ubiquiti",
+  "category": "Shopping"
  },
  {
   "name": "OpenRouter",
   "aliases": [
    "openrouter"
   ],
-  "icon": "openrouter"
+  "icon": "openrouter",
+  "category": "Subscriptions"
  },
  {
   "name": "Proton",
@@ -1015,7 +1120,8 @@
    "protonmail",
    "proton ag"
   ],
-  "icon": "proton"
+  "icon": "proton",
+  "category": "Subscriptions"
  },
  {
   "name": "DKB",

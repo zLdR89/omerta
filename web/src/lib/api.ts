@@ -44,6 +44,9 @@ export interface Workspace {
   name: string;
   kind: WorkspaceKind;
   default_currency: string;
+  /** How the workspace uses AI, if the server has a provider. */
+  ai_categories?: AISwitch;
+  ai_questions?: AISwitch;
   created_at: string;
   /** The caller's role (listings only). */
   role?: WorkspaceRole;
@@ -51,6 +54,29 @@ export interface Workspace {
   person_id?: string;
   /** Set by the client on entries that are only accounts someone else shares. */
   share?: SharedEntry;
+}
+
+export type AISwitch = 'off' | 'click' | 'auto';
+
+export interface AskSent {
+  system: string;
+  message: string;
+  question: string;
+}
+
+export interface AskLine {
+  label?: string;
+  currency: string;
+  amount_minor: number;
+  count: number;
+}
+
+export interface AskAnswer {
+  query: { kind: string; period: string; category: string; merchant: string; group_by: string };
+  totals: AskLine[];
+  groups?: AskLine[];
+  bookings?: { id: string; date: string; name: string; amount_minor: number; currency: string }[];
+  booking_count: number;
 }
 
 export type WorkspaceRole = 'owner' | 'editor' | 'viewer';
@@ -667,6 +693,8 @@ export interface AISettingsPayload {
   api_key?: string;
   pii_mode: 'disabled' | 'strict' | 'balanced' | 'full';
   category_prompt: string;
+  /** The admin was warned that the address may be outside the own network. */
+  outside_confirmed?: boolean;
 }
 
 export interface AISettings extends Omit<AISettingsPayload, 'api_key'> {
@@ -675,15 +703,15 @@ export interface AISettings extends Omit<AISettingsPayload, 'api_key'> {
   default_category_prompt: string;
 }
 
-export interface BatchCategorySuggestion {
+export interface OpenMerchant {
+  key: string;
+  name: string;
+  money_in: boolean;
+  bookings: number;
   transaction_id: string;
-  counterparty_name: string;
-  amount_minor: number;
-  currency: string;
-  category_id?: string;
-  category_name: string;
-  confidence: number;
-  reason?: string;
+  ai_withheld: boolean;
+  /** From an automatic run; counts only after a person confirmed it. */
+  suggested_category_id?: string;
 }
 
 export interface CategorySpending {
@@ -973,7 +1001,7 @@ export const api = {
   listWorkspaces: () => request<{ workspaces: Workspace[]; shared?: SharedEntry[] }>('/api/v1/workspaces'),
   createWorkspace: (payload: { name: string; kind: WorkspaceKind; default_currency: string }) =>
     request<Workspace>('/api/v1/workspaces', { method: 'POST', body: JSON.stringify(payload) }),
-  updateWorkspace: (wsId: string, payload: { name?: string; kind?: WorkspaceKind; default_currency?: string }) =>
+  updateWorkspace: (wsId: string, payload: { name?: string; kind?: WorkspaceKind; default_currency?: string; ai_categories?: AISwitch; ai_questions?: AISwitch }) =>
     request<Workspace>(`/api/v1/workspaces/${wsId}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteWorkspace: (wsId: string) =>
     request<void>(`/api/v1/workspaces/${wsId}`, { method: 'DELETE' }),
@@ -1212,10 +1240,10 @@ export const api = {
     ),
 
   // Imports
-  importFinanzguruXLSX: async (wsId: string, file: File, currency?: string) => {
+  importFinanzguruXLSX: async (wsId: string, file: File, currency?: string, dryRun = false) => {
     const buf = await file.arrayBuffer();
-    return request<{ connection_id: string; accounts_imported: number; transactions_added: number; transactions_updated: number }>(
-      `/api/v1/workspaces/${wsId}/imports/finanzguru-xlsx${qs({ currency })}`,
+    return request<{ accounts_imported: number; transactions_added: number; transactions_updated: number; categories_added?: number }>(
+      `/api/v1/workspaces/${wsId}/imports/finanzguru-xlsx${qs({ currency, dry_run: dryRun ? 'true' : undefined })}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
@@ -1488,11 +1516,20 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  // AI Batch Suggestions
-  suggestCategoriesBatch: (wsId: string, limit = 20) =>
-    request<{ suggestions: BatchCategorySuggestion[] }>(`/api/v1/workspaces/${wsId}/transactions/suggest-categories`, {
+  // Merchants without a category
+  listOpenMerchants: (wsId: string) =>
+    request<{ merchants: OpenMerchant[]; unnamed_bookings: number }>(`/api/v1/workspaces/${wsId}/merchants/uncategorized`),
+  suggestMerchantCategories: (wsId: string, keys: string[]) =>
+    request<{ suggestions: { key: string; category_id: string; category_name: string }[] }>(
+      `/api/v1/workspaces/${wsId}/merchants/suggest-categories`,
+      { method: 'POST', body: JSON.stringify({ keys }) }
+    ),
+
+  /** With preview nothing is sent to the AI. */
+  ask: (wsId: string, question: string, preview: boolean) =>
+    request<{ sent: AskSent; understood?: boolean; answer?: AskAnswer | null }>(`/api/v1/workspaces/${wsId}/ask`, {
       method: 'POST',
-      body: JSON.stringify({ limit }),
+      body: JSON.stringify({ question, preview }),
     }),
 
   // Zero Lock-In Data Exports & Restore

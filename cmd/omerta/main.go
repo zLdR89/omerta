@@ -334,8 +334,10 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 	notifier := notify.NewService(st, vault, notifyHTTP, logger)
 
 	syncSvc := connector.NewSyncService(st, vault, reg, logger)
+	var suggestAfterSync func(workspaceID string) // set below, before the server starts
 	syncSvc.SetPostSyncHook(func(hCtx context.Context, workspaceID string) error {
-		_, err := intel.ApplyRulesToWorkspace(hCtx, st, workspaceID)
+		_, err := intel.Categorize(hCtx, st, workspaceID)
+		suggestAfterSync(workspaceID)
 		_, _ = notifier.EvaluateWorkspace(hCtx, workspaceID, time.Now().UTC())
 		return err
 	})
@@ -360,7 +362,7 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 			Model:    cfg.AIModel,
 			APIKey:   cfg.AIKey,
 			PIIMode:  piiMode,
-		}, nil)
+		}.OrStrict(), nil)
 		if err != nil {
 			return fmt.Errorf("init AI client: %w", err)
 		}
@@ -374,6 +376,7 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 
 	mcpSrv := mcp.NewServer(st, authSvc, version)
 	apiSrv := api.NewServer(st, vault, authSvc, syncSvc, aiCli, mcpSrv, logger)
+	suggestAfterSync = apiSrv.SuggestAfterSync
 	if cfg.TrustedProxies != "" {
 		proxies, err := api.ParseTrustedProxies(cfg.TrustedProxies)
 		if err != nil {

@@ -6,8 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+> **Upgrade note:** AI settings with the privacy mode `balanced` or `full` for a server outside your own network switch to `strict`. An admin can confirm such a server again under Settings -> AI & MCP. Back up the database before updating, as always.
+
+### Highlights
+- **Categories that learn:** categorize one booking and the others of that merchant follow, without any AI.
+- **Less to sort by hand:** about 100 known brands and Finanzguru files bring their category, the rest waits in one list of merchants.
+- **Ask Omerta:** ask about your money in your own words. The AI only translates the question, Omerta computes the answer.
+- **AI only where you want it:** switch it per function and workspace. Without AI everything else works as before.
+- **More privacy:** outside your own network the AI gets the strict mode, and names of known people are hidden in more places.
+- **Repaired:** rules apply to all bookings, not only the latest 1000.
+
 ### Added
-- **Support Omerta** voluntarily through GitHub Sponsors or Ko-fi: links in the README, on the landing page and behind the repository's Sponsor button. Nothing in the app changes.
+- **Categories are remembered per merchant:** categorize one booking and the others of that merchant follow, earlier and future ones, without any AI. Your own choice wins over imported ones, the most frequent choice wins, and correcting a booking corrects the derived ones too. PayPal and similar services are left out, because they do not say what was bought.
+- **Finanzguru import takes over categories.** Import the same file again to add them to bookings you already have, including those delivered by the bank. A preview shows first what is new and what exists already, and a file whose accounts were imported in another of your workspaces is refused there, so nothing ends up twice.
+- **Known brands bring their category.** Spending at about 100 brands (supermarkets, fuel, telecom, streaming, ...) is categorized without AI, unless your own bookings say something else.
+- **Merchants without a category** in one list, most bookings first (web, Bookings). One choice covers all bookings of the merchant. With AI switched on it can suggest categories there; you confirm each one.
+- **Ask Omerta** (web, needs an AI provider): ask in your own words, for example "What did I spend on groceries last month?". The AI only translates the question into a query; Omerta computes the answer and shows how it understood the question and which bookings are behind it. Before sending you see exactly what the AI gets.
+- **AI per function and workspace** (Settings -> AI & MCP): category suggestions off, on click or automatically after a sync (at most 20 new merchants per run), questions off or on click. Automatic suggestions wait in the list of merchants without a category; nothing is saved without a confirmation.
+- **Support Omerta** voluntarily through GitHub Sponsors or Ko-fi: links in the README, on the landing page and behind the repository's Sponsor button. A small link at the end of the settings (web) and of "More" (browser app) leads there; there are no reminders. Native app builds show it only with `--dart-define=OMERTA_SUPPORT_LINK=true`.
+
+### Changed
+- AI category requests contain less: name, purpose and whether money came in or went out for a single booking, only name and direction for merchants. Amount, date, account and ids are no longer sent.
+- Local models answer faster, because Omerta asks them not to think first.
+
+### Security
+- **Outside your own network the AI gets the strict privacy mode.** The built-in cloud providers always use `strict`. For another server on a public address, `balanced` and `full` need a confirmation by the admin after a warning; without it every connection is checked. Existing settings that break this rule switch to `strict`.
+- Strict mode also replaces names of known people in the purpose of a booking, in category names and in questions.
+- Strict AI privacy mode no longer mistakes people for companies: names containing letters like "co" or "ag" (Nicole, Agnes) were sent in clear text to the configured AI and to MCP clients.
+
+### Fixed
+- Rules now apply to all bookings of a workspace, not only the latest 1000.
+- The dashboard no longer runs over the edge on narrow phones.
 
 ## [0.5.0] - 2026-12-23
 
@@ -146,7 +177,8 @@ Findings of a review of the whole repository, each with a regression test:
 - Per-IP auth rate limiting, CSRF `Origin`/`Sec-Fetch-Site` guard, strict CSP, cloud-metadata SSRF protection, IDOR fixes, and automated security regression suite.
 - CI security gates: `govulncheck`, `gosec`, `npm audit`, `gitleaks`.
 
-[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/zLdR89/omerta/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zLdR89/omerta/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zLdR89/omerta/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/zLdR89/omerta/compare/v0.2.0...v0.3.0

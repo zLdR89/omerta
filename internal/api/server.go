@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -60,6 +61,8 @@ type Server struct {
 	authLimiter     *authRateLimiter
 	inviteLimiter   *authRateLimiter
 	resetLimiter    *authRateLimiter
+	askLimiter      *authRateLimiter
+	aiRuns          sync.Map // workspace id -> automatic run in progress
 	mailer          mail.Sender
 	publicURL       string
 	trustedProxies  []netip.Prefix
@@ -90,6 +93,7 @@ func NewServer(
 		authLimiter:   newAuthRateLimiter(defaultAuthRateLimit, defaultAuthRateWindow),
 		inviteLimiter: newAuthRateLimiter(inviteAttemptLimit, defaultAuthRateWindow),
 		resetLimiter:  newAuthRateLimiter(resetMailLimit, resetMailWindow),
+		askLimiter:    newAuthRateLimiter(askLimit, defaultAuthRateWindow),
 	}
 	s.aiEnv = &aiState{cfg: ai.Config{Provider: ai.ProviderCompatible, PIIMode: privacy.ModeDisabled}, source: aiSourceNone}
 	if aiCli != nil {
@@ -341,6 +345,9 @@ func (s *Server) routes() {
 
 	// Optional AI categorization suggestion (strictly PII-gated)
 	s.handle("POST /api/v1/workspaces/{workspaceId}/transactions/{transactionId}/suggest-category", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleSuggestCategory))
+	s.handle("GET /api/v1/workspaces/{workspaceId}/merchants/uncategorized", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleListOpenMerchants))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/merchants/suggest-categories", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleSuggestMerchantCategories))
+	s.handle("POST /api/v1/workspaces/{workspaceId}/ask", s.requireWorkspaceScope(auth.ScopeReadTransactions, s.handleAsk))
 	s.handle("POST /api/v1/workspaces/{workspaceId}/transactions/suggest-categories", s.requireWorkspaceScope(auth.ScopeWriteTransactions, s.handleSuggestCategoriesBatch))
 
 	// Built-in Read-Only MCP Server
@@ -723,6 +730,13 @@ func (s *Server) handlePatchTransaction(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusInternalServerError, "failed to update transaction")
 		return
 	}
+	// The choice also counts for other bookings of the merchant. Not from an account share: its
+	// recipient must not change bookings of accounts they cannot see.
+	if req.CategoryID != nil && store.AccountScopeFrom(r.Context()) == nil {
+		if _, err := intel.ApplyMerchantMemory(r.Context(), s.store, wsID); err != nil {
+			s.logger.Warn("apply merchant categories", "error", err)
+		}
+	}
 	updated, err := s.store.GetTransaction(r.Context(), wsID, txID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to reload transaction")
@@ -873,7 +887,7 @@ func (s *Server) handleDeleteRule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleApplyRules(w http.ResponseWriter, r *http.Request) {
-	updated, err := intel.ApplyRulesToWorkspace(r.Context(), s.store, r.PathValue("workspaceId"))
+	updated, err := intel.Categorize(r.Context(), s.store, r.PathValue("workspaceId"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to apply rules")
 		return
@@ -1406,7 +1420,8 @@ func (s *Server) handleImportCSV(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	_, _ = intel.ApplyRulesToWorkspace(r.Context(), s.store, wsID)
+	_, _ = intel.Categorize(r.Context(), s.store, wsID)
+	s.SuggestAfterSync(wsID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"connection_id":        conn.ID,
 		"transactions_added":   added,
@@ -1418,6 +1433,17 @@ func (s *Server) handleImportCSV(w http.ResponseWriter, r *http.Request) {
 // first import. Every later import of the same kind lands in the same source, so its
 // accounts are found again instead of being created twice.
 func (s *Server) importConnection(ctx context.Context, wsID, name string) (*domain.Connection, error) {
+	if conn, err := s.findImportConnection(ctx, wsID, name); conn != nil || err != nil {
+		return conn, err
+	}
+	conn := &domain.Connection{WorkspaceID: wsID, Provider: "manual_import", Name: name, Status: "active"}
+	if err := s.store.CreateConnection(ctx, conn); err != nil {
+		return nil, err
+	}
+	return conn, nil
+}
+
+func (s *Server) findImportConnection(ctx context.Context, wsID, name string) (*domain.Connection, error) {
 	conns, err := s.store.ListConnections(ctx, wsID)
 	if err != nil {
 		return nil, err
@@ -1427,11 +1453,46 @@ func (s *Server) importConnection(ctx context.Context, wsID, name string) (*doma
 			return &conns[i], nil
 		}
 	}
-	conn := &domain.Connection{WorkspaceID: wsID, Provider: "manual_import", Name: name, Status: "active"}
-	if err := s.store.CreateConnection(ctx, conn); err != nil {
+	return nil, nil
+}
+
+const finanzguruImport = "Finanzguru XLSX Import"
+
+// finanzguruImportedElsewhere returns the workspace of the caller whose Finanzguru import already
+// holds accounts of the file, or nil. Accounts this workspace imported before are fine, wherever
+// they are now.
+func (s *Server) finanzguruImportedElsewhere(ctx context.Context, wsID string, own *domain.Connection, res *connector.SyncResult) (*domain.Workspace, error) {
+	if own != nil {
+		if id, err := s.syncSvc.ImportOwner(ctx, res, []string{own.ID}); err != nil || id != "" {
+			return nil, err
+		}
+	}
+	p, _ := auth.PrincipalFromContext(ctx)
+	if p == nil {
+		return nil, nil
+	}
+	list, err := s.store.ListWorkspacesForUser(ctx, p.UserID)
+	if err != nil {
 		return nil, err
 	}
-	return conn, nil
+	for i := range list {
+		if list[i].ID == wsID {
+			continue
+		}
+		conn, err := s.findImportConnection(ctx, list[i].ID, finanzguruImport)
+		if err != nil {
+			return nil, err
+		}
+		if conn == nil {
+			continue
+		}
+		if id, err := s.syncSvc.ImportOwner(ctx, res, []string{conn.ID}); err != nil {
+			return nil, err
+		} else if id != "" {
+			return &list[i], nil
+		}
+	}
+	return nil, nil
 }
 
 func (s *Server) handleImportFinanzguruXLSX(w http.ResponseWriter, r *http.Request) {
@@ -1447,7 +1508,35 @@ func (s *Server) handleImportFinanzguruXLSX(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	conn, err := s.importConnection(r.Context(), wsID, "Finanzguru XLSX Import")
+	known, err := s.findImportConnection(r.Context(), wsID, finanzguruImport)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load import source")
+		return
+	}
+	elsewhere, err := s.finanzguruImportedElsewhere(r.Context(), wsID, known, parsed.SyncResult)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to compare with earlier imports")
+		return
+	}
+	if elsewhere != nil {
+		writeError(w, http.StatusConflict, fmt.Sprintf("accounts of this file were already imported in workspace %q: import it there, otherwise all bookings would exist twice", elsewhere.Name))
+		return
+	}
+	if r.URL.Query().Get("dry_run") == "true" {
+		connID := ""
+		if known != nil {
+			connID = known.ID
+		}
+		preview, err := s.syncSvc.PreviewImport(r.Context(), wsID, connID, parsed.SyncResult)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "failed to preview the import")
+			return
+		}
+		writeJSON(w, http.StatusOK, preview)
+		return
+	}
+
+	conn, err := s.importConnection(r.Context(), wsID, finanzguruImport)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to create import connection")
 		return
@@ -1457,7 +1546,8 @@ func (s *Server) handleImportFinanzguruXLSX(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	_, _ = intel.ApplyRulesToWorkspace(r.Context(), s.store, wsID)
+	_, _ = intel.Categorize(r.Context(), s.store, wsID)
+	s.SuggestAfterSync(wsID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"connection_id":        conn.ID,
 		"accounts_imported":    len(parsed.SyncResult.Accounts),
@@ -1528,9 +1618,8 @@ func (s *Server) handleRevokeToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSuggestCategory(w http.ResponseWriter, r *http.Request) {
-	aiNow := s.ai.Load()
-	if !aiNow.enabled() {
-		writeError(w, http.StatusServiceUnavailable, privacy.ErrAIDisabled.Error())
+	aiNow, ok := s.aiFor(w, r, aiCategories)
+	if !ok {
 		return
 	}
 	wsID := r.PathValue("workspaceId")
@@ -1541,9 +1630,13 @@ func (s *Server) handleSuggestCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cats, _ := s.store.ListCategories(r.Context(), wsID)
-	sugg, err := aiNow.client.SuggestCategory(r.Context(), *txItem, cats)
+	people, ok := s.peopleFor(w, r)
+	if !ok {
+		return
+	}
+	sugg, err := aiNow.client.SuggestCategory(r.Context(), *txItem, cats, people)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		s.writeAIFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, sugg)

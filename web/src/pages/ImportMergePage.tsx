@@ -34,6 +34,7 @@ export function ImportMergePage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [suggestions, setSuggestions] = useState<AccountMergeSuggestion[]>([]);
   const [busyImport, setBusyImport] = useState<'xlsx' | 'csv' | null>(null);
+  const [xlsxPreview, setXlsxPreview] = useState<{ file: File; added: number; known: number; categories: number } | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -65,8 +66,30 @@ export function ImportMergePage() {
     void loadData();
   }, [loadData]);
 
+  // Nothing is imported before the person has seen what is new and what exists already.
+  async function previewXLSX(file: File | undefined) {
+    if (!file || !activeWorkspace) return;
+    setError('');
+    setMessage('');
+    setBusyImport('xlsx');
+    try {
+      const p = await api.importFinanzguruXLSX(activeWorkspace.id, file, activeWorkspace.default_currency, true);
+      setXlsxPreview({
+        file,
+        added: p.transactions_added,
+        known: p.transactions_updated,
+        categories: p.categories_added ?? 0,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'XLSX import failed');
+    } finally {
+      setBusyImport(null);
+    }
+  }
+
   async function handleXLSXUpload(file: File | undefined) {
     if (!file || !activeWorkspace) return;
+    setXlsxPreview(null);
     setError('');
     setMessage('');
     setBusyImport('xlsx');
@@ -165,6 +188,34 @@ export function ImportMergePage() {
         </div>
       )}
 
+      <Modal open={!!xlsxPreview} onClose={() => setXlsxPreview(null)} title={t.importMerge.xlsxPreviewTitle}>
+        {xlsxPreview && (
+          <div className="space-y-4">
+            <dl className="divide-y divide-border rounded-md border border-border text-sm">
+              {(
+                [
+                  [t.importMerge.xlsxNew, xlsxPreview.added],
+                  [t.importMerge.xlsxKnown, xlsxPreview.known],
+                  [t.importMerge.xlsxCategories, xlsxPreview.categories],
+                ] as const
+              ).map(([label, n]) => (
+                <div key={label} className="flex items-center justify-between gap-4 px-3 py-2.5">
+                  <dt>{label}</dt>
+                  <dd className="font-data font-bold">{n}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-xs text-muted-foreground">{t.importMerge.xlsxPreviewNote}</p>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setXlsxPreview(null)}>
+                {t.app.cancel}
+              </Button>
+              <Button onClick={() => void handleXLSXUpload(xlsxPreview.file)}>{t.importMerge.xlsxConfirm}</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Drag & Drop Importers */}
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Finanzguru XLSX */}
@@ -181,7 +232,7 @@ export function ImportMergePage() {
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();
-              void handleXLSXUpload(e.dataTransfer.files?.[0]);
+              void previewXLSX(e.dataTransfer.files?.[0]);
             }}
             onClick={() => xlsxInputRef.current?.click()}
             role="button"
@@ -202,7 +253,7 @@ export function ImportMergePage() {
               accept=".xlsx"
               className="hidden"
               onChange={(e) => {
-                void handleXLSXUpload(e.target.files?.[0]);
+                void previewXLSX(e.target.files?.[0]);
                 e.target.value = '';
               }}
             />

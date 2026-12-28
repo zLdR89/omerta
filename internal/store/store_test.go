@@ -58,6 +58,8 @@ func TestStoreSQLiteParity(t *testing.T) {
 	runViewsParitySuite(t, st)
 	runViewTransfersParitySuite(t, st)
 	runMetadataParitySuite(t, st)
+	runCategorySourceParitySuite(t, st)
+	runAIFunctionsParitySuite(t, st)
 }
 
 func TestStorePostgresParity(t *testing.T) {
@@ -81,7 +83,7 @@ func TestStorePostgresParity(t *testing.T) {
 
 	// Clean tables for isolated parity run.
 	for _, tbl := range []string{
-		"view_transfer_decisions", "combined_view_sources", "combined_views", "invite_accounts", "invites", "account_shares",
+		"ai_suggestions", "view_transfer_decisions", "combined_view_sources", "combined_views", "invite_accounts", "invites", "account_shares",
 		"holdings", "securities", "budgets", "notification_deliveries", "notification_channels",
 		"enable_banking_apps", "oauth_states", "sync_runs", "api_tokens", "audit_events", "device_pairings", "devices", "rules", "transactions", "contracts",
 		"categories", "accounts", "persons", "connections", "workspace_members",
@@ -98,6 +100,8 @@ func TestStorePostgresParity(t *testing.T) {
 	runViewsParitySuite(t, st)
 	runViewTransfersParitySuite(t, st)
 	runMetadataParitySuite(t, st)
+	runCategorySourceParitySuite(t, st)
+	runAIFunctionsParitySuite(t, st)
 }
 
 func runRepositoryParitySuite(t *testing.T, st *Store) {

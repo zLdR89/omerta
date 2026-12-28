@@ -2,6 +2,7 @@ package importer
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -69,6 +70,7 @@ func ParseFinanzguruXLSX(r io.Reader, defaultCurrency string) (*FinanzguruResult
 	cpIBANCol, _ := firstCol(colMap, "iban begünstigter/auftraggeber", "iban beguenstigter/auftraggeber", "counterparty_iban", "iban")
 	remCol, _ := firstCol(colMap, "verwendungszweck", "remittance_info", "purpose", "description")
 	catCol, _ := firstCol(colMap, "analyse-hauptkategorie", "hauptkategorie", "kategorie", "category")
+	subCatCol, _ := firstCol(colMap, "analyse-unterkategorie", "unterkategorie")
 	contractCol, _ := firstCol(colMap, "analyse-vertrag", "vertrag", "contract")
 
 	curDefault := strings.ToUpper(strings.TrimSpace(defaultCurrency))
@@ -159,6 +161,8 @@ func ParseFinanzguruXLSX(r io.Reader, defaultCurrency string) (*FinanzguruResult
 			CounterpartyIBAN:  cell(row, cpIBANCol),
 			RemittanceInfo:    cell(row, remCol),
 			Status:            "booked",
+			// An unmapped name still counts when the workspace has a category of that name.
+			CategoryName: cmp.Or(finanzguruCategory(cell(row, subCatCol), cell(row, catCol)), cell(row, catCol)),
 		}
 		syncRes.Transactions = append(syncRes.Transactions, txSnap)
 

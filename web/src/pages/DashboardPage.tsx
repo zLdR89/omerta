@@ -49,7 +49,7 @@ import {
   type DashSectionId,
 } from '../lib/dashboardLayout';
 import {
-  ActionMenu,
+  ActionMenu, cn,
   Button,
   EmptyState,
   GlassPanel,
@@ -627,7 +627,7 @@ export function DashboardPage() {
             className={`grid gap-6 ${row.includes('accounts') ? 'lg:grid-cols-5' : 'lg:grid-cols-2'}`}
           >
             {row.map((id) => (
-              <div key={id} className={row.includes('accounts') ? (id === 'accounts' ? 'lg:col-span-3' : 'lg:col-span-2') : undefined}>
+              <div key={id} className={cn('min-w-0', row.includes('accounts') && (id === 'accounts' ? 'lg:col-span-3' : 'lg:col-span-2'))}>
                 {sectionNodes[id]}
               </div>
             ))}

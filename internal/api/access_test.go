@@ -122,6 +122,7 @@ var routeAccess = map[string]string{
 	"GET {ws}/members":                              "viewer",
 	"GET {ws}/accounts/merge-suggestions":           "viewer",
 	"GET {ws}/rules":                                "viewer",
+	"GET {ws}/merchants/uncategorized":              "viewer",
 	"GET {ws}/budgets":                              "viewer",
 	"GET {ws}/budgets/status":                       "viewer",
 	"GET {ws}/securities":                           "viewer",
@@ -129,6 +130,7 @@ var routeAccess = map[string]string{
 	"GET {ws}/connections":                          "viewer",
 	"GET {ws}/connections/{connectionId}/sync-runs": "viewer",
 	"POST {ws}/notifications/digest":                "viewer",
+	"POST {ws}/ask":                                 "viewer",
 
 	"POST {ws}/persons":                                       "editor",
 	"PUT {ws}/persons/{personId}":                             "editor",
@@ -138,6 +140,7 @@ var routeAccess = map[string]string{
 	"POST {ws}/transactions/{transactionId}/duplicate":        "editor",
 	"POST {ws}/transactions/{transactionId}/suggest-category": "editor",
 	"POST {ws}/transactions/suggest-categories":               "editor",
+	"POST {ws}/merchants/suggest-categories":                  "editor",
 	"POST {ws}/categories":                                    "editor",
 	"POST {ws}/rules":                                         "editor",
 	"PUT {ws}/rules/{ruleId}":                                 "editor",

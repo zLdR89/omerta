@@ -60,6 +60,7 @@ type TransactionSnapshot struct {
 	RemittanceInfo    string
 	Status            string // booked, pending
 	RawPayload        string // encrypted before persistence
+	CategoryName      string // name of a workspace category, if the source knows one; unknown names are ignored
 }
 
 // SyncResult holds all normalized data returned by a read-only connector sync.

@@ -6,6 +6,7 @@ import {
   Search,
   Sparkles,
   StickyNote,
+  Tags,
   Wand2,
   Repeat,
   X,
@@ -13,7 +14,6 @@ import {
 import {
   api,
   type Account,
-  type BatchCategorySuggestion,
   type Category,
   type CurrencyForecast,
   type Transaction,
@@ -25,6 +25,7 @@ import { formatDate, formatMinor } from '../lib/money';
 import { formatAccountLabel, translateCategoryName } from '../lib/formatters';
 import { accountTitle } from '../lib/accounts';
 import { BankAvatar } from '../components/AccountsPanel';
+import { OpenMerchants } from '../components/OpenMerchants';
 import { TxIcon } from '../components/TxIcon';
 import { ContractFromTxModal } from '../components/ContractFromTxModal';
 import { DuplicateActions, DuplicatePill, TxNote, TxRow } from '../components/TxRow';
@@ -58,6 +59,7 @@ export function TransactionsPage() {
   const { locale, t } = useI18n();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const aiCategories = !!systemStatus?.ai_enabled && activeWorkspace?.ai_categories !== 'off';
   const [forecastRev, setForecastRev] = useState(0);
 
   const [searchInput, setSearchInput] = useState(searchParams.get('search') || '');
@@ -89,10 +91,7 @@ export function TransactionsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [aiBusyTx, setAiBusyTx] = useState<string | null>(null);
-  const [batchOpen, setBatchOpen] = useState(false);
-  const [batchLoading, setBatchLoading] = useState(false);
-  const [batchItems, setBatchItems] = useState<BatchCategorySuggestion[]>([]);
-  const [batchSelected, setBatchSelected] = useState<Record<string, boolean>>({});
+  const [merchantsOpen, setMerchantsOpen] = useState(false);
   const [banner, setBanner] = useState<string>('');
 
   // Rule-from-transaction modal state
@@ -261,41 +260,6 @@ export function TransactionsPage() {
     }
   }
 
-  async function openAIBatchModal() {
-    if (!activeWorkspace) return;
-    setBatchOpen(true);
-    setBatchLoading(true);
-    try {
-      const res = await api.suggestCategoriesBatch(activeWorkspace.id, 15);
-      const list = res.suggestions || [];
-      setBatchItems(list);
-      const sel: Record<string, boolean> = {};
-      for (const item of list) {
-        if (item.category_id) sel[item.transaction_id] = true;
-      }
-      setBatchSelected(sel);
-    } catch (err) {
-      setBatchOpen(false);
-      setBanner(err instanceof Error ? err.message : 'AI suggestion unavailable');
-    } finally {
-      setBatchLoading(false);
-    }
-  }
-
-  async function applyBatchSuggestions() {
-    if (!activeWorkspace) return;
-    let applied = 0;
-    for (const item of batchItems) {
-      if (batchSelected[item.transaction_id] && item.category_id) {
-        await api.patchTransaction(activeWorkspace.id, item.transaction_id, { category_id: item.category_id });
-        applied++;
-      }
-    }
-    setBatchOpen(false);
-    setBanner(`${applied} transactions categorized.`);
-    await loadTransactions();
-  }
-
   function openRuleModal(tx: Transaction) {
     setRuleModalTx(tx);
     const cp = tx.counterparty_name || '';
@@ -410,10 +374,10 @@ export function TransactionsPage() {
               <span>{t.transactions.markAllRead}</span>
             </Button>
           )}
-          {edit && systemStatus?.ai_enabled && (
-            <Button variant="secondary" size="sm" onClick={() => void openAIBatchModal()}>
-              <Sparkles className="h-4 w-4" />
-              <span>{t.phase25.aiBatchSuggest}</span>
+          {edit && uncategorizedCount > 0 && (
+            <Button variant="secondary" size="sm" onClick={() => setMerchantsOpen(true)}>
+              <Tags className="h-4 w-4" />
+              <span>{t.openMerchants.title}</span>
             </Button>
           )}
         </div>
@@ -765,7 +729,7 @@ export function TransactionsPage() {
                           {tx.is_internal_transfer ? `${t.transactions.internalTransfer} ✓` : t.transactions.markTransfer}
                         </span>
                       </Button>
-                      {edit && systemStatus?.ai_enabled && (
+                      {edit && aiCategories && (
                         <Button size="sm" variant="outline" disabled={aiBusyTx === tx.id} onClick={() => void handleAISuggest(tx)}>
                           <Sparkles className="h-3.5 w-3.5" />
                           <span>{t.transactions.aiSuggest}</span>
@@ -1004,7 +968,7 @@ export function TransactionsPage() {
                             icon: <ArrowLeftRight className="h-3.5 w-3.5" />,
                             onClick: () => void handlePatch(tx.id, { is_internal_transfer: !tx.is_internal_transfer }),
                           },
-                          ...(edit && systemStatus?.ai_enabled
+                          ...(edit && aiCategories
                             ? [
                                 {
                                   label: t.transactions.aiSuggest,
@@ -1151,51 +1115,17 @@ export function TransactionsPage() {
         </form>
       </Modal>
 
-      {/* AI Batch Categorization Review Modal */}
-      <Modal open={batchOpen} title={t.phase25.aiBatchTitle} onClose={() => setBatchOpen(false)} maxWidth="max-w-2xl">
-        {batchLoading ? (
-          <SkeletonRows count={4} />
-        ) : batchItems.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t.transactions.empty}</p>
-        ) : (
-          <div className="space-y-4">
-            <div className="space-y-2 max-h-80 overflow-y-auto">
-              {batchItems.map((item) => (
-                <label
-                  key={item.transaction_id}
-                  className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/25 p-3 text-xs cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={!!batchSelected[item.transaction_id]}
-                      onChange={(e) =>
-                        setBatchSelected((prev) => ({ ...prev, [item.transaction_id]: e.target.checked }))
-                      }
-                      className="h-4 w-4 accent-primary"
-                    />
-                    <div className="min-w-0">
-                      <div className="font-semibold truncate">{item.counterparty_name}</div>
-                      <div className="text-muted-foreground">
-                        → {translateCategoryName(item.category_name, locale)} ({item.confidence}%)
-                      </div>
-                    </div>
-                  </div>
-                  <span className="font-data font-semibold shrink-0">
-                    {formatMinor(item.amount_minor, item.currency, locale)}
-                  </span>
-                </label>
-              ))}
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setBatchOpen(false)}>
-                {t.app.cancel}
-              </Button>
-              <Button onClick={() => void applyBatchSuggestions()}>{t.phase25.aiBatchApply}</Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      {merchantsOpen && activeWorkspace && (
+        <OpenMerchants
+          wsId={activeWorkspace.id}
+          categories={categories}
+          aiEnabled={aiCategories}
+          onClose={(changed) => {
+            setMerchantsOpen(false);
+            if (changed) void loadTransactions();
+          }}
+        />
+      )}
     </div>
   );
 }

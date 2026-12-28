@@ -114,7 +114,7 @@ func ApplyRulesToWorkspace(ctx context.Context, st *store.Store, workspaceID str
 
 	txs, err := st.ListTransactions(ctx, domain.TransactionFilter{
 		WorkspaceID: workspaceID,
-		Limit:       1000,
+		Unlimited:   true,
 	})
 	if err != nil {
 		return 0, err
@@ -128,7 +128,11 @@ func ApplyRulesToWorkspace(ctx context.Context, st *store.Store, workspaceID str
 		}
 		cp := next.CounterpartyName
 		tr := next.IsInternalTransfer
-		if err := st.UpdateTransactionClassification(ctx, workspaceID, txItem.ID, next.CategoryID, next.ContractID, &cp, &tr); err != nil {
+		patch := store.TransactionPatch{ContractID: next.ContractID, CounterpartyName: &cp, IsInternalTransfer: &tr}
+		if next.CategoryID != nil && (txItem.CategoryID == nil || *next.CategoryID != *txItem.CategoryID) {
+			patch.CategoryID, patch.CategorySource = next.CategoryID, store.CategoryFromRule
+		}
+		if err := st.UpdateTransactionPatch(ctx, workspaceID, txItem.ID, patch); err != nil {
 			return updated, err
 		}
 		updated++

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Omerta API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Self-hosted, privacy-first Open Banking hub, personal finance engine, and AI-native financial advisor.
     All monetary values are represented strictly as integer minor units (`int64`, e.g., cents) paired with
@@ -68,7 +68,7 @@ components:
 
     AISettings:
       type: object
-      required: [source, provider, base_url, model, has_api_key, pii_mode, category_prompt, default_category_prompt]
+      required: [source, provider, base_url, model, has_api_key, pii_mode, category_prompt, default_category_prompt] # `outside_confirmed` is always sent; servers up to 0.5 do not know it
       properties:
         source: { type: string, enum: [none, environment, settings], description: "Where the active provider comes from; saved settings win over OMERTA_AI_*" }
         provider: { type: string, enum: [openai_compatible, openai, anthropic, gemini] }
@@ -78,6 +78,7 @@ components:
         pii_mode: { type: string, enum: [disabled, strict, balanced, full] }
         category_prompt: { type: string, description: "Empty means the default prompt" }
         default_category_prompt: { type: string }
+        outside_confirmed: { type: boolean, description: "The admin confirmed balanced or full for an address that may be outside the own network" }
 
     AISettingsRequest:
       type: object
@@ -89,6 +90,7 @@ components:
         api_key: { type: string, description: "Omit to keep the stored key while provider and address stay the same; empty removes it" }
         pii_mode: { type: string, enum: [disabled, strict, balanced, full], description: "disabled turns AI off; full only for openai_compatible" }
         category_prompt: { type: string, description: "Replaces the instructions; Omerta always appends the answer format" }
+        outside_confirmed: { type: boolean, description: "Allows balanced or full for an address that may be outside the own network, after a 409; not for the built-in cloud providers" }
 
     AITestResult:
       type: object
@@ -126,6 +128,8 @@ components:
         name: { type: string }
         kind: { type: string, enum: [personal, business, household], default: personal }
         default_currency: { type: string, minLength: 3, maxLength: 3, example: EUR }
+        ai_categories: { type: string, enum: ["off", click, auto], description: "AI category suggestions: never, on click, or by itself after a sync" }
+        ai_questions: { type: string, enum: ["off", click], description: "Ask Omerta: never or on click" }
         created_at: { type: string, format: date-time }
         role: { type: string, enum: [owner, editor, viewer], readOnly: true, description: "The caller's role (listings only)" }
         person_id: { type: string, format: uuid, readOnly: true, description: "The person the caller is in this workspace" }
@@ -944,6 +948,36 @@ components:
         confidence: { type: integer, minimum: 0, maximum: 100 }
         reason: { type: string }
 
+    OpenMerchant:
+      type: object
+      required: [key, name, money_in, bookings, transaction_id, ai_withheld]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        money_in: { type: boolean }
+        bookings: { type: integer }
+        transaction_id: { type: string, format: uuid, description: Latest booking }
+        ai_withheld: { type: boolean, description: The name may be a private person's and is not sent to the AI }
+        suggested_category_id: { type: string, format: uuid, description: AI suggestion of an automatic run; a person confirms it }
+
+    SuggestMerchantCategoriesRequest:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string }
+
+    MerchantCategorySuggestion:
+      type: object
+      required: [key, category_id, category_name]
+      properties:
+        key: { type: string }
+        category_id: { type: string, format: uuid }
+        category_name: { type: string }
+
     BatchCategorySuggestion:
       type: object
       required: [transaction_id, counterparty_name, amount_minor, currency, category_name, confidence]
@@ -1100,6 +1134,82 @@ components:
         name: { type: string }
         kind: { type: string, enum: [personal, household, business] }
         default_currency: { type: string }
+        ai_categories: { type: string, enum: ["off", click, auto] }
+        ai_questions: { type: string, enum: ["off", click] }
+
+    AskRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 300 }
+        preview: { type: boolean, default: false, description: Return what would be sent and send nothing }
+
+    AskSent:
+      type: object
+      description: The exact texts for the AI provider
+      required: [system, message, question]
+      properties:
+        system: { type: string }
+        message: { type: string }
+        question: { type: string, description: The question as it appears in message }
+
+    AskQuery:
+      type: object
+      description: What the question was understood as
+      required: [kind, period, category, merchant, group_by]
+      properties:
+        kind: { type: string, enum: [spending, income, count, largest, balance, contracts, budget, none] }
+        period: { type: string, description: "this_month, last_month, this_year, last_year, last_30_days, last_12_months, all, 2026 or 2026-03" }
+        category: { type: string }
+        merchant: { type: string }
+        group_by: { type: string, enum: ["", category, merchant, month] }
+
+    AskLine:
+      type: object
+      required: [currency, amount_minor, count]
+      properties:
+        label: { type: string }
+        currency: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        count: { type: integer }
+        transaction_id: { type: string }
+
+    AskBooking:
+      type: object
+      required: [id, date, name, amount_minor, currency]
+      properties:
+        id: { type: string }
+        date: { type: string, format: date-time }
+        name: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string }
+
+    AskAnswer:
+      type: object
+      required: [query, totals, booking_count]
+      properties:
+        query: { $ref: "#/components/schemas/AskQuery" }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time, description: Exclusive }
+        totals:
+          type: array
+          items: { $ref: "#/components/schemas/AskLine" }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/AskLine" }
+        bookings:
+          type: array
+          description: The newest bookings behind the totals, at most 50
+          items: { $ref: "#/components/schemas/AskBooking" }
+        booking_count: { type: integer }
+
+    AskResponse:
+      type: object
+      required: [sent]
+      properties:
+        sent: { $ref: "#/components/schemas/AskSent" }
+        understood: { type: boolean, description: Missing in a preview }
+        answer: { $ref: "#/components/schemas/AskAnswer" }
 
     PersonCreateRequest:
       type: object
@@ -1979,6 +2089,8 @@ paths:
               schema: { $ref: "#/components/schemas/AISettings" }
         "400":
           description: Invalid settings
+        "409":
+          description: The address may be outside the own network; use strict or send outside_confirmed
     delete:
       operationId: deleteAISettings
       tags: [admin]
@@ -2008,6 +2120,8 @@ paths:
               schema: { $ref: "#/components/schemas/AITestResult" }
         "400":
           description: Invalid settings
+        "409":
+          description: The address may be outside the own network; use strict or send outside_confirmed
         "502":
           description: The provider refused; the error says why
 
@@ -2029,6 +2143,8 @@ paths:
               schema: { $ref: "#/components/schemas/AIModelList" }
         "400":
           description: Invalid settings
+        "409":
+          description: The address may be outside the own network; use strict or send outside_confirmed
         "502":
           description: The provider refused; the error says why
 
@@ -3473,6 +3589,7 @@ paths:
     patch:
       operationId: updateTransaction
       summary: Update a booking (editors and owners; recipients of an editing share may change category, note and transfer flag)
+      description: A new category also applies to other bookings of the same merchant that have none or a derived one, except when set through an account share.
       parameters:
         - name: workspaceId
           in: path
@@ -4431,6 +4548,9 @@ paths:
     post:
       operationId: importFinanzguruXlsx
       summary: Import Finanzguru .xlsx workbook (scope admin)
+      description: >-
+        Bookings that exist already are recognised and not added again; they get the category of the
+        file if they have none. With dry_run nothing is stored and the answer says what would happen.
       parameters:
         - name: workspaceId
           in: path
@@ -4439,6 +4559,9 @@ paths:
         - name: currency
           in: query
           schema: { type: string }
+        - name: dry_run
+          in: query
+          schema: { type: boolean }
       requestBody:
         required: true
         content:
@@ -4451,12 +4574,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [connection_id, transactions_added, transactions_updated]
+                required: [transactions_added, transactions_updated]
                 properties:
                   connection_id: { type: string, format: uuid }
                   accounts_imported: { type: integer }
                   transactions_added: { type: integer }
                   transactions_updated: { type: integer }
+                  categories_added: { type: integer }
+        "409":
+          description: Accounts of the file were already imported in another workspace of the caller
 
   /api/v1/workspaces/{workspaceId}/imports/openbankpay-json:
     post:
@@ -5289,6 +5415,89 @@ paths:
                   transactions_added: { type: integer }
                   transactions_updated: { type: integer }
                   sync_run: { $ref: "#/components/schemas/SyncRun" }
+
+  /api/v1/workspaces/{workspaceId}/merchants/uncategorized:
+    get:
+      operationId: listOpenMerchants
+      summary: Merchants whose bookings have no category, most bookings first
+      description: >-
+        A category for the merchant's latest booking (PATCH on transaction_id) also reaches its
+        other uncategorized bookings.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Open merchants
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [merchants, unnamed_bookings]
+                properties:
+                  merchants:
+                    type: array
+                    items: { $ref: "#/components/schemas/OpenMerchant" }
+                  unnamed_bookings: { type: integer, description: Uncategorized bookings that name no merchant }
+
+  /api/v1/workspaces/{workspaceId}/merchants/suggest-categories:
+    post:
+      operationId: suggestMerchantCategories
+      summary: AI category suggestions for open merchants (human review)
+      description: >-
+        The provider gets the merchant's name and whether money came in or went out, nothing else.
+        In strict mode names that may be a private person's are not sent. Merchants without a clear
+        answer are missing in the response. Nothing is stored.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SuggestMerchantCategoriesRequest" }
+      responses:
+        "200":
+          description: Suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items: { $ref: "#/components/schemas/MerchantCategorySuggestion" }
+
+  /api/v1/workspaces/{workspaceId}/ask:
+    post:
+      operationId: askOmerta
+      summary: Answer a question about the bookings (members; no API tokens)
+      description: >-
+        The AI provider only translates the question into a read-only query; Omerta computes the
+        answer. The provider gets the question, the names of the categories and the current month,
+        but no bookings, balances or results. In strict mode known names of people are replaced.
+        409 if the workspace switched the function off, 429 after 20 questions a minute.
+      parameters:
+        - name: workspaceId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AskRequest" }
+      responses:
+        "200":
+          description: The answer, or what would be sent
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AskResponse" }
 
   /api/v1/workspaces/{workspaceId}/transactions/suggest-categories:
     post:

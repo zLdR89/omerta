@@ -16,6 +16,7 @@ import (
 // Setting a nullable *string field to "" clears it to NULL; nil leaves it unchanged.
 type TransactionPatch struct {
 	CategoryID         *string
+	CategorySource     string // who set CategoryID; empty means the user
 	ContractID         *string
 	PersonID           *string
 	CounterpartyName   *string
@@ -28,6 +29,15 @@ type ReencryptFunc func(ciphertext, oldAAD, newAAD string) (string, error)
 
 // ---------------- Workspaces (Phase 2) ----------------
 
+func defaultAIFunctions(ws *domain.Workspace) {
+	if ws.AICategories == "" {
+		ws.AICategories = domain.AIClick
+	}
+	if ws.AIQuestions == "" {
+		ws.AIQuestions = domain.AIClick
+	}
+}
+
 func (s *Store) UpdateWorkspace(ctx context.Context, ws *domain.Workspace) error {
 	if ws.Kind == "" {
 		ws.Kind = "personal"
@@ -35,11 +45,12 @@ func (s *Store) UpdateWorkspace(ctx context.Context, ws *domain.Workspace) error
 	if ws.DefaultCurrency == "" {
 		ws.DefaultCurrency = "EUR"
 	}
+	defaultAIFunctions(ws)
 	res, err := s.db.ExecContext(ctx, s.rebind(`
 		UPDATE workspaces
-		SET name = ?, kind = ?, default_currency = ?
+		SET name = ?, kind = ?, default_currency = ?, ai_categories = ?, ai_questions = ?
 		WHERE id = ?
-	`), ws.Name, ws.Kind, ws.DefaultCurrency, ws.ID)
+	`), ws.Name, ws.Kind, ws.DefaultCurrency, ws.AICategories, ws.AIQuestions, ws.ID)
 	if err != nil {
 		return err
 	}
@@ -372,6 +383,17 @@ func (s *Store) UpdateTransactionPatch(ctx context.Context, workspaceID, txID st
 		existing.IsInternalTransfer = *patch.IsInternalTransfer
 	}
 	existing.UpdatedAt = time.Now().UTC()
+	if patch.CategoryID != nil {
+		source := patch.CategorySource
+		if source == "" {
+			source = CategoryFromUser
+		}
+		if _, err := s.db.ExecContext(ctx, s.rebind(`
+			UPDATE transactions SET category_source = ?, category_set_at = ? WHERE workspace_id = ? AND id = ?
+		`), source, formatTime(existing.UpdatedAt), workspaceID, txID); err != nil {
+			return err
+		}
+	}
 
 	_, err = s.db.ExecContext(ctx, s.rebind(`
 		UPDATE transactions

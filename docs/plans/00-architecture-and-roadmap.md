@@ -127,85 +127,47 @@ All tables are workspace-scoped (`workspace_id`) and support both SQLite and Pos
 
 ---
 
-## 6. Phased Roadmap
+## 6. Roadmap
 
-> Status as of 2026-12-18. Detailed plans per phase live in `docs/plans/NN-*.md`; binding decisions in [`docs/adr/`](../adr/README.md).
+> Status as of 2026-12-28. Details of finished work are in [`CHANGELOG.md`](../../CHANGELOG.md), binding decisions in [`docs/adr/`](../adr/README.md). Plans of finished phases are removed; git history keeps them.
 
-### Phase 0 — Foundation & Connectivity Spike ✅
-- [x] Repo scaffolding: Go module, Makefile, multi-stage non-root Dockerfile, `docker-compose.yml`, `.gitleaks.toml`, CI (lint, test, gitleaks, build).
-- [x] **Enable Banking Spike:** `omerta connector test enable-banking` for live AIS retrieval.
+### Shipped
 
-### Phase 1 — Core Engine, Connectors, API & MCP (MVP) ✅ — [Plan 01](01-phase0-and-phase1-mvp.md), [Plan 02](02-proxmox-helper-scripts-and-callback.md)
-- [x] Versioned migrations on **SQLite** and **PostgreSQL** ([ADR-0006](../adr/0006-sqlite-postgresql-parity.md)).
-- [x] Encrypted secret store (`OMERTA_MASTER_KEY`, AES-256-GCM, [ADR-0004](../adr/0004-encryption-at-rest-with-context-aad.md)).
-- [x] Argon2id local auth + scoped API tokens + workspace isolation.
-- [x] Modular `Connector` interface ([ADR-0008](../adr/0008-connector-abstraction-and-dedup.md)): `enable_banking` (OAuth consent + callback flow, expiry alerts, incremental sync, dedup), `finanzguru_xlsx` + generic `csv` importers.
-- [x] Background scheduler + sync audit log.
-- [x] Deterministic rule engine + recurring-contract detector.
-- [x] OpenAI `/v1`-compatible AI client + **PII Redaction Layer** ([ADR-0007](../adr/0007-ai-and-mcp-least-privilege-pii-redaction.md)).
-- [x] **REST API (OpenAPI 3.1)** + **Read-Only MCP Server**.
-- [x] Packaging: Docker image, static binaries (release workflow), **Proxmox VE LXC helper scripts**, English docs.
-- [ ] Not pursued: Linux `.deb` package and a self-hosted OCI registry push (superseded by GHCR + static binaries in Phase 3.4).
+| Release | Scope |
+|---|---|
+| v0.1.0 | Core engine, SQLite and PostgreSQL, Enable Banking, FinTS, CSV and Finanzguru import, REST API, read-only MCP, web app and PWA, budgets, depot, alerts, demo mode, export, Proxmox scripts |
+| v0.2.0 | Backup restore, digests, ECB exchange rates |
+| v0.3.0 | Public repository, GHCR images, static binaries with SBOM, landing page |
+| v0.4.0 | Device pairing and app code base, linked accounts, PayPal, Amazon Visa, interactive demo on the landing page |
+| v0.5.0 | Shared workspaces and account shares ([Plan 17](17-multi-user-and-shared-workspaces.md)), combined view ([Plan 18](18-combined-view.md)), AI provider settings ([Plan 19](19-ai-provider-settings.md)), app in the browser at `/m/` |
+| v0.6.0 | Categories per merchant ([Plan 20](20-automatic-categories.md)), AI per function and Ask Omerta ([Plan 21](21-optional-ai.md)) |
 
-### Phase 2 — Modern Web App & PWA ✅ — [Plan 03](03-phase2-web-ui-and-pwa.md)
-- [x] Frontend stack decided: React + Vite + TypeScript + Tailwind, embedded via `embed.FS` ([ADR-0005](../adr/0005-single-static-binary-embedded-web-ui.md)).
-- [x] Multi-workspace (`personal`, `business`, `household`) + person attribution.
-- [x] Dashboard with free-to-spend forecast, transactions, contracts & price alerts, analytics, settings incl. visual Enable Banking wizard.
-- [x] Installable PWA, mobile-first, dark mode default.
+### v1.0 — server, web and the app in the browser
 
-### Phase 2.5 — Feature Expansion & UI Polish ✅ — [Plan 04](04-phase2-5-features-and-ui-polish.md)
-- [x] Multi-workspace MCP, webhook alerts (Home Assistant / ntfy / Matrix / custom), category budgets, AI batch categorization.
-- [x] **FinTS 3.0/HBCI** read-only connector ([ADR-0002](../adr/0002-read-only-banking-ais-only.md)).
-- [x] Depot holdings (integer micro-shares, [ADR-0003](../adr/0003-integer-money-and-quantities.md)) + total net worth.
+The native store app is not part of v1.0; it has its own beta and release.
 
-### Phase 2.6 — Deterministic Demo Mode ✅ — [Plan 05](05-demo-mode-and-mock-data.md), [ADR-0001](../adr/0001-deterministic-demo-parity.md)
+- [ ] App parity: AI provider form, merchants without a category, Ask Omerta (Plans 19 to 21). The app and `/m/` share one code base.
+- [ ] Freeze the REST API v1: from v1.0 on only additions; a CI check compares `api/openapi.yaml` with the last release and refuses breaking changes. The audit on 2026-12-28 found nothing that has to change first.
+- [ ] Submit to the Proxmox VE Helper-Scripts, then `awesome-selfhosted` ([Plan 10](10-oss-launch.md)).
+- [ ] Announcement and triage of the first feedback ([Plan 10](10-oss-launch.md)).
 
-### Phase 3.0 – 3.3 — Hardening, Export, v0.2.0, Landing Page ✅
-- [x] 3.0 Security audit, regression suite, CI security gates — [Plan 06](06-security-audit-and-ci-gates.md).
-- [x] 3.1 Zero lock-in CSV/JSON export, `CONTRIBUTING.md`, `v0.1.0` — [Plan 07](07-data-export-and-oss-launch.md).
-- [x] 3.2 `v0.2.0`: backup restore, financial digests, ECB FX net worth — [Plan 08](08-v0-2-restore-digest-fx.md).
-- [x] 3.3 Static zero-tracker landing page `site/` — [Plan 09](09-landing-page.md).
+### Native app — [Plan 11](11-phase4-flutter-mobile-app.md)
 
-### Phase 3.4 — Public Open-Source Launch 🔄 — [Plan 10](10-oss-launch.md)
-- [x] Repository prepared locally: governance files, GitHub workflows (CI, release + GHCR + SBOM, Pages), public demo bundle (`deploy/demo/`), ADRs 0002–0008.
-- [ ] Public GitHub repository (clean history), first public release, landing page live, sandboxed public demo.
-- [ ] Submission to Proxmox VE Helper-Scripts & `awesome-selfhosted`; community feedback triage.
+- [ ] iOS build and signing, checks on real devices, TestFlight and Play internal track, store listings.
 
-### Phase 4 — Native Mobile App (Flutter) 🔄 — [Plan 11](11-phase4-flutter-mobile-app.md)
-- [ ] Native **Flutter** app (iOS/Android) on the stabilized REST API v1 / OpenAPI contract with biometric unlock & push notifications — developed in parallel to Phase 3.4, store release gated on the Plan 10 exit gate.
+### After v1.0
 
-### Phase 4.1 — Web/App Parity & Account UX 🔄 — [Plan 12](12-account-ux-round-2.md), [Plan 13](13-ui-round-3.md), [ADR-0010](../adr/0010-linked-accounts-and-duplicate-bookings.md)
-- [x] Account grouping, dormant accounts, linked accounts and duplicate bookings, merchant logos, quick filters (PR #3).
-
-### Next — More Sources & Pre-v0.4.0 Polish 🔄 — [Plan 14](14-more-sources-paypal-amazon-crypto.md), [Plan 15](15-mobile-polish-and-interactive-demo.md)
-- [x] PayPal via Enable Banking (`LU`) with non-IBAN `identity_hash` & ADR-0010 linking + Desktop/Mobile account & connect parity.
-- [x] Cross-workspace Enable Banking app reuse (Web & Mobile onboarding).
-- [x] Amazon Visa (Openbank Pay / ex-Zinia) via Flutter In-App WebView sync + slim server JSON ingest + optional Playwright sidecar ([ADR-0011](../adr/0011-optional-portal-sync-sidecar.md)).
-- [x] Mobile/Web polish: iOS PWA `mobile/web/`, `JetBrainsMono-Bold` numeric hierarchy, Option B amount colors, pending/forecast damping, global mobile top bar, unread transaction dots, and self-hosted interactive Flutter demo on the landing page ([Plan 15](15-mobile-polish-and-interactive-demo.md)).
-- [ ] Amazon order matching (GDPR `Retail.OrderHistory` + browser-extension CSV; item display first, booking splits second).
-- [ ] Read-only crypto exchanges (Kraken, Coinbase, Bitpanda).
-
-### Several People on One Server 🔄 — [Plan 17](17-multi-user-and-shared-workspaces.md), [ADR-0012](../adr/0012-workspace-membership-shares-and-invites.md)
-- [x] Members with roles, invites by link and QR code, shares of single accounts, invite-only registration, user administration, optional SMTP.
-- [x] Web and app: members and sharing, one workspace and person switcher, role-aware actions, booking notes; the app for the browser at `/m/`.
-- [ ] Checks on real phones and with a real mail server.
-- [x] Combined view across workspaces and shares, with transfers between them ([Plan 18](18-combined-view.md), [ADR-0013](../adr/0013-combined-view.md)).
-- [ ] Forecast in the combined view.
-
-### AI Provider Settings 🔄 — [Plan 19](19-ai-provider-settings.md), [ADR-0014](../adr/0014-ai-provider-settings.md)
-- [x] Provider, model, key and prompt in the web settings; Claude, OpenAI, Gemini and OpenAI-compatible servers.
-- [ ] The same form in the mobile app.
-
-### Backlog (unscheduled)
-- [ ] Optional OIDC / reverse-proxy forward-auth SSO.
-- [ ] `OMERTA_MASTER_KEY` rotation with re-encryption migration.
+- [ ] Optional OIDC sign-in (Authentik, Authelia, Pocket ID) next to the local one.
+- [ ] Amazon orders, booking splits, read-only crypto exchanges ([Plan 14](14-more-sources-paypal-amazon-crypto.md)).
+- [ ] Forecast in the combined view; clean merchant names; hint for doubtful contracts; monthly review in words.
+- [ ] Depot import from more sources (FinTS depot statement, broker APIs).
+- [ ] Rotation of `OMERTA_MASTER_KEY`. Not only re-encryption: hashes of IBANs and identities are keyed with it and have to be rebuilt too, but the plain IBAN is not stored.
+- [ ] Short screencast on the landing page.
 
 ---
 
-## 7. Open Decisions (Deferred Intentionally)
+## 7. Settled Questions
 
-1. ~~**Frontend framework (Phase 2)**~~ — decided: React + Vite + TypeScript + Tailwind ([ADR-0005](../adr/0005-single-static-binary-embedded-web-ui.md)).
-2. ~~**Notification channels**~~ — decided: generic webhook plus presets for Home Assistant, ntfy, Matrix, and custom JSON (Phase 2.5).
-3. ~~**Investment / Depot positions**~~ — implemented in Phase 2.5 (holdings with integer micro-shares, portfolio CSV import).
-4. **Public repository history:** squashed clean public history vs. mirrored full history (Plan 10, Workstream A decision gate).
-5. **Public demo hosting:** which isolated host runs the public sandbox (Plan 10, Workstream C).
+- **Public history:** starts from one squashed commit; releases are published as squashed commits.
+- **Public demo:** the interactive demo on the landing page is enough. A hosted server demo is not planned; `deploy/demo/` stays for people who want one.
+- **Notifications:** generic webhook plus presets for Home Assistant, ntfy, Matrix and custom JSON.

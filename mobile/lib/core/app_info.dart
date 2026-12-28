@@ -16,6 +16,13 @@ class AppInfo {
   /// `--dart-define=OMERTA_DEMO_URL=https://demo.example.org`.
   static const demoUrl = String.fromEnvironment('OMERTA_DEMO_URL');
 
+  /// Link to the project's support section. On in the browser; native builds opt in with
+  /// `--dart-define=OMERTA_SUPPORT_LINK=true`, because the app stores restrict links to outside payments.
+  static bool supportLink = const bool.fromEnvironment('OMERTA_SUPPORT_LINK', defaultValue: kIsWeb);
+
+  static Uri supportUrl(String languageCode) =>
+      Uri.parse('https://zldr89.github.io/omerta/${languageCode == 'de' ? 'de/' : ''}#support');
+
   static String get platform {
     if (kIsWeb) return 'other';
     if (Platform.isIOS) return 'ios';

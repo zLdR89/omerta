@@ -144,13 +144,14 @@ func insertWorkspace(ctx context.Context, ex execer, driver string, ws *domain.W
 	if ws.DefaultCurrency == "" {
 		ws.DefaultCurrency = "EUR"
 	}
+	defaultAIFunctions(ws)
 	if ws.CreatedAt.IsZero() {
 		ws.CreatedAt = time.Now().UTC()
 	}
 	if _, err := ex.ExecContext(ctx, RebindQuery(driver, `
-		INSERT INTO workspaces (id, name, kind, default_currency, created_at)
-		VALUES (?, ?, ?, ?, ?)
-	`), ws.ID, ws.Name, ws.Kind, ws.DefaultCurrency, formatTime(ws.CreatedAt)); err != nil {
+		INSERT INTO workspaces (id, name, kind, default_currency, ai_categories, ai_questions, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`), ws.ID, ws.Name, ws.Kind, ws.DefaultCurrency, ws.AICategories, ws.AIQuestions, formatTime(ws.CreatedAt)); err != nil {
 		return err
 	}
 	if ownerUserID == "" {
@@ -167,9 +168,9 @@ func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace,
 	var ws domain.Workspace
 	var createdAt string
 	err := s.db.QueryRowContext(ctx, s.rebind(`
-		SELECT id, name, kind, default_currency, created_at
+		SELECT id, name, kind, default_currency, ai_categories, ai_questions, created_at
 		FROM workspaces WHERE id = ?
-	`), id).Scan(&ws.ID, &ws.Name, &ws.Kind, &ws.DefaultCurrency, &createdAt)
+	`), id).Scan(&ws.ID, &ws.Name, &ws.Kind, &ws.DefaultCurrency, &ws.AICategories, &ws.AIQuestions, &createdAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -182,7 +183,7 @@ func (s *Store) GetWorkspace(ctx context.Context, id string) (*domain.Workspace,
 
 func (s *Store) ListWorkspacesForUser(ctx context.Context, userID string) ([]domain.Workspace, error) {
 	rows, err := s.db.QueryContext(ctx, s.rebind(`
-		SELECT w.id, w.name, w.kind, w.default_currency, w.created_at, m.role, m.person_id
+		SELECT w.id, w.name, w.kind, w.default_currency, w.ai_categories, w.ai_questions, w.created_at, m.role, m.person_id
 		FROM workspaces w
 		INNER JOIN workspace_members m ON m.workspace_id = w.id
 		WHERE m.user_id = ?
@@ -198,7 +199,7 @@ func (s *Store) ListWorkspacesForUser(ctx context.Context, userID string) ([]dom
 		var ws domain.Workspace
 		var createdAt string
 		var personID sql.NullString
-		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Kind, &ws.DefaultCurrency, &createdAt, &ws.Role, &personID); err != nil {
+		if err := rows.Scan(&ws.ID, &ws.Name, &ws.Kind, &ws.DefaultCurrency, &ws.AICategories, &ws.AIQuestions, &createdAt, &ws.Role, &personID); err != nil {
 			return nil, err
 		}
 		ws.PersonID = stringPtr(personID)
@@ -648,6 +649,10 @@ func (s *Store) UpsertTransaction(ctx context.Context, txItem *domain.Transactio
 		txItem.CreatedAt = now
 	}
 	txItem.UpdatedAt = now
+	categorySource := ""
+	if txItem.CategoryID != nil && *txItem.CategoryID != "" {
+		categorySource = CategoryFromImport
+	}
 
 	var existingID string
 	err = s.db.QueryRowContext(ctx, s.rebind(`
@@ -660,7 +665,8 @@ func (s *Store) UpsertTransaction(ctx context.Context, txItem *domain.Transactio
 			SET external_id = ?, booking_date = ?, value_date = ?, amount_minor = ?,
 			    currency = ?, counterparty_name = ?, counterparty_iban_masked = ?,
 			    remittance_info = ?, status = ?,
-			    category_id = COALESCE(category_id, ?),
+			    category_source = CASE WHEN category_id IS NULL AND category_source <> 'user' THEN ? ELSE category_source END,
+			    category_id = CASE WHEN category_id IS NULL AND category_source <> 'user' THEN ? ELSE category_id END,
 			    contract_id = COALESCE(contract_id, ?),
 			    person_id = COALESCE(person_id, ?),
 			    is_internal_transfer = CASE WHEN is_internal_transfer THEN is_internal_transfer ELSE ? END,
@@ -670,7 +676,7 @@ func (s *Store) UpsertTransaction(ctx context.Context, txItem *domain.Transactio
 		`), txItem.ExternalID, formatTime(txItem.BookingDate), formatTimePtr(txItem.ValueDate),
 			txItem.AmountMinor, txItem.Currency, txItem.CounterpartyName, txItem.CounterpartyIBANMasked,
 			txItem.RemittanceInfo, txItem.Status,
-			nullStringPtr(txItem.CategoryID), nullStringPtr(txItem.ContractID), nullStringPtr(txItem.PersonID),
+			categorySource, nullStringPtr(txItem.CategoryID), nullStringPtr(txItem.ContractID), nullStringPtr(txItem.PersonID),
 			txItem.IsInternalTransfer, txItem.RawPayloadEncrypted, txItem.RawPayloadEncrypted,
 			formatTime(txItem.UpdatedAt), txItem.ID, txItem.WorkspaceID)
 		return false, err
@@ -685,14 +691,14 @@ func (s *Store) UpsertTransaction(ctx context.Context, txItem *domain.Transactio
 			booking_date, value_date, amount_minor, currency,
 			counterparty_name, counterparty_iban_masked, remittance_info,
 			status, category_id, contract_id, person_id, is_internal_transfer,
-			raw_payload_encrypted, created_at, updated_at, batch_id, note
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			raw_payload_encrypted, created_at, updated_at, batch_id, note, category_source
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), txItem.ID, txItem.WorkspaceID, txItem.AccountID, txItem.ExternalID, txItem.DedupHash,
 		formatTime(txItem.BookingDate), formatTimePtr(txItem.ValueDate), txItem.AmountMinor, txItem.Currency,
 		txItem.CounterpartyName, txItem.CounterpartyIBANMasked, txItem.RemittanceInfo,
 		txItem.Status, nullStringPtr(txItem.CategoryID), nullStringPtr(txItem.ContractID), nullStringPtr(txItem.PersonID),
 		txItem.IsInternalTransfer, txItem.RawPayloadEncrypted,
-		formatTime(txItem.CreatedAt), formatTime(txItem.UpdatedAt), txItem.BatchID, txItem.Note)
+		formatTime(txItem.CreatedAt), formatTime(txItem.UpdatedAt), txItem.BatchID, txItem.Note, categorySource)
 	return true, err
 }
 

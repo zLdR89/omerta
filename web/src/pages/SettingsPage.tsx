@@ -3,12 +3,13 @@ import { Bell, Bot, Building2, Globe, Layers, Smartphone, UserRound, UserRoundCo
 import { useAuth } from '../lib/auth';
 import { useAccess } from '../lib/access';
 import { useI18n } from '../i18n/context';
+import { supportUrl } from '../lib/support';
 import { cn, WorkspaceKindBadge } from '../components/ui';
 
 export function SettingsPage() {
   const { activeWorkspace, principal } = useAuth();
   const { share } = useAccess();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
 
   const globalTabs = [
     { to: '/settings/workspaces', label: t.settings.tabs.workspaces, icon: Layers },
@@ -103,6 +104,18 @@ export function SettingsPage() {
       </nav>
 
       <Outlet />
+
+      <p className="pt-4 text-center text-xs text-muted-foreground">
+        {t.settings.supportNote}{' '}
+        <a
+          href={supportUrl(locale)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2 transition-colors hover:text-foreground"
+        >
+          {t.settings.supportLink}
+        </a>
+      </p>
     </div>
   );
 }

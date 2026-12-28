@@ -72,6 +72,7 @@ func (s *Store) ResetAllData(ctx context.Context) error {
 	defer func() { _ = tx.Rollback() }()
 
 	statements := []string{
+		"DELETE FROM ai_suggestions",
 		"DELETE FROM view_transfer_decisions",
 		"DELETE FROM combined_view_sources",
 		"DELETE FROM combined_views",

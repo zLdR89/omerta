@@ -28,12 +28,13 @@ const (
 
 // storedAISettings is the plaintext of the encrypted instance_metadata value.
 type storedAISettings struct {
-	Provider       ai.Provider  `json:"provider"`
-	BaseURL        string       `json:"base_url"`
-	Model          string       `json:"model"`
-	APIKey         string       `json:"api_key"`
-	PIIMode        privacy.Mode `json:"pii_mode"`
-	CategoryPrompt string       `json:"category_prompt"`
+	Provider         ai.Provider  `json:"provider"`
+	BaseURL          string       `json:"base_url"`
+	Model            string       `json:"model"`
+	APIKey           string       `json:"api_key"`
+	PIIMode          privacy.Mode `json:"pii_mode"`
+	CategoryPrompt   string       `json:"category_prompt"`
+	OutsideConfirmed bool         `json:"outside_confirmed"`
 }
 
 // aiState is the provider in use. It is replaced as a whole, never changed.
@@ -74,7 +75,7 @@ func (s *Server) decodeAISettings(enc string) (*aiState, error) {
 	if err := json.Unmarshal([]byte(plain), &v); err != nil {
 		return nil, errors.New("invalid content")
 	}
-	return newAIState(ai.Config(v))
+	return newAIState(ai.Config(v).OrStrict())
 }
 
 func newAIState(cfg ai.Config) (*aiState, error) {
@@ -87,12 +88,13 @@ func newAIState(cfg ai.Config) (*aiState, error) {
 }
 
 type aiSettingsRequest struct {
-	Provider       string  `json:"provider"`
-	BaseURL        string  `json:"base_url"`
-	Model          string  `json:"model"`
-	APIKey         *string `json:"api_key"` // omitted: keep the stored key
-	PIIMode        string  `json:"pii_mode"`
-	CategoryPrompt string  `json:"category_prompt"`
+	Provider         string  `json:"provider"`
+	BaseURL          string  `json:"base_url"`
+	Model            string  `json:"model"`
+	APIKey           *string `json:"api_key"` // omitted: keep the stored key
+	PIIMode          string  `json:"pii_mode"`
+	CategoryPrompt   string  `json:"category_prompt"`
+	OutsideConfirmed bool    `json:"outside_confirmed"` // for this address, after a 409
 }
 
 // readAISettings turns the form into a config. The stored key is filled in only when provider
@@ -108,7 +110,7 @@ func (s *Server) readAISettings(w http.ResponseWriter, r *http.Request) (ai.Conf
 		writeError(w, http.StatusBadRequest, err.Error())
 		return ai.Config{}, false
 	}
-	cfg := ai.Config{Provider: ai.Provider(req.Provider), BaseURL: req.BaseURL, Model: req.Model, PIIMode: mode, CategoryPrompt: req.CategoryPrompt}
+	cfg := ai.Config{Provider: ai.Provider(req.Provider), BaseURL: req.BaseURL, Model: req.Model, PIIMode: mode, CategoryPrompt: req.CategoryPrompt, OutsideConfirmed: req.OutsideConfirmed}
 	if req.APIKey != nil {
 		cfg.APIKey = *req.APIKey
 	} else {
@@ -119,7 +121,13 @@ func (s *Server) readAISettings(w http.ResponseWriter, r *http.Request) (ai.Conf
 			cfg.APIKey = old.APIKey
 		}
 	}
-	cfg, err = cfg.Normalize()
+	if cfg, err = cfg.Normalize(); err == nil {
+		err = cfg.CheckNetwork(r.Context())
+	}
+	if errors.Is(err, ai.ErrMaybeOutside) {
+		writeError(w, http.StatusConflict, err.Error())
+		return ai.Config{}, false
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return ai.Config{}, false
@@ -145,6 +153,7 @@ func (s *Server) writeAISettings(w http.ResponseWriter) {
 		"has_api_key":             st.cfg.APIKey != "",
 		"pii_mode":                st.cfg.PIIMode,
 		"category_prompt":         st.cfg.CategoryPrompt,
+		"outside_confirmed":       st.cfg.OutsideConfirmed,
 		"default_category_prompt": ai.DefaultCategoryPrompt,
 	})
 }
@@ -181,7 +190,11 @@ func (s *Server) handlePutAISettings(w http.ResponseWriter, r *http.Request, p *
 		return
 	}
 	s.ai.Store(next)
-	s.audit(r.Context(), p, "ai.settings_changed", "", fmt.Sprintf("%s, %s", next.cfg.Provider, next.cfg.PIIMode))
+	detail := fmt.Sprintf("%s, %s", next.cfg.Provider, next.cfg.PIIMode)
+	if next.cfg.OutsideConfirmed {
+		detail += ", address outside the own network confirmed"
+	}
+	s.audit(r.Context(), p, "ai.settings_changed", "", detail)
 	s.writeAISettings(w)
 }
 
@@ -235,7 +248,7 @@ func (s *Server) handleTestAISettings(w http.ResponseWriter, r *http.Request, _ 
 	sugg, err := client.SuggestCategory(r.Context(), domain.Transaction{
 		ID: "test", AccountID: "test", BookingDate: start.UTC(), AmountMinor: -2350, Currency: "EUR",
 		CounterpartyName: "Example Supermarket", RemittanceInfo: "Groceries", Status: "booked",
-	}, []domain.Category{{Name: "Groceries"}, {Name: "Housing"}, {Name: "Transport"}})
+	}, []domain.Category{{Name: "Groceries"}, {Name: "Housing"}, {Name: "Transport"}}, nil)
 	if err != nil {
 		writeAIError(w, err)
 		return

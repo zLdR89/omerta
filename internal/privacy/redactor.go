@@ -7,8 +7,10 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/zLdR89/omerta/internal/domain"
+	"github.com/zLdR89/omerta/internal/merchants"
 )
 
 // Mode defines outbound PII redaction policy for AI providers and MCP clients.
@@ -40,14 +42,58 @@ var (
 	reStreetEN = regexp.MustCompile(`(?i)\b[0-9]{1,5}\s+[A-Za-z]+\s+(?:Street|St\.?|Avenue|Ave\.?|Road|Rd\.?|Boulevard|Blvd\.?|Lane|Ln\.?)\b`)
 )
 
-var merchantIndicators = []string{
-	"gmbh", "ag", "kg", "ug", "se", "ohg", "gbr", "inc", "llc", "ltd", "corp", "co",
-	"bank", "sparkasse", "volksbank", "rewe", "edeka", "aldi", "lidl", "dm", "rossmann",
-	"amazon", "paypal", "spotify", "netflix", "apple", "google", "telekom", "vodafone",
-	"o2", "db ", "bahn", "shell", "aral", "ikea", "zalando", "uber", "bolt", "hetzner",
-	"cloudflare", "github", "openai", "anthropic", "versicherung", "allianz", "huk",
-	"stadtwerke", "fiber", "stream", "coffee", "groceries", "market", "store", "shop",
-	"employer", "plus", "energy", "telecom", "cloud",
+// businessWords mark a company when they stand alone, businessParts also inside a word
+// ("Stadtapotheke"). Short ones must stand alone: "co" is part of Nicole, "ag" of Agnes.
+var businessWords = wordSet(`gmbh mbh ag kg kgaa ug se ohg gbr ev eg inc llc ltd corp co sarl bv sa spa
+	bank db ihk aok tuv vhs kfz bar cafe pub grill pizza sushi kiosk hotel hostel markt market shop store
+	kino club verein studio fitness gym taxi parken parking bahn bus airlines air energy energie strom
+	telecom mobile cloud online media software systems digital services service coffee groceries fiber
+	stream employer plus casa stadt gemeinde amt finanzamt landkreis museum theater zoo tankstelle`)
+
+var businessParts = []string{
+	"sparkasse", "volksbank", "raiffeisen", "versicherung", "krankenkasse", "stadtwerke", "apotheke",
+	"restaurant", "ristorante", "trattoria", "pizzeria", "bäckerei", "baeckerei", "metzgerei", "gaststätte",
+	"gasthof", "brauerei", "supermarkt", "baumarkt", "getränke", "drogerie", "parkhaus", "tankstelle",
+	"werkstatt", "autohaus", "verkehrsbetriebe", "hausverwaltung", "immobilien", "finanzamt", "bundes",
+	"universität", "hochschule", "krankenhaus", "klinik", "marketplace", "solutions", "technolog", "payments",
+	"international", "deutschland",
+}
+
+func wordSet(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range strings.Fields(s) {
+		out[w] = true
+	}
+	return out
+}
+
+var reDomain = regexp.MustCompile(`(?i)\b[a-z0-9\-]{2,}\.(?:de|com|net|org|eu|io|at|ch|shop|app)\b`)
+
+// PossiblePerson reports whether a counterparty may be a private person: at least two words and
+// nothing that marks a business. Unknown shops are reported too; that is the safe side.
+func PossiblePerson(name string) bool {
+	if merchants.Match(name) != nil || strings.Contains(name, "*") || reDomain.MatchString(name) {
+		return false
+	}
+	lower := strings.ToLower(name)
+	words := strings.FieldsFunc(strings.NewReplacer("e.v.", "ev", "e. v.", "ev", "e.g.", "eg").Replace(lower), func(r rune) bool {
+		return !unicode.IsLetter(r)
+	})
+	n := 0
+	for _, w := range words {
+		if businessWords[w] {
+			return false
+		}
+		if len([]rune(w)) > 1 {
+			n++
+		}
+	}
+	for _, p := range businessParts {
+		if strings.Contains(lower, p) {
+			return false
+		}
+	}
+	return n >= 2
 }
 
 // ParseMode parses and validates a PII redaction mode string.
@@ -153,17 +199,9 @@ func sanitizeCounterpartyStrict(name string) string {
 	if cleaned == "" {
 		return ""
 	}
-	lower := strings.ToLower(cleaned)
-	for _, ind := range merchantIndicators {
-		if strings.Contains(lower, ind) {
-			return cleaned
-		}
-	}
-	// If the counterparty looks like a personal name (e.g., "Firstname Lastname" without business indicator),
-	// replace it with a deterministic pseudonym so recurring clustering still works without leaking names.
-	fields := strings.Fields(cleaned)
-	if len(fields) >= 2 && len(fields) <= 4 {
-		sum := sha256.Sum256([]byte("omerta:pii:cp:" + lower))
+	// A deterministic pseudonym, so recurring bookings still belong together.
+	if PossiblePerson(cleaned) {
+		sum := sha256.Sum256([]byte("omerta:pii:cp:" + strings.ToLower(cleaned)))
 		return "PERSON_" + strings.ToUpper(hex.EncodeToString(sum[:4]))
 	}
 	return cleaned

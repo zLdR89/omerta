@@ -43,6 +43,11 @@ Omerta is designed from first principles for homelab self-hosting of sensitive f
 
 - Every outbound LLM call (`internal/ai`) and MCP response (`internal/mcp`) passes through `internal/privacy`.
 - AI is off by default: without a provider in **Settings -> AI & MCP** or `OMERTA_AI_*`, or with the mode `disabled`, Omerta sends no LLM requests at all.
+- `balanced` and `full` work with a server in the own network (loopback, private or VPN overlay address), checked on every connection. The built-in cloud providers always get `strict`. For any other address the admin is warned and has to confirm; the confirmation is audited, counts for that address and mode only, and turns the check on connecting off.
+- Omerta cannot see whether a server in the own network forwards to a cloud model. Use `strict` with such a gateway.
+- In `strict` mode counterparties that may be private persons are withheld or replaced by a pseudonym, and names known from the bookings are replaced in purposes, category names and questions. Limits: merchant names stay readable, and a name Omerta has never seen in a booking stays in a question. The web shows the exact text before a question is sent.
+- Ask Omerta sends the question, the category names and the current month, never bookings, balances or results. The model's answer is only a query from a fixed, read-only list.
+- Each workspace switches the AI functions on its own; automatic category suggestions are off unless an owner turns them on.
 - Provider settings belong to the instance admin and are stored encrypted. The API key is never returned, never sent to a different address than the one it was saved for, and redirects are not followed ([ADR-0014](adr/0014-ai-provider-settings.md)).
 - A custom prompt passes the redaction too. `full` mode is refused for the built-in cloud providers.
 - In `strict` mode, IBANs, BIC/SWIFT codes, email addresses, phone numbers, street addresses, and 8+ digit account/reference numbers are scrubbed, account IBANs are omitted, and personal names are deterministically pseudonymized (`PERSON_<hash>`).

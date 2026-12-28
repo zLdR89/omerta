@@ -98,6 +98,23 @@ class _ImportScreenState extends ConsumerState<ImportScreen> {
       if (r != null) _done(_restoreSummary(r));
       return;
     }
+    if (kind == ImportKind.finanzguru) {
+      final preview = await runAdmin(
+        context,
+        ref,
+        title: l.importPreviewTitle,
+        subject: file.name,
+        action: () => api.importFinanzguruXlsx(ws.id, body: bytes, currency: ws.defaultCurrency, dryRun: true),
+      );
+      if (preview == null || !mounted) return;
+      final ok = await confirmAction(
+        context,
+        title: l.importPreviewTitle,
+        message: l.importPreview(preview.transactionsAdded, preview.transactionsUpdated, preview.categoriesAdded ?? 0),
+        confirmLabel: l.importStart,
+      );
+      if (!ok || !mounted) return;
+    }
     final title = switch (kind) {
       ImportKind.bankCsv => l.importBankCsv,
       ImportKind.finanzguru => l.importFinanzguru,

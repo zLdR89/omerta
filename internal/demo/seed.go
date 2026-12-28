@@ -1992,7 +1992,7 @@ func seedDemoDevices(ctx context.Context, st *store.Store, userID, personalWSID 
 		Name:        "Demo Phone",
 		Platform:    "ios",
 		Model:       "iPhone",
-		AppVersion:  "0.5.0",
+		AppVersion:  "0.6.0",
 		TokenHash:   auth.HashToken(raw),
 		TokenPrefix: raw[:12],
 		LastSeenAt:  &lastSeen,

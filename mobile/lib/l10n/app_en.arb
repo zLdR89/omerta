@@ -569,6 +569,7 @@
   "moreFinance": "Finances",
   "moreAdmin": "Administration",
   "moreApp": "App",
+  "supportOmerta": "Support Omerta",
   "portfolioTitle": "Portfolio & net worth",
   "positions": "{count, plural, =1{1 position} other{{count} positions}}",
   "@positions": {
@@ -685,6 +686,9 @@
   "mergeGroup": "Merge accounts",
   "importBankCsv": "Bank CSV",
   "importBankCsvHint": "Export from your online banking",
+  "importPreviewTitle": "Check import",
+  "importPreview": "New: {added}\nAlready there, not added twice: {known}\nOf these get a category: {categories}",
+  "@importPreview": {"placeholders": {"added": {"type": "int"}, "known": {"type": "int"}, "categories": {"type": "int"}}},
   "importFinanzguru": "Finanzguru",
   "importFinanzguruHint": ".xlsx export",
   "importPortfolio": "Portfolio CSV",

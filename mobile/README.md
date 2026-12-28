@@ -19,6 +19,10 @@ builds require HTTPS.
 The "Try the demo" button uses `--dart-define=OMERTA_DEMO_URL=https://…` when set
 (store builds), otherwise it asks for a demo server address.
 
+The link to the project's support section at the end of "More" is on in the browser
+and off in native builds, because the app stores restrict links to outside payments.
+Builds distributed outside the stores can add `--dart-define=OMERTA_SUPPORT_LINK=true`.
+
 ## Generated code
 
 - `lib/api/generated/` is generated from `../api/openapi.yaml`:

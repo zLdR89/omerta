@@ -21,7 +21,6 @@ import (
 	"github.com/zLdR89/omerta/internal/fx"
 	"github.com/zLdR89/omerta/internal/intel"
 	"github.com/zLdR89/omerta/internal/notify"
-	"github.com/zLdR89/omerta/internal/privacy"
 	"github.com/zLdR89/omerta/internal/store"
 )
 
@@ -574,9 +573,8 @@ func (s *Server) handleBudgetStatus(w http.ResponseWriter, r *http.Request) {
 // ---------------- AI Batch Category Suggestions (Human-in-the-Loop) ----------------
 
 func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Request) {
-	aiNow := s.ai.Load()
-	if !aiNow.enabled() {
-		writeError(w, http.StatusServiceUnavailable, privacy.ErrAIDisabled.Error())
+	aiNow, ok := s.aiFor(w, r, aiCategories)
+	if !ok {
 		return
 	}
 	wsID := r.PathValue("workspaceId")
@@ -605,6 +603,10 @@ func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Req
 		catIDByName[strings.ToLower(strings.TrimSpace(c.Name))] = c.ID
 	}
 
+	people, ok := s.peopleFor(w, r)
+	if !ok {
+		return
+	}
 	type batchItem struct {
 		TransactionID    string `json:"transaction_id"`
 		CounterpartyName string `json:"counterparty_name"`
@@ -622,7 +624,7 @@ func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Req
 	var lastErr error
 	failedInRow := 0
 	for _, tx := range txs {
-		sugg, err := aiNow.client.SuggestCategory(ctx, tx, cats)
+		sugg, err := aiNow.client.SuggestCategory(ctx, tx, cats, people)
 		if err != nil {
 			lastErr = err
 			if failedInRow++; failedInRow == 3 || ctx.Err() != nil {
@@ -643,7 +645,7 @@ func (s *Server) handleSuggestCategoriesBatch(w http.ResponseWriter, r *http.Req
 		})
 	}
 	if len(out) == 0 && lastErr != nil {
-		writeAIError(w, lastErr)
+		s.writeAIFailure(w, lastErr)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"suggestions": out})
@@ -1172,7 +1174,8 @@ func (s *Server) finishFinTSOutcome(w http.ResponseWriter, r *http.Request, wsID
 	run.TransactionsUpdated = updated
 	run.FinishedAt = &now
 	_ = s.store.FinishSyncRun(r.Context(), run)
-	_, _ = intel.ApplyRulesToWorkspace(r.Context(), s.store, wsID)
+	_, _ = intel.Categorize(r.Context(), s.store, wsID)
+	s.SuggestAfterSync(wsID)
 	if s.notifier != nil {
 		_, _ = s.notifier.EvaluateWorkspace(r.Context(), wsID, now)
 	}

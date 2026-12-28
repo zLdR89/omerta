@@ -51,7 +51,17 @@ type Workspace struct {
 	// Role and PersonID describe the caller's membership (filled by listings only).
 	Role     string  `json:"role,omitempty"`
 	PersonID *string `json:"person_id,omitempty"`
+	// How the workspace uses AI, if the instance has a provider.
+	AICategories string `json:"ai_categories"` // AIOff, AIClick, AIAuto
+	AIQuestions  string `json:"ai_questions"`  // AIOff, AIClick
 }
+
+// When an AI function runs: never, when somebody asks for it, or by itself after a sync.
+const (
+	AIOff   = "off"
+	AIClick = "click"
+	AIAuto  = "auto"
+)
 
 // NormalizeWorkspaceKind validates and normalizes a workspace kind (defaults to "personal").
 func NormalizeWorkspaceKind(raw string) (string, error) {

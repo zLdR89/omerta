@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, PlugZap, RefreshCw } from 'lucide-react';
-import { api, type AIProvider, type AISettings, type AISettingsPayload } from '../../lib/api';
+import { ApiError, api, type AIProvider, type AISettings, type AISettingsPayload } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { Field, FormError } from '../../components/AuthShell';
@@ -24,6 +24,7 @@ interface FormState {
   removeKey: boolean;
   piiMode: 'strict' | 'balanced' | 'full';
   prompt: string;
+  outsideConfirmed: boolean;
 }
 
 function toForm(s: AISettings): FormState {
@@ -36,6 +37,7 @@ function toForm(s: AISettings): FormState {
     removeKey: false,
     piiMode: s.pii_mode === 'disabled' ? 'strict' : s.pii_mode,
     prompt: s.category_prompt || s.default_category_prompt,
+    outsideConfirmed: Boolean(s.outside_confirmed),
   };
 }
 
@@ -50,11 +52,13 @@ export function AIProviderForm() {
   const [busy, setBusy] = useState<'' | 'save' | 'test' | 'models' | 'remove'>('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [outside, setOutside] = useState(false);
   const demo = Boolean(authStatus?.demo_mode || authStatus?.demo_sandbox);
 
   const show = useCallback((s: AISettings) => {
     setSaved(s);
     setForm(toForm(s));
+    setOutside(Boolean(s.outside_confirmed));
   }, []);
 
   useEffect(() => {
@@ -69,6 +73,11 @@ export function AIProviderForm() {
   const custom = form.provider === 'openai_compatible';
   const keyStored = saved.has_api_key && !form.removeKey && saved.provider === form.provider && (!custom || saved.base_url === form.baseUrl.trim());
   const set = (patch: Partial<FormState>) => setForm((f) => (f ? { ...f, ...patch } : f));
+  // The confirmation counts for one address and one amount of data.
+  const setTarget = (patch: Partial<FormState>) => {
+    setOutside(false);
+    set({ ...patch, outsideConfirmed: false });
+  };
 
   function payload(f: FormState, enabled: boolean): AISettingsPayload {
     const prompt = f.prompt.trim();
@@ -79,6 +88,7 @@ export function AIProviderForm() {
       ...(f.apiKey.trim() ? { api_key: f.apiKey.trim() } : f.removeKey ? { api_key: '' } : {}),
       pii_mode: enabled ? f.piiMode : 'disabled',
       category_prompt: prompt === saved?.default_category_prompt ? '' : prompt,
+      ...(f.outsideConfirmed ? { outside_confirmed: true } : {}),
     };
   }
 
@@ -89,7 +99,8 @@ export function AIProviderForm() {
     try {
       setMessage(await action());
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof ApiError && err.status === 409) setOutside(true);
+      else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy('');
     }
@@ -152,12 +163,12 @@ export function AIProviderForm() {
                 onChange={(e) => {
                   const provider = e.target.value as AIProvider;
                   setModels([]);
-                  set({
+                  setTarget({
                     provider,
                     model: provider === saved.provider ? saved.model : '',
                     apiKey: '',
                     removeKey: false,
-                    piiMode: provider !== 'openai_compatible' && form.piiMode === 'full' ? 'strict' : form.piiMode,
+                    piiMode: provider !== 'openai_compatible' ? 'strict' : form.piiMode,
                   });
                 }}
               >
@@ -175,7 +186,7 @@ export function AIProviderForm() {
                 hint={ta.baseUrlHint}
                 placeholder="http://192.0.2.10:11434/v1"
                 value={form.baseUrl}
-                onChange={(e) => set({ baseUrl: e.target.value })}
+                onChange={(e) => setTarget({ baseUrl: e.target.value })}
                 required={form.enabled}
               />
             )}
@@ -222,17 +233,19 @@ export function AIProviderForm() {
                   <span>{ta.loadModels}</span>
                 </Button>
               </div>
+              <p className="text-xs text-muted-foreground">{ta.recommendation}</p>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="ai-pii" className={labelClass}>
                 {ta.privacy}
               </label>
-              <Select id="ai-pii" className="w-full" value={form.piiMode} onChange={(e) => set({ piiMode: e.target.value as FormState['piiMode'] })}>
+              <Select id="ai-pii" className="w-full" value={form.piiMode} onChange={(e) => setTarget({ piiMode: e.target.value as FormState['piiMode'] })}>
                 <option value="strict">{ta.strict}</option>
-                <option value="balanced">{ta.balanced}</option>
+                {custom && <option value="balanced">{ta.balanced}</option>}
                 {custom && <option value="full">{ta.full}</option>}
               </Select>
+              <p className="text-xs text-muted-foreground">{custom ? ta.privacyHint : ta.cloudStrict}</p>
               {form.piiMode === 'full' && <p className="text-xs status-warning">{ta.fullWarning}</p>}
             </div>
           </div>
@@ -252,6 +265,16 @@ export function AIProviderForm() {
             <p className="text-xs text-muted-foreground">{ta.promptHint}</p>
           </div>
 
+          {outside && (
+            <div role="alert" className="space-y-2 rounded-md border border-status-warning/40 bg-status-warning/10 px-4 py-3 text-sm">
+              <p className="font-medium">{ta.outsideTitle}</p>
+              <p className="text-xs">{ta.outsideText}</p>
+              <label className="flex items-start gap-2 text-xs font-medium">
+                <input type="checkbox" className="mt-0.5" checked={form.outsideConfirmed} onChange={(e) => set({ outsideConfirmed: e.target.checked })} />
+                {ta.outsideConfirm}
+              </label>
+            </div>
+          )}
           <FormError>{error}</FormError>
           {message && (
             <div role="status" className="rounded-md border border-status-positive/40 bg-status-positive/10 px-4 py-2.5 text-sm status-positive">

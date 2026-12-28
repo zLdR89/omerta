@@ -1408,11 +1408,12 @@ class OmertaApi {
     String workspaceId, {
     required Uint8List body,
     String? currency,
+    bool? dryRun,
   }) async {
     final response = await transport.send(
       'POST',
       '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/imports/finanzguru-xlsx',
-      query: {'currency': currency?.toString()},
+      query: {'currency': currency?.toString(), 'dry_run': dryRun?.toString()},
       bytes: body,
       contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
@@ -1865,6 +1866,46 @@ class OmertaApi {
       contentType: 'application/json',
     );
     return SubmitFinTSTanResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Merchants whose bookings have no category, most bookings first
+  ///
+  /// `GET /api/v1/workspaces/{workspaceId}/merchants/uncategorized`
+  Future<ListOpenMerchantsResponse> listOpenMerchants(String workspaceId) async {
+    final response = await transport.send(
+      'GET',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/merchants/uncategorized',
+    );
+    return ListOpenMerchantsResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// AI category suggestions for open merchants (human review)
+  ///
+  /// `POST /api/v1/workspaces/{workspaceId}/merchants/suggest-categories`
+  Future<SuggestMerchantCategoriesResponse> suggestMerchantCategories(
+    String workspaceId, {
+    required SuggestMerchantCategoriesRequest body,
+  }) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/merchants/suggest-categories',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return SuggestMerchantCategoriesResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Answer a question about the bookings (members; no API tokens)
+  ///
+  /// `POST /api/v1/workspaces/{workspaceId}/ask`
+  Future<AskResponse> askOmerta(String workspaceId, {required AskRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/workspaces/${Uri.encodeComponent(workspaceId)}/ask',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return AskResponse.fromJson(response.json as Map<String, dynamic>);
   }
 
   /// Batch-suggest categories for uncategorized transactions via PII-gated AI provider (human review)

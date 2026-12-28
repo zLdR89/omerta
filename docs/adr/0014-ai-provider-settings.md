@@ -19,4 +19,10 @@ The AI client could only be configured through `OMERTA_AI_*` and spoke only the 
 ## Consequences
 
 - **Positive:** a model can be connected and changed without a restart; more OpenAI-compatible providers need no code.
-- **Trade-off:** everyone on the server uses the same provider. The operator is responsible for the mode chosen for a custom URL, because Omerta cannot tell whether it is local.
+- **Trade-off:** everyone on the server uses the same provider.
+
+## Amendment (2026-12-27)
+
+1. **Strict outside the own network.** `balanced` and `full` need a server on a loopback, private or VPN overlay address, checked when saving and on every connection. Older settings that break this rule fall back to `strict`. An own server can have a public address too (IPv6), so the admin may confirm such an address after a warning (`outside_confirmed`); the built-in cloud providers stay `strict`. `OMERTA_AI_*` has no such confirmation.
+2. **Functions are switched per workspace** by its owner: category suggestions (off, on click, automatically after a sync) and questions (off, on click). Suggestions count only after a person confirmed them.
+3. **Questions are translated, not answered, by the model.** It returns a query from a fixed, read-only list; Omerta computes the result. API tokens cannot ask, because an answer covers more than their scopes.

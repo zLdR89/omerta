@@ -342,3 +342,31 @@ func TestCurrencyPocketsAreGroupedNotLinked(t *testing.T) {
 		}
 	}
 }
+
+// A bank delivers bookings without categories; the export that repeats them is hidden, but its
+// categories reach the visible bookings, also when the export is imported a second time.
+func TestImportedCategoriesReachBankBookings(t *testing.T) {
+	e := newDupEnv(t)
+	food := &domain.Category{WorkspaceID: e.ws, Name: "Groceries"}
+	if err := e.st.CreateCategory(e.ctx, food); err != nil {
+		t.Fatal(err)
+	}
+	e.bankSync("uid-1", bankTx("r1", 0, -1250, "Shop One", "purchase 1"), bankTx("r2", 1, -800, "Shop Two", "purchase 2"))
+	plain := func() []TransactionSnapshot {
+		return []TransactionSnapshot{tx(0, -1250, "Shop One", "purchase 1"), tx(1, -800, "Shop Two", "purchase 2")}
+	}
+	e.importExport(plain()...)
+	named := plain()
+	named[0].CategoryName, named[1].CategoryName = "Groceries", "No such category"
+	e.importExport(named...)
+
+	txs := e.visible()
+	if len(txs) != 2 {
+		t.Fatalf("visible bookings = %d, want 2", len(txs))
+	}
+	for _, b := range txs {
+		if got := b.CategoryID != nil && *b.CategoryID == food.ID; got != (b.CounterpartyName == "Shop One") {
+			t.Errorf("%s: category = %v", b.CounterpartyName, b.CategoryID)
+		}
+	}
+}
