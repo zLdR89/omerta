@@ -10,6 +10,8 @@ import { DE_TRANSLATIONS } from "./i18n/de";
 const DEFAULT_REPO_URL = "https://github.com/zLdR89/omerta";
 const DEFAULT_GHCR_IMAGE = "ghcr.io/zldr89/omerta";
 const DEFAULT_DEMO_URL = "#live-demo";
+const DEFAULT_KOFI_URL = "https://ko-fi.com/RedleZ";
+const DEFAULT_SPONSORS_URL = "https://github.com/sponsors/zLdR89";
 
 type IconNode = [string, Record<string, string | number>][];
 
@@ -242,6 +244,8 @@ export default defineConfig(({ mode }) => {
           SECURITY_URL: `${repoUrl}/blob/main/SECURITY.md`,
           OPENAPI_URL: `${repoUrl}/blob/main/api/openapi.yaml`,
           LICENSE_URL: `${repoUrl}/blob/main/LICENSE`,
+          KOFI_URL: env.VITE_KOFI_URL || DEFAULT_KOFI_URL,
+          SPONSORS_URL: env.VITE_SPONSORS_URL || DEFAULT_SPONSORS_URL,
           CHANGELOG_URL: `${repoUrl}/releases`,
           RELEASES_URL: `${repoUrl}/releases/latest/download`,
           OG_IMAGE: `${siteUrl ? `${siteUrl}/` : ""}media/og-image.jpg`,

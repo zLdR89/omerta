@@ -366,6 +366,20 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
   ],
   ['Loading interactive app…', 'Interaktive App wird geladen …'],
 
+  // ---------------------------------------------------------------- Support
+  ['>Support Omerta</p>', '>Omerta unterstützen</p>'],
+  ['An offer you can refuse.', 'Ein Angebot, das du ablehnen kannst.'],
+  [
+    'Omerta is free software, built in spare time. If it saves you money or nerves, you can support its development.',
+    'Omerta ist freie Software und entsteht in der Freizeit. Wenn es dir Geld oder Nerven spart, kannst du die Entwicklung unterstützen.',
+  ],
+  [
+    'Voluntary, no perks, no obligations. A star or a bug report helps just as much.',
+    'Freiwillig, ohne Gegenleistung, ohne Verpflichtung. Ein Stern oder ein Fehlerbericht hilft genauso.',
+  ],
+  ['Buy me a coffee on Ko-fi', 'Kaffee ausgeben auf Ko-fi'],
+  ['Sponsor on GitHub', 'Auf GitHub sponsern'],
+
   // ---------------------------------------------------------------- Footer
   ['Free software under the', 'Freie Software unter der'],
   [

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Support Omerta** voluntarily through GitHub Sponsors or Ko-fi: links in the README, on the landing page and behind the repository's Sponsor button. Nothing in the app changes.
+
 ## [0.5.0] - 2026-12-23
 
 > **Upgrade note:** the optional portal-sync sidecar needs `OMERTA_PORTAL_SYNC_SECRET` when it runs in Docker or on another host. Registration is now invite-only once the first user exists. Servers that relied on open registration set `OMERTA_REGISTRATION=open`. `OMERTA_DISABLE_REGISTRATION=true` keeps working and means `invite`.
