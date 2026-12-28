@@ -12,6 +12,7 @@
 [![Release](https://img.shields.io/github/v/release/zLdR89/omerta?sort=semver)](https://github.com/zLdR89/omerta/releases)
 [![GHCR](https://img.shields.io/badge/ghcr.io-zldr89%2Fomerta-blue?logo=docker)](https://github.com/zLdR89/omerta/pkgs/container/omerta)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support-D4AE61?logo=kofi&logoColor=white)](https://ko-fi.com/RedleZ)
 
 **[Website & Live Demo](https://zldr89.github.io/omerta/)** · [Quickstart](docs/quickstart.md) · [Changelog](CHANGELOG.md)
 
@@ -106,6 +107,17 @@ See [docs/quickstart.md](docs/quickstart.md) for Docker Compose (SQLite & Postgr
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Changelog](CHANGELOG.md)
 - [Public Demo Deployment](deploy/demo/)
+
+---
+
+## Support Omerta
+
+*An offer you can refuse.* Omerta is free software, built in spare time. If it saves you money or nerves, you can support its development:
+
+- **[GitHub Sponsors](https://github.com/sponsors/zLdR89)** if you have a GitHub account
+- **[Ko-fi](https://ko-fi.com/RedleZ)** if you do not
+
+Contributions are voluntary and come with no perks or obligations. They are not tax-deductible donations. A star, a bug report or a pull request helps just as much.
 
 ---
 
