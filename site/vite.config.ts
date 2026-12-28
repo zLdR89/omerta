@@ -114,7 +114,7 @@ function siteHtmlPlugin(
         out = out.replace(
           "<!--%%IMPRINT_LINK%%-->",
           imprint
-            ? '<li><a class="text-link hover:text-foreground" href="./imprint.html">Imprint</a></li>'
+            ? '<li><a class="text-link hover:text-foreground" href="./imprint.html">Imprint</a></li><li><a class="text-link hover:text-foreground" href="./privacy.html">Privacy</a></li>'
             : "",
         );
         out = out.replace(
@@ -230,7 +230,9 @@ function germanPagePlugin(siteUrl: string): Plugin {
 
         html = html.replace('<html lang="en"', '<html lang="de"');
         // Only present when an imprint is configured, so it cannot be a mandatory translation pair.
-        html = html.replace(">Imprint</a>", ">Impressum</a>");
+        html = html
+          .replace(">Imprint</a>", ">Impressum</a>")
+          .replace(">Privacy</a>", ">Datenschutz</a>");
         html = rebaseOneLevelDeeper(html);
         // Language switch: German page links back to English.
         html = html.replace(
@@ -330,7 +332,7 @@ export default defineConfig(({ mode }) => {
       target: "es2022",
       assetsInlineLimit: 0,
       rollupOptions: {
-        input: imprint ? ["index.html", "imprint.html"] : ["index.html"],
+        input: imprint ? ["index.html", "imprint.html", "privacy.html"] : ["index.html"],
       },
     },
   };
