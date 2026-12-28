@@ -52,7 +52,7 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
     'aria-label="Omerta-Quellcode auf GitHub (öffnet in neuem Tab)"',
   ],
   ['title="View on GitHub"', 'title="Auf GitHub ansehen"'],
-  ['<span class="hidden sm:inline">Launch Live Demo</span>', '<span class="hidden sm:inline">Live-Demo starten</span>'],
+  ['<span class="hidden sm:inline lg:hidden xl:inline">Launch Live Demo</span>', '<span class="hidden sm:inline lg:hidden xl:inline">Live-Demo starten</span>'],
 
   // ---------------------------------------------------------------- Hero
   [
