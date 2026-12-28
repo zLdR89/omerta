@@ -56,8 +56,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
 
   // ---------------------------------------------------------------- Hero
   [
-    'v0.6.0 — Categories that learn &amp; Ask Omerta',
-    'v0.6.0 — Kategorien, die mitlernen &amp; Frag Omerta',
+    'v1.0.0 — Stable API &amp; your own sign-in',
+    'v1.0.0 — Stabile API &amp; eigene Anmeldung',
   ],
   ['data-decrypt>Your bank data.</span>', 'data-decrypt>Deine Bankdaten.</span>'],
   ['data-decrypt>Your hardware.</span>', 'data-decrypt>Deine Hardware.</span>'],
@@ -321,20 +321,20 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
   ['</svg> Shipped', '</svg> Erschienen'],
   ['>Now · <span', '>Jetzt · <span'],
   [
-    'Open source on GitHub with multi-arch GHCR images and checksummed binaries. Multi-bank hub, Web PWA, shared workspaces, combined view, AI provider of your choice, read-only MCP with PII redaction, backup &amp; restore.',
-    'Open Source auf GitHub mit Multi-Arch-Images auf GHCR und Binaries mit Prüfsummen. Hub für mehrere Banken, Web-PWA, gemeinsame Workspaces, Gesamtansicht, KI-Anbieter nach Wahl, lesender MCP mit PII-Schwärzung, Backup &amp; Wiederherstellung.',
+    'Open source on GitHub with multi-arch GHCR images and checksummed binaries. Multi-bank hub, Web PWA, shared workspaces, combined view, AI provider of your choice, optional single sign-on, stable REST API v1, read-only MCP with PII redaction, backup &amp; restore.',
+    'Open Source auf GitHub mit Multi-Arch-Images auf GHCR und Binaries mit Prüfsummen. Hub für mehrere Banken, Web-PWA, gemeinsame Workspaces, Gesamtansicht, KI-Anbieter nach Wahl, optionales Single Sign-on, stabile REST-API v1, lesender MCP mit PII-Schwärzung, Backup &amp; Wiederherstellung.',
   ],
   ['</svg> Next', '</svg> Als Nächstes'],
-  ['>Public demo &amp; community</h3>', '>Öffentliche Demo &amp; Community</h3>'],
+  ['>Native mobile app</h3>', '>Native Mobile-App</h3>'],
   [
-    'A public sandboxed demo, Proxmox helper-script listing and community CSV / connector templates shaped by early feedback.',
-    'Eine öffentliche Sandbox-Demo, Aufnahme in die Proxmox Helper-Scripts und CSV-/Connector-Vorlagen aus der Community, geformt durch erstes Feedback.',
+    'The app for iOS &amp; Android, today in the browser at /m/: tests on real devices first, then beta versions.',
+    'Die App für iOS &amp; Android, heute schon im Browser unter /m/: erst Tests auf echten Geräten, dann Beta-Versionen.',
   ],
   ['</svg> Planned', '</svg> Geplant'],
-  ['>Phase 4 · Native mobile</h3>', '>Phase 4 · Native Mobile-App</h3>'],
+  ['>More behind each booking</h3>', '>Mehr hinter jeder Buchung</h3>'],
   [
-    'Native iOS &amp; Android app built against the stabilized v1 API — same privacy model, in your pocket.',
-    'Native App für iOS &amp; Android auf Basis der stabilisierten v1-API — gleiches Datenschutzmodell, in deiner Tasche.',
+    'Split a booking into several categories, read-only crypto exchanges and more depot sources.',
+    'Buchungen auf mehrere Kategorien aufteilen, Krypto-Börsen nur lesend und weitere Depot-Quellen.',
   ],
 
   // ---------------------------------------------------------------- Interactive Mobile Demo

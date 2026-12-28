@@ -48,6 +48,20 @@ FakeTransport _server({bool start = false, List<String> sources = const [_own, _
     'GET /api/v1/views': {
       'views': [view],
     },
+    'GET /api/v1/views/v1/forecast': {
+      'forecast': {
+        'currency': 'EUR',
+        'horizon_days': 30,
+        'current_balance_minor': 350000,
+        'upcoming_fixed_minor': 135000,
+        'free_to_spend_minor': 215000,
+        'upcoming_obligations': [
+          {'provider_name': 'Rent GmbH', 'due_date': '2026-12-24T12:00:00Z', 'amount_minor': 135000, 'currency': 'EUR'},
+        ],
+        'upcoming_income': <Object?>[],
+      },
+      'missing_currencies': <Object?>[],
+    },
     'GET /api/v1/views/v1/summary': {
       'view': view,
       'net_worth': {

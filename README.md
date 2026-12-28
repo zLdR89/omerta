@@ -53,6 +53,7 @@ make demo
   - **Historical Migration & Deduplication:** Drag-and-drop **Finanzguru `.xlsx`**, generic **Bank CSV**, and **Trade Republic / Brokerage Portfolio CSV** importers with automatic **IBAN-hash Account Merge** and overlap deduplication.
 - **Multi-Workspace & Household Attribution:** Separate `personal`, `business`, and `household` workspaces with multi-currency support (e.g., EUR + USD), per-person attribution (`Alex`, `Sam`, `Household`), and 1-click account reassignment with automatic AES-256-GCM AAD re-encryption.
 - **Several People, Private by Default:** Everyone has their own workspace. Share a whole one with roles (owner, editor, viewer) or only single accounts, by link or QR code; no mail server needed, SMTP optional.
+- **Your Own Sign-In, Optional:** OpenID Connect (Authentik, Authelia, Pocket ID, Keycloak) next to the local password.
 - **Everything Together:** An optional combined view adds up the workspaces and shared accounts you pick and nets out transfers between them, without copying or mixing anything.
 - **On the Phone:** Native Android/iOS app (Flutter) and the same app in the browser at `/m/`, served by your own server.
 - **Personal Finance Intelligence:**

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Omerta API
-  version: 0.6.0
+  version: 1.0.0
   description: |
     Self-hosted, privacy-first Open Banking hub, personal finance engine, and AI-native financial advisor.
     All monetary values are represented strictly as integer minor units (`int64`, e.g., cents) paired with
@@ -372,6 +372,15 @@ components:
         current_password: { type: string, writeOnly: true }
         new_password: { type: string, writeOnly: true, minLength: 10 }
 
+    OIDCConnection:
+      type: object
+      required: [available, name, connected, has_password]
+      properties:
+        available: { type: boolean, description: "The server offers sign-in with an identity provider" }
+        name: { type: string }
+        connected: { type: boolean }
+        has_password: { type: boolean }
+
     PasswordResetRedeemRequest:
       type: object
       required: [secret, new_password]
@@ -459,6 +468,7 @@ components:
         amount_minor: { type: integer, format: int64, description: "Signed minor units (negative = outflow)" }
         currency: { type: string, example: EUR }
         counterparty_name: { type: string }
+        merchant_name: { type: string, readOnly: true, description: "Readable form of counterparty_name for display; missing when it would be the same" }
         counterparty_iban_masked: { type: string }
         merchant_logo: { type: string, description: "API path of the recognised merchant's logo (an .svg path is a brand mark)" }
         remittance_info: { type: string }
@@ -836,6 +846,16 @@ components:
           type: array
           description: Expected recurring income (kind=income contracts) in the window; never reduces free-to-spend.
           items: { $ref: "#/components/schemas/UpcomingObligation" }
+
+    ViewForecast:
+      type: object
+      required: [forecast, missing_currencies]
+      properties:
+        forecast: { $ref: "#/components/schemas/CashflowForecast" }
+        missing_currencies:
+          type: array
+          description: Currencies without an exchange rate; their amounts are missing in the forecast
+          items: { type: string }
 
     PriceIncreaseAlert:
       type: object
@@ -1893,6 +1913,98 @@ paths:
                   demo_mode: { type: boolean }
                   demo_sandbox: { type: boolean }
                   demo_hide_badge: { type: boolean }
+                  oidc:
+                    type: object
+                    description: "Set when the server offers sign-in with an identity provider"
+                    required: [name, login_url]
+                    properties:
+                      name: { type: string }
+                      login_url: { type: string, description: "Open in the browser; it leads to the provider and back" }
+
+  /api/v1/auth/oidc/login:
+    get:
+      operationId: startOIDCLogin
+      tags: [account]
+      summary: "Send the browser to the identity provider"
+      security: []
+      responses:
+        "302":
+          description: "Redirect to the provider, or back with sso_error"
+        "404":
+          description: "Single sign-on is not set up"
+
+  /api/v1/auth/oidc/callback:
+    get:
+      operationId: finishOIDCLogin
+      tags: [account]
+      summary: "Answer of the identity provider; starts a session or connects the signed-in user"
+      security: []
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "302":
+          description: "Back to the web UI; sso_error names the reason of a failure"
+        "404":
+          description: "Single sign-on is not set up"
+
+  /api/v1/auth/me/oidc:
+    get:
+      operationId: getOIDCConnection
+      tags: [account]
+      summary: "Is the own user connected to the identity provider?"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OIDCConnection" }
+    post:
+      operationId: connectOIDC
+      tags: [account]
+      summary: "Connect the own user (browser session and password required)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, writeOnly: true }
+      responses:
+        "200":
+          description: "Address of the provider to open next"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string }
+        "403":
+          description: "Wrong password, or not a browser session"
+        "404":
+          description: "Single sign-on is not set up"
+        "409":
+          description: "Omerta is open under another address than OMERTA_PUBLIC_URL"
+        "502":
+          description: "The provider does not answer"
+    delete:
+      operationId: disconnectOIDC
+      tags: [account]
+      summary: "Disconnect the own user from the identity provider"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StatusResponse" }
+        "404":
+          description: "Single sign-on is not set up"
+        "409":
+          description: "The user has no password and could not sign in any more"
 
   /api/v1/auth/register:
     post:
@@ -2630,7 +2742,7 @@ paths:
           description: Principal is not a user (API token)
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
     put:
       operationId: putPreferences
       summary: Replace the signed-in user's UI preferences
@@ -2649,12 +2761,12 @@ paths:
           description: Body is not a JSON object
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
         "413":
           description: Document larger than 32 KiB
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Error" }
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
 
   /api/v1/views:
     get:
@@ -2759,6 +2871,31 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ViewSummary" }
+        "404":
+          description: Unknown view
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  /api/v1/views/{viewId}/forecast:
+    get:
+      operationId: getViewForecast
+      summary: Liquidity and free-to-spend forecast across the sources of a view
+      description: Amounts are in the view's target currency. Contracts that only move money between its sources are left out.
+      parameters:
+        - name: viewId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: horizon_days
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 365, default: 30 }
+      responses:
+        "200":
+          description: Forecast in the target currency
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewForecast" }
         "404":
           description: Unknown view
           content:

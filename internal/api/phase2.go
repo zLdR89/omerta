@@ -37,7 +37,7 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 	if s.authSvc.InviteOnly() {
 		mode = "invite"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	status := map[string]any{
 		"initialized":          initialized,
 		"registration_enabled": regEnabled,
 		"registration_mode":    mode,
@@ -46,7 +46,11 @@ func (s *Server) handleAuthStatus(w http.ResponseWriter, r *http.Request) {
 		"demo_mode":            s.sysInfo.DemoMode,
 		"demo_sandbox":         s.sysInfo.DemoSandbox,
 		"demo_hide_badge":      s.sysInfo.DemoHideBadge,
-	})
+	}
+	if info := s.oidcInfo(); info != nil {
+		status["oidc"] = info
+	}
+	writeJSON(w, http.StatusOK, status)
 }
 
 func (s *Server) handleDemoLogin(w http.ResponseWriter, r *http.Request) {

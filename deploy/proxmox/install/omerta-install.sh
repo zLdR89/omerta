@@ -110,6 +110,12 @@ fi
 rm -rf "${TMP_DL}"
 msg_ok "Deployed Omerta static binary to ${OMERTA_BIN}"
 
+# The engine's update check reads the installed version from this file.
+INSTALLED_VERSION="$("${OMERTA_BIN}" version 2>/dev/null | awk '{print $2}' || true)"
+if [[ "${INSTALLED_VERSION}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "${INSTALLED_VERSION}" >"${HOME:-/root}/.omerta"
+fi
+
 msg_info "Configuring Omerta environment (${OMERTA_ENV_FILE})"
 if [[ ! -f "${OMERTA_ENV_FILE}" ]]; then
   MASTER_KEY="$(openssl rand -base64 32)"

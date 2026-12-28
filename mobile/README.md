@@ -16,8 +16,8 @@ Local server for development: `make demo` in the repository root. Plain HTTP is
 accepted only for `localhost`, `127.0.0.1` and `10.0.2.2` in debug builds; release
 builds require HTTPS.
 
-The "Try the demo" button uses `--dart-define=OMERTA_DEMO_URL=https://…` when set
-(store builds), otherwise it asks for a demo server address.
+"Try the demo" opens the demo inside the app: synthetic data, no server, nothing stored. Store
+reviewers use it too. `--dart-define=OMERTA_DEMO_URL=https://…` pairs with a demo server instead.
 
 The link to the project's support section at the end of "More" is on in the browser
 and off in native builds, because the app stores restrict links to outside payments.
@@ -86,7 +86,7 @@ keyAlias=upload
 keyPassword=…
 ```
 
-Then `flutter build appbundle --release --dart-define=OMERTA_DEMO_URL=https://…`.
+Then `flutter build appbundle --release`.
 Without `key.properties`, release builds fall back to the debug key (CI smoke builds).
 
 ### iOS (maintainer's Mac)

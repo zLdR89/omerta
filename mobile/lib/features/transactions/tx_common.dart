@@ -17,7 +17,7 @@ Tone txTone(Transaction t) {
 }
 
 String txTitle(BuildContext context, Transaction t) {
-  final n = (t.counterpartyName ?? '').trim();
+  final n = (t.merchantName ?? t.counterpartyName ?? '').trim();
   if (n.isNotEmpty) return n;
   final r = (t.remittanceInfo ?? '').trim();
   return r.isNotEmpty ? r : context.l10n.txUnknownCounterparty;

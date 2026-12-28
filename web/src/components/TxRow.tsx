@@ -6,6 +6,7 @@ import { formatDate, formatMinor } from '../lib/money';
 import { translateCategoryName } from '../lib/formatters';
 import { accountTitle } from '../lib/accounts';
 import { BankAvatar } from './AccountsPanel';
+import { txTitle } from '../lib/txVisual';
 import { TxIcon } from './TxIcon';
 import { Button, StatusPill, cn } from './ui';
 
@@ -34,7 +35,7 @@ export function TxRow({
   children?: ReactNode;
 }) {
   const { locale, t } = useI18n();
-  const title = tx.counterparty_name || tx.remittance_info || '—';
+  const title = txTitle(tx);
   const pending = tx.status === 'pending';
   const catLabel = tx.is_internal_transfer
     ? t.transactions.internalTransfer

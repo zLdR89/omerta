@@ -12,7 +12,7 @@ class AppInfo {
   static String model = '';
   static String deviceName = 'Omerta';
 
-  /// Public sandbox demo URL, injected at build time:
+  /// Optional demo server for "Try the demo" instead of the demo inside the app:
   /// `--dart-define=OMERTA_DEMO_URL=https://demo.example.org`.
   static const demoUrl = String.fromEnvironment('OMERTA_DEMO_URL');
 

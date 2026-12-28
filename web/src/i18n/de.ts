@@ -56,6 +56,8 @@ export const de: TranslationDict = {
     household: 'Haushalt',
   },
   auth: {
+    ssoButton: 'Weiter mit {name}',
+    ssoOr: 'oder mit Passwort',
     signInTitle: 'Bei Omerta anmelden',
     signInSubtitle: 'Self-hosted, strikt schreibgeschützter Open-Banking-Tresor.',
     registerTitle: 'Admin-Konto einrichten',

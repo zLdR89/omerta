@@ -65,6 +65,9 @@ type Server struct {
 	aiRuns          sync.Map // workspace id -> automatic run in progress
 	mailer          mail.Sender
 	publicURL       string
+	oidc            *auth.OIDC
+	oidcName        string
+	oidcURL         string
 	trustedProxies  []netip.Prefix
 	routePatterns   []string
 }
@@ -150,6 +153,11 @@ func (s *Server) routes() {
 	s.handle("POST /api/v1/auth/register", s.rateLimitAuth(s.handleRegister))
 	s.handle("POST /api/v1/auth/login", s.rateLimitAuth(s.handleLogin))
 	s.handle("POST /api/v1/auth/demo-login", s.rateLimitAuth(s.handleDemoLogin))
+	s.handle("GET /api/v1/auth/oidc/login", s.rateLimitAuth(s.handleOIDCLogin))
+	s.handle("GET /api/v1/auth/oidc/callback", s.rateLimitAuth(s.handleOIDCCallback))
+	s.handle("GET /api/v1/auth/me/oidc", s.requireAuth(s.handleOIDCStatus))
+	s.handle("POST /api/v1/auth/me/oidc", s.requireAuth(s.handleOIDCConnect))
+	s.handle("DELETE /api/v1/auth/me/oidc", s.requireAuth(s.handleOIDCDisconnect))
 	s.handle("POST /api/v1/auth/logout", s.requireAuth(s.handleLogout))
 	s.handle("GET /api/v1/auth/me", s.requireAuth(s.handleMe))
 	s.handle("PATCH /api/v1/auth/me", s.requireAuth(s.handleUpdateMe))
@@ -282,6 +290,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/views/{viewId}/accounts", s.viewUser(s.handleViewAccounts))
 	s.handle("GET /api/v1/views/{viewId}/transactions", s.viewUser(s.handleViewTransactions))
 	s.handle("GET /api/v1/views/{viewId}/contracts", s.viewUser(s.handleViewContracts))
+	s.handle("GET /api/v1/views/{viewId}/forecast", s.viewUser(s.handleViewForecast))
 	s.handle("GET /api/v1/views/{viewId}/transfers", s.viewUser(s.handleViewTransfers))
 	s.handle("PUT /api/v1/views/{viewId}/transfers", s.viewUser(s.handleDecideViewTransfer))
 

@@ -91,36 +91,29 @@ and persons works completely from the Flutter mobile app.
 **Optional later:**
 - Monthly Openbank Pay PDF statement importer (*Meine Karte → Kartenabrechnungen*) as an offline fallback.
 
-## 4. Amazon order matching (nice to have)
+## 4. Articles behind an Amazon booking (after v1.0, automatic only)
 
-Goal: An "Amazon −84,97 €" booking shows the purchased items behind it and can later be split by
-category.
+Goal: an "Amazon −84.97 €" booking shows the purchased articles without the person having to do
+anything each time.
 
-**Sources (support both — Amazon has no official consumer order API):**
-1. **Amazon Privacy Central ("Request your data" GDPR export):** `Retail.OrderHistory.*.csv`
-   (order ID, date, item title, quantity, unit price, shipment total, currency, refunds). Official
-   and complete; best for initial historical backfill (takes hours to days).
-2. **Open-source browser-extension export** (*Order History Exporter for Amazon* / *Amazon Order
-   History Reporter*, Chrome/Firefox): runs locally on `amazon.de`, exports CSV/JSON immediately
-   including **actual per-shipment charge amounts** — ideal for ongoing weekly/monthly sync.
-- No scraping and no Amazon login inside Omerta; the user uploads the file. Store item titles
-  encrypted at rest (personal data).
+**Decided 2026-12-28:** no import of order files. A file import was built and removed before any
+release: requesting and uploading a file again and again is not a solution.
 
-**Model**
-- `orders` (`id`, `workspace_id`, `source`, `external_order_id`, `order_date`, `total_minor`, `currency`).
-- `order_items` (`id`, `order_id`, `title_encrypted`, `quantity`, `amount_minor`, `category_suggestion`).
-- `transactions.order_id` (nullable link).
+**Sources looked at**
+- Amazon has no order API for customers.
+- Order confirmation mails: reported to leave out article names since mid-2026, so reading a
+  mailbox does not help.
+- Reading the order page inside the person's own signed-in session. This is what comparable open
+  source projects do. Two candidates: a browser extension that sends new orders to Omerta in the
+  background, or the session inside the native app, like the Amazon Visa portal (section 3).
+- Signing in from the server with a stored Amazon password: ruled out
+  ([ADR-0002](../adr/0002-read-only-banking-ais-only.md)).
 
-**Matching**
-- Match one booking to one order or one shipment (Amazon frequently charges per shipment or combines
-  shipments, and gift-card/points redemptions can adjust the billed amount): same amount (or shipment
-  sum), booking date 0 to 10 days after order/shipment date, and an Amazon merchant.
-- Refunds match negative rows.
-- Ambiguous matches are suggestions only, never auto-linked.
+**First step:** try on a real amazon.de account whether the order page gives article, amount and
+shipment reliably, how long a session lasts, and what Amazon's terms say about it. Only then build.
 
-**Phased UI (decoupled from booking splits):**
-- **Phase A (no splits required):** Booking detail view shows linked order items immediately.
-- **Phase B (after booking splits):** "Split by items" creates per-category transaction splits.
+**Rules that stay:** link only when exactly one booking fits, otherwise suggest; articles are
+encrypted and never reach API tokens, MCP, the AI or account shares.
 
 ## 5. Crypto exchanges (plan only)
 
@@ -150,6 +143,6 @@ Goal: Balances and trades of crypto exchanges appear in the depot.
 2. ~~Desktop & Mobile account assignment (workspace + person) + Mobile Enable Banking setup~~ ✅
 3. ~~Cross-workspace Enable Banking app reuse & startup recovery (Web + Mobile)~~ ✅
 4. ~~Amazon Visa (Openbank Pay) — server JSON ingest + Flutter In-App WebView + Desktop/Web capture sync~~ ✅
-5. Amazon order matching Phase A (GDPR + browser-extension CSV, item display without splits).
-6. Booking splits + Amazon order matching Phase B ("Split by items").
+5. Articles behind an Amazon booking: check of the automatic way, see section 4.
+6. Booking splits.
 7. Read-only crypto exchanges.

@@ -25,4 +25,4 @@ Please include affected version, deployment type, reproduction steps, and impact
 
 ## Supported Versions
 
-Until `v1.0.0`, only the latest released minor version receives security fixes.
+Only the latest released minor version receives security fixes.

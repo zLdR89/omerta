@@ -274,7 +274,7 @@ class _ViewTransfersState extends ConsumerState<_ViewTransfers> {
 }
 
 String _who(BuildContext context, Transaction t) {
-  final n = (t.counterpartyName ?? '').trim();
+  final n = (t.merchantName ?? t.counterpartyName ?? '').trim();
   return n.isNotEmpty ? n : (t.remittanceInfo ?? context.l10n.txUnknownCounterparty);
 }
 

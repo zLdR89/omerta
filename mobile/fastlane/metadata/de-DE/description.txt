@@ -1,0 +1,23 @@
+Omerta zeigt Konten, Verträge, Budgets und Depot von einem Server, den du selbst betreibst. Diese App ist der Zugang dazu. Deine Daten gehen vom Handy zu deinem Server und sonst nirgendwohin.
+
+Du brauchst einen eigenen Omerta-Server (kostenlos, Open Source, ein Programm oder Container). Ohne Server zeigt „Demo ausprobieren“ alles mit erfundenen Daten.
+
+WAS DU SIEHST
+- Alle Konten mit Ständen und was bis Monatsende frei ist
+- Buchungen mit Suche, Filtern, Notizen und Kategorien, die aus deiner Auswahl lernen
+- Verträge und Abos, automatisch erkannt, mit Preiserhöhungen und Kündigungsfristen
+- Budgets, Sparquote, Ausgaben nach Kategorie und Monat
+- Depot und Gesamtvermögen
+- Geteilte Workspaces: den Haushalt oder einzelne Konten teilen, ohne alles zu zeigen
+
+NUR LESEND
+Omerta liest Konten. Geld überweisen kann es nicht. Die Bankverbindung läuft auf deinem Server über Enable Banking (PSD2) oder FinTS.
+
+DATENSCHUTZ
+- Keine Werbung, kein Tracking, keine Analyse
+- Der Zugangsschlüssel liegt im sicheren Speicher des Handys, die App-Sperre nutzt Biometrie oder PIN
+- Kritische Änderungen bestätigst du biometrisch
+- KI ist optional, aus bis du sie auf deinem Server einrichtest, und kann lokal laufen
+
+Omerta ist freie Software (AGPL-3.0). Es gibt keine Finanzberatung.
+Quellcode: https://github.com/zLdR89/omerta

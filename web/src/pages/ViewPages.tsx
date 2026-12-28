@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, ExternalLink, Eye, Landmark, Layers, Pencil, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, ExternalLink, Eye, Landmark, Layers, Pencil, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
 import {
   api,
   type Account,
@@ -102,6 +102,47 @@ function SourceLabel({ source }: { source?: ViewSource }) {
 
 function useSources(view: CombinedView) {
   return useMemo(() => new Map(view.sources.map((s) => [s.id, s])), [view]);
+}
+
+/** What is left after the contracts due in the next 30 days. */
+function ViewForecastCard({ view }: { view: CombinedView }) {
+  const { t, locale } = useI18n();
+  const { data, error } = useViewData(() => api.viewForecast(view.id, 30), [view]);
+  const f = data?.forecast;
+  const due = f?.upcoming_obligations ?? [];
+  return (
+    <GlassPanel className="space-y-3">
+      <h2 className="flex items-center gap-2 text-base font-bold tracking-tight">
+        <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+        {t.view.forecast}
+      </h2>
+      <FormError>{error}</FormError>
+      {!f ? (
+        !error && <SkeletonRows count={3} />
+      ) : (
+        <>
+          <div>
+            <p className="text-xs text-muted-foreground">{t.view.forecastFree}</p>
+            <p className="font-data text-xl font-bold">{formatMinor(f.free_to_spend_minor, f.currency, locale)}</p>
+            <p className="text-xs text-muted-foreground">{t.view.forecastHint}</p>
+          </div>
+          {due.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t.view.forecastNone}</p>
+          ) : (
+            <ul className="divide-y divide-border/50">
+              {due.slice(0, 8).map((o, i) => (
+                <li key={`${o.contract_id}-${i}`} className="flex min-h-10 items-center gap-3 text-sm">
+                  <span className="min-w-0 flex-1 truncate">{o.provider_name}</span>
+                  <span className="text-xs text-muted-foreground">{formatDate(o.due_date, locale)}</span>
+                  <span className="font-data font-semibold">{formatMinor(-o.amount_minor, o.currency, locale)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </GlassPanel>
+  );
 }
 
 export function ViewOverviewPage({ view }: { view: CombinedView }) {
@@ -254,6 +295,7 @@ export function ViewOverviewPage({ view }: { view: CombinedView }) {
               )}
             </GlassPanel>
           </div>
+          <ViewForecastCard view={now} />
           <Button variant="ghost" onClick={() => setReviewing(true)}>
             <ArrowLeftRight className="h-4 w-4" />
             {t.view.transfers}

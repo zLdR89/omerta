@@ -55,6 +55,13 @@ type Config struct {
 	SMTPPassword string `json:"-"`
 	SMTPFrom     string
 
+	// Optional sign-in with an OpenID Connect provider, next to the local passwords.
+	OIDCIssuer       string
+	OIDCClientID     string
+	OIDCClientSecret string `json:"-"`
+	OIDCName         string
+	OIDCAutoRegister bool
+
 	// TrustedProxies is a comma-separated list of reverse-proxy IPs/CIDRs whose
 	// X-Forwarded-For header is honored for per-IP rate limiting.
 	TrustedProxies string
@@ -135,6 +142,9 @@ func Load() (Config, error) {
 	if err := cfg.loadMail(); err != nil {
 		return Config{}, err
 	}
+	if err := cfg.loadOIDC(); err != nil {
+		return Config{}, err
+	}
 
 	if rawKey != "" {
 		decoded, err := DecodeMasterKey(rawKey)
@@ -165,19 +175,45 @@ func (c *Config) loadMail() error {
 	}
 	c.SMTPPort = port
 	c.SMTPUsername = strings.TrimSpace(os.Getenv("OMERTA_SMTP_USERNAME"))
-	c.SMTPPassword = os.Getenv("OMERTA_SMTP_PASSWORD")
-	if f := strings.TrimSpace(os.Getenv("OMERTA_SMTP_PASSWORD_FILE")); c.SMTPPassword == "" && f != "" {
-		data, err := os.ReadFile(filepath.Clean(f)) // #nosec G304,G703 -- operator-configured secret file path
-		if err != nil {
-			return fmt.Errorf("read OMERTA_SMTP_PASSWORD_FILE: %w", err)
-		}
-		c.SMTPPassword = strings.TrimRight(string(data), "\r\n")
+	if c.SMTPPassword, err = secretFromEnv("OMERTA_SMTP_PASSWORD"); err != nil {
+		return err
 	}
 	c.SMTPFrom = strings.TrimSpace(os.Getenv("OMERTA_SMTP_FROM"))
 	if c.SMTPFrom == "" || c.PublicURL == "" {
 		return errors.New("OMERTA_SMTP_HOST also needs OMERTA_SMTP_FROM and OMERTA_PUBLIC_URL (the address used in mailed links)")
 	}
 	return nil
+}
+
+func (c *Config) loadOIDC() (err error) {
+	c.OIDCIssuer = strings.TrimSpace(os.Getenv("OMERTA_OIDC_ISSUER"))
+	if c.OIDCIssuer == "" {
+		return nil
+	}
+	c.OIDCClientID = strings.TrimSpace(os.Getenv("OMERTA_OIDC_CLIENT_ID"))
+	if c.OIDCClientSecret, err = secretFromEnv("OMERTA_OIDC_CLIENT_SECRET"); err != nil {
+		return err
+	}
+	c.OIDCName = envOrDefault("OMERTA_OIDC_NAME", "SSO")
+	c.OIDCAutoRegister = parseBool(os.Getenv("OMERTA_OIDC_AUTO_REGISTER"), false)
+	if c.OIDCClientID == "" || c.PublicURL == "" {
+		return errors.New("OMERTA_OIDC_ISSUER also needs OMERTA_OIDC_CLIENT_ID and OMERTA_PUBLIC_URL (the address the provider sends people back to)")
+	}
+	return nil
+}
+
+// secretFromEnv reads KEY, or the file named by KEY_FILE.
+func secretFromEnv(key string) (string, error) {
+	v := os.Getenv(key)
+	f := strings.TrimSpace(os.Getenv(key + "_FILE"))
+	if v != "" || f == "" {
+		return v, nil
+	}
+	data, err := os.ReadFile(filepath.Clean(f)) // #nosec G304,G703 -- operator-configured secret file path
+	if err != nil {
+		return "", fmt.Errorf("read %s_FILE: %w", key, err)
+	}
+	return strings.TrimRight(string(data), "\r\n"), nil
 }
 
 // DecodeMasterKey parses a 32-byte master key encoded as base64 (standard/raw/URL) or 64-char hex.

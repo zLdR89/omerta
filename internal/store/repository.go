@@ -911,7 +911,7 @@ func scanTransaction(sc interface{ Scan(dest ...any) error }) (*domain.Transacti
 	t.ContractID = stringPtr(contractID)
 	t.PersonID = stringPtr(personID)
 	t.DuplicateOf = stringPtr(duplicateOf)
-	t.MerchantLogo = merchants.LogoURL(t.CounterpartyName)
+	t.MerchantLogo, t.MerchantName = merchants.LogoURL(t.CounterpartyName), merchants.DisplayName(t.CounterpartyName)
 	if t.CreatedAt, err = parseTime(createdAt); err != nil {
 		return nil, err
 	}

@@ -7,6 +7,8 @@ export interface AuthStatus {
   initialized: boolean;
   registration_enabled: boolean;
   registration_mode?: 'invite' | 'open';
+  /** Sign-in with an identity provider, if the operator set one up. */
+  oidc?: { name: string; login_url: string };
   /** The server can send mail: "forgot password" and the invite's email field. */
   mail_available?: boolean;
   /** The server also serves the app for the browser at /m/. */
@@ -215,6 +217,8 @@ export interface Transaction {
   amount_minor: number;
   currency: string;
   counterparty_name?: string;
+  /** Readable form of counterparty_name; missing when it would be the same. */
+  merchant_name?: string;
   counterparty_iban_masked?: string;
   /** API path of the recognised merchant's logo (".svg" = brand mark). */
   merchant_logo?: string;
@@ -922,6 +926,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ current_password: current, new_password: next }),
     }),
+  oidcConnection: () =>
+    request<{ available: boolean; name: string; connected: boolean; has_password: boolean }>('/api/v1/auth/me/oidc'),
+  connectOIDC: (password: string) =>
+    request<{ url: string }>('/api/v1/auth/me/oidc', { method: 'POST', body: JSON.stringify({ password }) }),
+  disconnectOIDC: () => request<{ status: string }>('/api/v1/auth/me/oidc', { method: 'DELETE' }),
   requestPasswordReset: (email: string) =>
     request<{ status: string }>('/api/v1/auth/password-reset', { method: 'POST', body: JSON.stringify({ email }) }),
   redeemPasswordReset: (secret: string, newPassword: string) =>
@@ -1048,6 +1057,8 @@ export const api = {
     request<CombinedView>(`/api/v1/views/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteView: (id: string) => request<{ status: string }>(`/api/v1/views/${id}`, { method: 'DELETE' }),
   viewSummary: (id: string, months: number) => request<ViewSummary>(`/api/v1/views/${id}/summary${qs({ months })}`),
+  viewForecast: (id: string, days: number) =>
+    request<{ forecast: CurrencyForecast; missing_currencies: string[] }>(`/api/v1/views/${id}/forecast${qs({ horizon_days: days })}`),
   viewAccounts: (id: string) => request<{ accounts: ViewAccount[] }>(`/api/v1/views/${id}/accounts`),
   viewTransactions: (id: string, params: Record<string, string | number | boolean | undefined>) =>
     request<{ transactions: ViewTransaction[]; total: number }>(`/api/v1/views/${id}/transactions${qs(params)}`),

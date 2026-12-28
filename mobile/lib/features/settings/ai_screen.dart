@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/generated/models.dart';
@@ -14,8 +15,9 @@ import '../../ui/common.dart';
 import '../../ui/glass.dart';
 import '../../ui/page.dart';
 import '../../ui/sheets.dart';
+import 'ai_functions_card.dart';
 
-/// AI status and MCP/API tokens. A new token is shown once and never stored on the device.
+/// AI status and functions, MCP/API tokens. A new token is shown once and never stored on the device.
 class AiScreen extends ConsumerWidget {
   const AiScreen({super.key});
 
@@ -107,11 +109,20 @@ class AiScreen extends ConsumerWidget {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(l.aiDisabledHint, style: context.text.bodySmall),
                     ),
+                  if (ref.watch(meProvider).value?.role == 'admin') ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: () => context.go('/more/ai/provider'),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                      label: Text(l.aiProviderTitle),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
         ),
+        const SliverBox(AiFunctionsCard()),
         SliverBox(
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

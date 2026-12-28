@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../api/generated/models.dart';
 import '../../core/api.dart';
+import '../../data/ai.dart';
 import '../../data/providers.dart';
 import '../../data/category_names.dart';
 import '../../theme/omerta_theme.dart';
@@ -12,7 +13,8 @@ import '../../ui/common.dart';
 import '../../ui/sheets.dart';
 import 'tx_common.dart';
 
-/// Server-side AI suggestion for one transaction (PII-redacted by the server).
+/// Server-side AI suggestion for one transaction (PII-redacted by the server). Read it only
+/// after the person asked for it: reading sends the booking to the AI provider.
 final txSuggestionProvider = FutureProvider.autoDispose.family<CategorySuggestion?, String>((ref, txId) async {
   final ws = ref.watch(activeWorkspaceProvider);
   final api = ref.watch(apiProvider);
@@ -24,8 +26,8 @@ final txSuggestionProvider = FutureProvider.autoDispose.family<CategorySuggestio
   }
 });
 
-/// Category chips with the AI suggestion first; returns the chosen category id.
-class CategoryPicker extends ConsumerWidget {
+/// Category chips, on request with an AI suggestion first; returns the chosen category id.
+class CategoryPicker extends ConsumerStatefulWidget {
   const CategoryPicker({
     super.key,
     required this.transaction,
@@ -39,10 +41,25 @@ class CategoryPicker extends ConsumerWidget {
   final int limit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CategoryPicker> createState() => _CategoryPickerState();
+}
+
+class _CategoryPickerState extends ConsumerState<CategoryPicker> {
+  bool _asked = false;
+
+  @override
+  void didUpdateWidget(CategoryPicker old) {
+    super.didUpdateWidget(old);
+    if (old.transaction.id != widget.transaction.id) _asked = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = context.l10n;
+    final CategoryPicker(:transaction, :selectedId, :onSelect, :limit) = widget;
     final cats = ref.watch(categoriesProvider).value ?? const [];
-    final suggestion = ref.watch(txSuggestionProvider(transaction.id)).value;
+    final answer = _asked ? ref.watch(txSuggestionProvider(transaction.id)) : null;
+    final suggestion = answer?.value;
     final suggested = suggestion == null
         ? null
         : cats.where((c) => c.name.toLowerCase() == suggestion.categoryName.toLowerCase()).firstOrNull;
@@ -85,6 +102,18 @@ class CategoryPicker extends ConsumerWidget {
               Haptics.selection();
               onSelect(c.id);
             },
+          ),
+        if (suggested == null && ref.watch(aiCategoriesProvider))
+          ActionChip(
+            avatar: Icon(Icons.auto_awesome_rounded, size: 16, color: context.colors.primary),
+            label: Text(
+              answer == null
+                  ? l.txAskAi
+                  : answer.isLoading
+                  ? l.txAskAiBusy
+                  : l.txAskAiNone,
+            ),
+            onPressed: answer == null ? () => setState(() => _asked = true) : null,
           ),
         ActionChip(
           label: Text(l.txAllCategories),

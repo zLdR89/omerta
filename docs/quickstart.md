@@ -168,6 +168,18 @@ OMERTA_SMTP_FROM=Omerta <omerta@example.com>
 
 TLS is required (port 465, or STARTTLS on any other port). **Settings -> Users** has a button for a test mail.
 
+**Optional single sign-on (OpenID Connect).** Works next to the local passwords, for example with Authentik, Authelia, Pocket ID or Keycloak. Create a confidential client at your provider with the redirect address `https://<your-omerta-host>/api/v1/auth/oidc/callback`, then set:
+
+```ini
+OMERTA_PUBLIC_URL=https://<your-omerta-host>
+OMERTA_OIDC_ISSUER=https://id.example.com/application/o/omerta/
+OMERTA_OIDC_CLIENT_ID=omerta
+OMERTA_OIDC_CLIENT_SECRET_FILE=/run/secrets/omerta_oidc_secret
+OMERTA_OIDC_NAME=Home ID
+```
+
+The issuer has to match the provider's `issuer` exactly, including a trailing slash. Everyone connects it once under **Settings -> My account**. With `OMERTA_OIDC_AUTO_REGISTER=true` people without an Omerta user get one at their first sign-in; the provider then decides who may use your server. Removing someone at the provider does not end their sessions here: disable them under **Settings -> Users**.
+
 ## 6. Historical Migration (Finanzguru `.xlsx`, Bank CSV & Portfolio CSV)
 
 Import historical transactions or brokerage holdings via the Web UI (`/import` and `/portfolio`) or REST API:

@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../i18n/context';
 import { Field, FormError } from '../../components/AuthShell';
 import { Button, GlassPanel } from '../../components/ui';
+import { SSOCard } from './SSOCard';
 
 /** Display name and password of the signed-in user. */
 export function AccountTab() {
@@ -102,6 +103,7 @@ export function AccountTab() {
           </form>
         )}
       </GlassPanel>
+      <SSOCard />
     </div>
   );
 }

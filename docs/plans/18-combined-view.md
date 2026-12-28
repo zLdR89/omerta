@@ -35,7 +35,7 @@ Alex can combine Alex, Business and Home; Sam can combine Sam and Home.
    Confirmed and rejected pairs are stored per user.
 6. **A joint workspace counts fully**, so amounts match the account balance.
 7. **Categories merge by name**, currencies convert to one target currency.
-8. **No budgets and no rules** in the view. Forecast comes later.
+8. **No budgets and no rules** in the view. Forecast added later, see ADR-0013.
 
 ## First step: moving an account keeps its categories
 

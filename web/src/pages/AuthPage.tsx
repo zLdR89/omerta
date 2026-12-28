@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Lock, Play } from 'lucide-react';
+import { KeyRound, Lock, Play } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { ssoErrorText, takeSSOResult } from '../lib/sso';
 import { useI18n } from '../i18n/context';
 import { AuthShell, Field, FormError } from '../components/AuthShell';
 import { Button, Input } from '../components/ui';
@@ -21,7 +22,8 @@ export function AuthPage() {
   const [currency, setCurrency] = useState('EUR');
   const [submitting, setSubmitting] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [ssoError] = useState(() => takeSSOResult().error);
+  const [error, setError] = useState(() => ssoErrorText(t.sharing.sso.errors, ssoError));
 
   const effectiveMode = canRegister ? mode : 'login';
   const firstUser = !authStatus?.initialized;
@@ -145,6 +147,16 @@ export function AuthPage() {
           )}
 
           <FormError>{error}</FormError>
+
+          {authStatus?.oidc && effectiveMode === 'login' && (
+            <>
+              <Button type="button" variant="outline" size="lg" className="w-full" onClick={() => window.location.assign(authStatus.oidc!.login_url)}>
+                <KeyRound className="h-4 w-4" />
+                <span>{t.auth.ssoButton.replace('{name}', authStatus.oidc.name)}</span>
+              </Button>
+              <p className="text-center text-xs text-muted-foreground">{t.auth.ssoOr}</p>
+            </>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">

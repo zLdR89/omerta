@@ -21,5 +21,6 @@ Every contributor and AI coding agent must respect active ADRs alongside [AGENTS
 | [ADR-0014](./0014-ai-provider-settings.md) | Instance-Wide AI Provider Settings | Accepted | 2026-12-23 |
 | [ADR-0015](./0015-amount-and-booking-display.md) | How Amounts and Bookings Are Displayed | Accepted | 2026-12-28 |
 | [ADR-0016](./0016-account-type-and-brand-derivation.md) | Account Types and Card Brands Are Derived in One Place | Accepted | 2026-12-28 |
+| [ADR-0017](./0017-optional-oidc-sign-in.md) | Optional Sign-In With an Identity Provider (OIDC) | Accepted | 2026-12-28 |
 
 ADRs 0002–0008 record decisions that were already in effect since `v0.1.0`; they were written down retroactively before the public launch.

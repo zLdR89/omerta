@@ -393,6 +393,16 @@ func startServer(ctx context.Context, cfg config.Config, logger *slog.Logger, re
 		}
 		apiSrv.SetMailer(mailer, cfg.PublicURL)
 	}
+	if cfg.OIDCIssuer != "" && !cfg.DemoMode && !cfg.DemoSandbox { // the demo has no identity provider
+		sso, err := auth.NewOIDC(auth.OIDCConfig{
+			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL: cfg.PublicURL + api.OIDCCallbackPath, AutoRegister: cfg.OIDCAutoRegister,
+		}, authSvc, vault)
+		if err != nil {
+			return fmt.Errorf("single sign-on settings: %w", err)
+		}
+		apiSrv.SetOIDC(sso, cfg.OIDCName, cfg.PublicURL)
+	}
 	apiSrv.SetNotifier(notifier)
 	apiSrv.SetFXService(fxSvc)
 	if portalSyncCli != nil {

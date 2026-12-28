@@ -1,0 +1,23 @@
+Omerta shows your accounts, contracts, budgets and depot from a server that you run yourself. This app is the client for it. Your data goes from your phone to your server and nowhere else.
+
+You need your own Omerta server (free, open source, one binary or container). Without one, "Try the demo" shows everything with made-up data.
+
+WHAT YOU SEE
+- All accounts with balances, and what is free to spend until the end of the month
+- Bookings with search, filters, notes and categories that learn from your choices
+- Contracts and subscriptions, found automatically, with price increases and notice periods
+- Budgets, savings rate, spending by category and month
+- Depot and net worth
+- Shared workspaces: share a household or single accounts without showing everything
+
+READ-ONLY
+Omerta reads accounts. It cannot transfer money. Bank connections run on your server through Enable Banking (PSD2) or FinTS.
+
+PRIVACY
+- No ads, no tracking, no analytics
+- The access token is kept in the secure storage of your phone, the app lock uses biometrics or a PIN
+- Critical changes need a confirmation with your biometrics
+- AI is optional, off until you set it up on your server, and can run locally
+
+Omerta is free software (AGPL-3.0). It gives no financial advice.
+Source code: https://github.com/zLdR89/omerta

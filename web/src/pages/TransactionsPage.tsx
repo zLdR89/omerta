@@ -26,6 +26,7 @@ import { formatAccountLabel, translateCategoryName } from '../lib/formatters';
 import { accountTitle } from '../lib/accounts';
 import { BankAvatar } from '../components/AccountsPanel';
 import { OpenMerchants } from '../components/OpenMerchants';
+import { txTitle } from '../lib/txVisual';
 import { TxIcon } from '../components/TxIcon';
 import { ContractFromTxModal } from '../components/ContractFromTxModal';
 import { DuplicateActions, DuplicatePill, TxNote, TxRow } from '../components/TxRow';
@@ -669,6 +670,7 @@ export function TransactionsPage() {
                 >
                   <div className="space-y-2 rounded-md bg-muted/30 p-3 mb-2">
                     {edit && <DuplicateActions tx={tx} onDecide={(a) => handleDuplicate(tx, a)} />}
+                    {tx.merchant_name && <p className="text-xs text-muted-foreground break-words">{tx.counterparty_name}</p>}
                     {tx.remittance_info && tx.counterparty_name && (
                       <p className="text-xs text-muted-foreground break-words">{tx.remittance_info}</p>
                     )}
@@ -871,8 +873,8 @@ export function TransactionsPage() {
                       />
                       <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-medium truncate">
-                          {tx.counterparty_name || tx.remittance_info || '—'}
+                        <span className="font-medium truncate" title={tx.counterparty_name}>
+                          {txTitle(tx)}
                         </span>
                         {tx.is_internal_transfer && (
                           <StatusPill tone="neutral">{t.transactions.internalTransfer}</StatusPill>

@@ -148,6 +148,7 @@ class _TransactionDetailPaneState extends ConsumerState<TransactionDetailPane> {
         Text(
           [
             Dates.weekdayLong(t.bookingDate, context.localeTag),
+            if (t.merchantName != null) t.counterpartyName!, // the bank's own text
             if ((t.remittanceInfo ?? '').isNotEmpty) t.remittanceInfo!,
             if ((t.counterpartyIbanMasked ?? '').isNotEmpty) t.counterpartyIbanMasked!,
           ].join(' · '),

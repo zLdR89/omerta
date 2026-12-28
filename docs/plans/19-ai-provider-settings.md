@@ -26,5 +26,5 @@ environment variables. Category suggestions use it at once, without a restart.
 
 ## Open
 
-- [ ] Form in the mobile app (it shows the status only).
+- [x] Form in the mobile app.
 - [ ] Try each cloud provider with a real key.

@@ -2,9 +2,38 @@
 
 All notable changes to Omerta are documented in this file.
 Each release starts with **Highlights**: at most six short lines, which are also its GitHub release notes (`scripts/release-notes.sh`).
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until `v1.0.0`, minor versions may contain breaking changes; the REST API v1 / OpenAPI 3.1 contract is stabilized before the native mobile app.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Since `v1.0.0` the REST API v1 only gets additions.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-28
+
+> **Upgrade note:** no manual steps, except if you run Docker Compose with a copy of `.env.example`: delete the line `OMERTA_DB_DSN=file:./data/...` from your `.env`. Back up the database before updating, as always.
+
+### Highlights
+- **Stable API:** from now on the REST API v1 only gets additions, and every change is checked against the last release.
+- **Your own sign-in:** optionally sign in with Authentik, Authelia, Pocket ID or Keycloak (OpenID Connect) next to the local password.
+- **Readable merchant names:** "Cafe Espresso Bar" instead of "SumUp  *CAFE ESPRESSO BAR 0123", without AI.
+- **What is left:** the combined view now has a 30-day forecast across all your workspaces.
+- **App in the browser catches up:** Ask Omerta, merchants without a category and the AI settings are now at `/m/` too.
+- **Repaired:** Docker Compose starts with a copy of the example settings, and the Proxmox script knows its installed version.
+
+### Added
+- **App and `/m/`:** Ask Omerta, the list of merchants without a category, the AI functions per workspace and the form for the AI provider, like in the web UI. The demo answers the example questions.
+- **Single sign-on (optional):** sign in with your own OpenID Connect provider (Authentik, Authelia, Pocket ID, Keycloak) next to the local password. Set `OMERTA_OIDC_*` and connect it under Settings -> My account.
+- **Forecast in the combined view:** what is left after the contracts due in the next 30 days, across all sources (web and app, `GET /api/v1/views/{viewId}/forecast`).
+- App: "Try the demo" works without a server.
+- Android app: the QR scanner library no longer uploads device diagnostics to Google.
+- **Readable merchant names:** "SumUp  *CAFE ESPRESSO BAR 0123" is shown as "Cafe Espresso Bar". Fixed rules, no AI. The bank's text stays stored, is shown in the details, and rules and search keep using it.
+- CI refuses changes that break clients of the last release's REST API (`scripts/api-compat.sh`).
+
+### Changed
+- App: opening a booking no longer asks the AI. A suggestion is requested by a tap on "AI suggestion".
+
+### Fixed
+- Docker Compose started with a copy of `.env.example` failed with "read-only file system": the example overrode the database path of the volume. If you copied it, delete the line `OMERTA_DB_DSN=file:./data/...` from your `.env`.
+- Proxmox script: the first `update` after an installation reported "not installed" and downloaded the same version again. The installer now records the version.
+- The OpenAPI document referred to a schema that does not exist (`Error`, now `ErrorResponse`).
 
 ## [0.6.0] - 2026-12-28
 
@@ -177,7 +206,8 @@ Findings of a review of the whole repository, each with a regression test:
 - Per-IP auth rate limiting, CSRF `Origin`/`Sec-Fetch-Site` guard, strict CSP, cloud-metadata SSRF protection, IDOR fixes, and automated security regression suite.
 - CI security gates: `govulncheck`, `gosec`, `npm audit`, `gitleaks`.
 
-[Unreleased]: https://github.com/zLdR89/omerta/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/zLdR89/omerta/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/zLdR89/omerta/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/zLdR89/omerta/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zLdR89/omerta/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/zLdR89/omerta/compare/v0.3.0...v0.4.0

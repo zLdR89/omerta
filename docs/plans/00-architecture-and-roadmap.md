@@ -49,7 +49,7 @@ These rules apply across every phase, PR, and deployment:
 
 ### 3.3 Authentication & Least Privilege
 - **Default bind:** `127.0.0.1:8080` (explicit config required for LAN/reverse-proxy exposure). No unauthenticated endpoints except `/healthz` and `/readyz`.
-- **User Auth:** Local auth with **Argon2id** password hashing + HttpOnly/SameSite session cookies. *Planned (not yet implemented):* optional OIDC / Reverse-Proxy Forward-Auth support for homelab SSO (Authentik, Authelia, Pocket ID).
+- **User Auth:** Local auth with **Argon2id** password hashing + HttpOnly/SameSite session cookies. Optional OIDC sign-in next to it ([ADR-0017](../adr/0017-optional-oidc-sign-in.md)); no forward-auth headers.
 - **Scoped API & MCP Tokens:** Fine-grained scopes (`read:accounts`, `read:transactions`, `read:analytics`, `sync:trigger`, `admin`). MCP / AI tokens default to **strict read-only** and can **never** access connector keys or admin endpoints.
 
 ### 3.4 AI Privacy Layer (PII Redaction)
@@ -141,14 +141,16 @@ All tables are workspace-scoped (`workspace_id`) and support both SQLite and Pos
 | v0.4.0 | Device pairing and app code base, linked accounts, PayPal, Amazon Visa, interactive demo on the landing page |
 | v0.5.0 | Shared workspaces and account shares ([Plan 17](17-multi-user-and-shared-workspaces.md)), combined view ([Plan 18](18-combined-view.md)), AI provider settings ([Plan 19](19-ai-provider-settings.md)), app in the browser at `/m/` |
 | v0.6.0 | Categories per merchant ([Plan 20](20-automatic-categories.md)), AI per function and Ask Omerta ([Plan 21](21-optional-ai.md)) |
+| v1.0.0 | Frozen REST API v1, optional OpenID Connect, readable merchant names, forecast in the combined view, app parity |
 
 ### v1.0 — server, web and the app in the browser
 
 The native store app is not part of v1.0; it has its own beta and release.
 
-- [ ] App parity: AI provider form, merchants without a category, Ask Omerta (Plans 19 to 21). The app and `/m/` share one code base.
-- [ ] Freeze the REST API v1: from v1.0 on only additions; a CI check compares `api/openapi.yaml` with the last release and refuses breaking changes. The audit on 2026-12-28 found nothing that has to change first.
-- [ ] Submit to the Proxmox VE Helper-Scripts, then `awesome-selfhosted` ([Plan 10](10-oss-launch.md)).
+- [x] App parity: AI provider form, merchants without a category, Ask Omerta (Plans 19 to 21). The app and `/m/` share one code base.
+- [x] Freeze the REST API v1: from v1.0 on only additions; `scripts/api-compat.sh` compares `api/openapi.yaml` with the last release (`api/openapi.released.yaml`, copied at each release) in CI and refuses breaking changes. The audit on 2026-12-28 found nothing that has to change first.
+- [x] Test the Docker quickstart (SQLite, PostgreSQL) and the update from v0.5.0 to v0.6.0 with data.
+- [x] Test a fresh installation and an update with the Proxmox scripts of this repository ([Plan 10](10-oss-launch.md)).
 - [ ] Announcement and triage of the first feedback ([Plan 10](10-oss-launch.md)).
 
 ### Native app — [Plan 11](11-phase4-flutter-mobile-app.md)
@@ -157,9 +159,12 @@ The native store app is not part of v1.0; it has its own beta and release.
 
 ### After v1.0
 
-- [ ] Optional OIDC sign-in (Authentik, Authelia, Pocket ID) next to the local one.
-- [ ] Amazon orders, booking splits, read-only crypto exchanges ([Plan 14](14-more-sources-paypal-amazon-crypto.md)).
-- [ ] Forecast in the combined view; clean merchant names; hint for doubtful contracts; monthly review in words.
+- [ ] Listings: `awesome-selfhosted` from 2027-04-18 on, Proxmox VE Helper-Scripts once their age and popularity rules are met ([Plan 10](10-oss-launch.md)).
+- [x] Optional OIDC sign-in (Authentik, Authelia, Pocket ID) next to the local one.
+- [ ] Articles behind an Amazon booking (automatic, no file import), booking splits, read-only crypto exchanges ([Plan 14](14-more-sources-paypal-amazon-crypto.md)).
+- [x] Forecast in the combined view.
+- [x] Clean merchant names.
+- [ ] Hint for doubtful contracts; monthly review in words.
 - [ ] Depot import from more sources (FinTS depot statement, broker APIs).
 - [ ] Rotation of `OMERTA_MASTER_KEY`. Not only re-encryption: hashes of IBANs and identities are keyed with it and have to be rebuilt too, but the plain IBAN is not stored.
 - [ ] Short screencast on the landing page.

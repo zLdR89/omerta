@@ -441,6 +441,50 @@ func TestViewTransfers(t *testing.T) {
 }
 
 // The demo's own view shows both outcomes: transfers it is sure about and one it asks for.
+type viewForecastBody struct {
+	Forecast intel.CurrencyForecast `json:"forecast"`
+	Missing  []string               `json:"missing_currencies"`
+}
+
+func TestViewForecast(t *testing.T) {
+	ctx := context.Background()
+	h, st, svc, sum := demoServer(t, false)
+	c := viewClient{t, h, sessionFor(t, svc, sum.UserID)}
+	forecast := func(sources ...string) viewForecastBody {
+		var out viewForecastBody
+		c.get("/"+c.create(map[string]any{"source_ids": sources, "target_currency": "EUR"}).ID+"/forecast?horizon_days=60", &out)
+		return out
+	}
+	own, sam := forecast(sum.PersonalWorkspaceID), forecast(demo.DemoSamWorkspaceID())
+	both := forecast(sum.PersonalWorkspaceID, demo.DemoSamWorkspaceID())
+	if own.Forecast.UpcomingFixedMinor == 0 || own.Forecast.HorizonDays != 60 || own.Forecast.Currency != "EUR" {
+		t.Fatalf("%+v", own.Forecast)
+	}
+	if got, want := both.Forecast.CurrentBalanceMinor, own.Forecast.CurrentBalanceMinor+sam.Forecast.CurrentBalanceMinor; got != want {
+		t.Errorf("balance %d, want %d", got, want)
+	}
+	if both.Forecast.FreeToSpendMinor != both.Forecast.CurrentBalanceMinor-both.Forecast.UpcomingFixedMinor {
+		t.Errorf("%+v", both.Forecast)
+	}
+
+	// A contract in a currency without a rate is named, not added as if it were euros.
+	due := time.Now().UTC().AddDate(0, 0, 5)
+	if err := st.CreateContract(ctx, &domain.Contract{
+		WorkspaceID: sum.PersonalWorkspaceID, ProviderName: "Rail Pass", AmountMinor: 9900, Currency: "XAF",
+		Interval: "monthly", IntervalDays: 30, NextDueDate: &due, Status: "active", Kind: "expense",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if again := forecast(sum.PersonalWorkspaceID); again.Forecast.UpcomingFixedMinor != own.Forecast.UpcomingFixedMinor || !slices.Contains(again.Missing, "XAF") {
+		t.Errorf("unknown currency: %+v", again)
+	}
+
+	other := viewClient{t, h, nil}
+	if code, _ := other.raw(http.MethodGet, "/"+demo.DemoCombinedViewID()+"/forecast", nil); code != http.StatusUnauthorized {
+		t.Errorf("without a session: %d", code)
+	}
+}
+
 func TestDemoCombinedView(t *testing.T) {
 	h, _, svc, sum := demoServer(t, false)
 	c := viewClient{t, h, sessionFor(t, svc, sum.UserID)}

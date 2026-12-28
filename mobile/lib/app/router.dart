@@ -14,6 +14,7 @@ import '../features/import/import_screen.dart';
 import '../features/more/more_screen.dart';
 import '../features/portfolio/portfolio_screen.dart';
 import '../features/search/search_screen.dart';
+import '../features/settings/ai_provider_screen.dart';
 import '../features/settings/ai_screen.dart';
 import '../features/settings/appearance_screen.dart';
 import '../features/settings/connections_screen.dart';
@@ -158,7 +159,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(path: 'members', builder: (c, s) => const MembersScreen()),
                   GoRoute(path: 'rules', builder: (c, s) => const RulesScreen()),
                   GoRoute(path: 'notifications', builder: (c, s) => const NotificationsScreen()),
-                  GoRoute(path: 'ai', builder: (c, s) => const AiScreen()),
+                  GoRoute(
+                    path: 'ai',
+                    builder: (c, s) => const AiScreen(),
+                    routes: [GoRoute(path: 'provider', builder: (c, s) => const AiProviderScreen())],
+                  ),
                   GoRoute(path: 'security', builder: (c, s) => const SecurityScreen()),
                   GoRoute(path: 'appearance', builder: (c, s) => const AppearanceScreen()),
                 ],

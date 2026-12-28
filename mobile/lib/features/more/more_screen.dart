@@ -11,6 +11,7 @@ import '../../core/embed_demo.dart';
 import '../../core/format.dart';
 import '../../core/preferences.dart';
 import '../../core/session.dart';
+import '../../data/ai.dart';
 import '../../data/providers.dart';
 import '../../data/views.dart';
 import '../../theme/omerta_theme.dart';
@@ -21,6 +22,8 @@ import '../../ui/common.dart';
 import '../../ui/glass.dart';
 import '../../ui/page.dart';
 import '../../ui/top_bar.dart';
+import '../ask/ask_sheet.dart';
+import '../transactions/open_merchants_sheet.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -40,6 +43,7 @@ class MoreScreen extends ConsumerWidget {
     final nw = ref.watch(netWorthProvider).value;
     final cur = ref.watch(activeWorkspaceProvider)?.defaultCurrency ?? 'EUR';
     final connections = ref.watch(connectionsProvider).value ?? const <Connection>[];
+    final openBookings = ref.watch(uncategorizedProvider).value?.length ?? 0;
     final now = AppClock.now();
     final expiring = (access.manage ? connections : const <Connection>[])
         .where((c) => c.consentExpiresAt != null && c.consentExpiresAt!.difference(now).inDays <= 14)
@@ -116,6 +120,20 @@ class MoreScreen extends ConsumerWidget {
                   subtitle: [?netWorthText, if (holdings != null) l.positions(holdings.length)].join(' · '),
                   route: '/more/portfolio',
                 ),
+                if (ref.watch(aiQuestionsProvider))
+                  _Row(
+                    icon: Icons.question_answer_outlined,
+                    title: l.askTitle,
+                    subtitle: l.askSubtitle,
+                    onTap: () => showAskSheet(context),
+                  ),
+                if (access.edit)
+                  _Row(
+                    icon: Icons.storefront_outlined,
+                    title: l.merchantsTitle,
+                    subtitle: openBookings > 0 ? l.aiBannerTitle(openBookings) : '',
+                    onTap: () => showOpenMerchantsSheet(context),
+                  ),
                 if (access.manage)
                   _Row(
                     icon: Icons.upload_file_outlined,
@@ -265,7 +283,8 @@ class _Row extends StatelessWidget {
   const _Row({
     required this.icon,
     required this.title,
-    required this.route,
+    this.route,
+    this.onTap,
     this.subtitle = '',
     this.admin = false,
     this.subtitleTone,
@@ -273,7 +292,8 @@ class _Row extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final String route;
+  final String? route;
+  final VoidCallback? onTap;
   final bool admin;
   final Tone? subtitleTone;
 
@@ -309,7 +329,7 @@ class _Row extends StatelessWidget {
           const Icon(Icons.chevron_right_rounded),
         ],
       ),
-      onTap: () => context.go(route),
+      onTap: onTap ?? () => context.go(route!),
     );
   }
 }

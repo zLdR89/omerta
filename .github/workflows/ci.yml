@@ -81,6 +81,8 @@ jobs:
           cache: true
       - run: go mod download
       - run: go vet ./...
+      - name: API contract stays compatible with the last release
+        run: scripts/api-compat.sh
       - name: Tests (SQLite WAL)
         run: go test -race -count=1 ./...
       - name: PostgreSQL 16 parity tests (serial; packages share one database)

@@ -66,9 +66,6 @@
   "setupServerInvalid": "Enter a valid HTTPS address.",
   "setupContinueCode": "Continue with pairing code",
   "setupDemo": "Try the demo",
-  "setupDemoTitle": "Demo server",
-  "setupDemoUrlHint": "Enter the address of an Omerta demo server (sandbox mode, synthetic data).",
-  "setupDemoStart": "Start demo",
   "setupDemoUnavailable": "The demo is not available on this server.",
   "setupUnreachable": "Server not reachable. Check the address and your connection.",
   "setupCodeTitle": "Pairing code",
@@ -322,26 +319,6 @@
   "txChooseCategory": "Choose category",
   "txMarkTransfer": "Mark as transfer",
   "txUnmarkTransfer": "Not a transfer",
-  "aiApplied": "{count, plural, =1{1 category applied} other{{count} categories applied}}",
-  "@aiApplied": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "aiReviewTitle": "AI suggestions",
-  "aiReviewIntro": "Check the suggestions and accept the ones that fit.",
-  "aiNothing": "Nothing left to categorize",
-  "aiAcceptAll": "Accept all ({count})",
-  "@aiAcceptAll": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "aiAccept": "Accept",
   "txDetailTitle": "Transaction",
   "txNotFound": "Transaction not found",
   "txRuleName": "Category for {name}",
@@ -383,7 +360,7 @@
       }
     }
   },
-  "aiBannerSubtitle": "AI has suggestions ready",
+  "aiBannerSubtitle": "Assign them by merchant",
   "contractStatus": "{status, select, active{Active} paused{Paused} cancelled{Ended} error{Error} pending{Pending} other{{status}}}",
   "@contractStatus": {
     "placeholders": {
@@ -688,7 +665,19 @@
   "importBankCsvHint": "Export from your online banking",
   "importPreviewTitle": "Check import",
   "importPreview": "New: {added}\nAlready there, not added twice: {known}\nOf these get a category: {categories}",
-  "@importPreview": {"placeholders": {"added": {"type": "int"}, "known": {"type": "int"}, "categories": {"type": "int"}}},
+  "@importPreview": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "known": {
+        "type": "int"
+      },
+      "categories": {
+        "type": "int"
+      }
+    }
+  },
   "importFinanzguru": "Finanzguru",
   "importFinanzguruHint": ".xlsx export",
   "importPortfolio": "Portfolio CSV",
@@ -1081,7 +1070,7 @@
       }
     }
   },
-  "aiCategorization": "AI categorization",
+  "aiCategorization": "Artificial intelligence",
   "aiModel": "Model",
   "piiMode": "Privacy mode",
   "piiModeName": "{m, select, strict{Strict} balanced{Balanced} full{Full} other{{m}}}",
@@ -1092,7 +1081,7 @@
       }
     }
   },
-  "aiDisabledHint": "The admin sets up AI in the browser under Settings, AI & MCP.",
+  "aiDisabledHint": "No AI is set up on this server.",
   "mcpTitle": "MCP",
   "mcpHint": "Connect an AI assistant with a token to this endpoint:",
   "tokensTitle": "Tokens",
@@ -1889,6 +1878,9 @@
   "viewEmpty": "Nothing to show",
   "viewEmptyHint": "You no longer have access to any source of this view. Edit it to choose others.",
   "viewWealth": "Total wealth",
+  "viewForecast": "Next 30 days",
+  "viewForecastFree": "Left after fixed costs",
+  "viewForecastHint": "Account balances minus the contracts due until then. Transfers between the sources are left out.",
   "viewThisMonth": "This month",
   "viewTopCategories": "Spending this month",
   "viewOverTime": "Balance over time",
@@ -1933,5 +1925,202 @@
         "type": "String"
       }
     }
-  }
+  },
+  "askTitle": "Ask Omerta",
+  "askSubtitle": "Questions about your bookings",
+  "askIntro": "Ask a question about your bookings. The AI only translates the question, Omerta does the maths.",
+  "askLabel": "Your question",
+  "askExample1": "What do I spend the most on this year?",
+  "askExample2": "How much did I spend on groceries last month?",
+  "askExample3": "Which subscriptions do I have?",
+  "askExample4": "How much money is in my accounts?",
+  "askSubmit": "Ask",
+  "askBusy": "Thinking…",
+  "askShowSent": "Show what the AI gets before sending",
+  "askSentTitle": "This goes to the AI",
+  "askSentNote": "Plus the names of your categories and the current year and month. No bookings, no amounts.",
+  "askSentNames": "Known people are replaced by PERSON_1 and so on.",
+  "askSentFull": "Exact text of the request",
+  "askSend": "Send this",
+  "askNotUnderstood": "I cannot answer that from your bookings. Ask about spending, income, number of payments, largest payment, balance, contracts or budget, with one period at most.",
+  "askUnderstood": "Understood as",
+  "askNothing": "There are no bookings for this.",
+  "askCheck": "Omerta did the maths, the AI interpreted the question. Check that \"Understood as\" is right.",
+  "askBookings": "Bookings behind this ({n})",
+  "@askBookings": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "askBookingsLimited": "The latest {shown} of {n} bookings.",
+  "@askBookingsLimited": {
+    "placeholders": {
+      "shown": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "askPerMonth": "per month",
+  "askPayments": "{n, plural, =1{1 payment} other{{n} payments}}",
+  "@askPayments": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "askKind": "{k, select, spending{Spending} income{Income} count{Number of payments} largest{Largest payment} balance{Balance} contracts{Contracts} budget{Budget left} other{{k}}}",
+  "@askKind": {
+    "placeholders": {
+      "k": {
+        "type": "String"
+      }
+    }
+  },
+  "askPeriod": "{k, select, this_month{this month} last_month{last month} this_year{this year} last_year{last year} last_30_days{last 30 days} last_12_months{last 12 months} all{all time} other{{k}}}",
+  "@askPeriod": {
+    "placeholders": {
+      "k": {
+        "type": "String"
+      }
+    }
+  },
+  "askGroup": "{k, select, category{by category} merchant{by merchant} month{by month} other{{k}}}",
+  "@askGroup": {
+    "placeholders": {
+      "k": {
+        "type": "String"
+      }
+    }
+  },
+  "merchantsTitle": "Merchants without a category",
+  "merchantsIntro": "One choice covers all open bookings of the merchant, future ones too.",
+  "merchantsEmpty": "Every merchant has a category.",
+  "merchantsMoneyOut": "Spent",
+  "merchantsMoneyIn": "Received",
+  "merchantsSave": "Apply",
+  "merchantsMore": "Show more ({n})",
+  "@merchantsMore": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "merchantsUnnamed": "Bookings without a recognisable merchant (e.g. only \"PayPal\"): {n}. Categorize them one by one.",
+  "@merchantsUnnamed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "merchantsAiAsk": "{n, plural, =1{AI suggestion for 1 merchant} other{AI suggestions for {n} merchants}}",
+  "@merchantsAiAsk": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "merchantsAiBusy": "AI is working…",
+  "merchantsAiNote": "The AI only gets the name and spent/received of the merchants in this list. Nothing is saved until you apply it.",
+  "merchantsAiSuggested": "AI suggestion, please check",
+  "merchantsAiWithheld": "may be a person, not sent to the AI",
+  "merchantsAiDone": "{n} suggestions for {all} merchants. The AI was unsure about the others.",
+  "@merchantsAiDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "all": {
+        "type": "int"
+      }
+    }
+  },
+  "txAskAi": "AI suggestion",
+  "txAskAiBusy": "AI is working…",
+  "txAskAiNone": "AI has no suggestion",
+  "aiFunctionsTitle": "AI functions in \"{name}\"",
+  "@aiFunctionsTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "aiFunctionsHint": "Applies to all members of this workspace. The AI only suggests: nothing is saved without your confirmation.",
+  "aiFnCategories": "Suggest categories for merchants",
+  "aiFnCategoriesHint": "Sent are the merchant's name, for single bookings also the purpose, and whether money came in or went out.",
+  "aiFnAutoHint": "After each sync or import Omerta asks the AI about at most 20 new merchants. The suggestions wait in the list of merchants without a category.",
+  "aiFnQuestionsHint": "Sent are your question and the names of the categories, but no bookings or amounts.",
+  "aiSwitch": "{k, select, off{Off} click{On click only} auto{Suggest automatically} other{{k}}}",
+  "@aiSwitch": {
+    "placeholders": {
+      "k": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProviderTitle": "AI provider",
+  "aiProviderHint": "A language model for everyone on this server. Each workspace decides what it is asked and when.",
+  "aiFromEnvironment": "From OMERTA_AI_*",
+  "aiUse": "Use AI",
+  "aiProvider": "Provider",
+  "aiProviderName": "{k, select, openai{OpenAI} anthropic{Claude (Anthropic)} gemini{Gemini (Google)} other{OpenAI-compatible (Ollama, LM Studio, ...)}}",
+  "@aiProviderName": {
+    "placeholders": {
+      "k": {
+        "type": "String"
+      }
+    }
+  },
+  "aiBaseUrl": "Base URL",
+  "aiBaseUrlHint": "Usually ends in /v1.",
+  "aiApiKey": "API key",
+  "aiKeyStored": "A key is stored. Leave empty to keep it.",
+  "aiKeyOptional": "Not needed for most local servers.",
+  "aiRemoveKey": "Remove stored key",
+  "aiLoadModels": "Load models",
+  "aiNoModels": "The provider lists no models.",
+  "aiRecommendation": "Recommended for own servers: qwen3.5:9b, on weaker hardware qwen3.5:4b. Other models work too. Without warranty, AI can be wrong.",
+  "aiDataSent": "Data sent",
+  "aiDataSentName": "{k, select, strict{Strict: no names, IBANs or addresses} balanced{Balanced: with names, without IBANs} full{Full: everything (local models only)} other{{k}}}",
+  "@aiDataSentName": {
+    "placeholders": {
+      "k": {
+        "type": "String"
+      }
+    }
+  },
+  "aiPrivacyHint": "If your server forwards to cloud models (e.g. OmniRoute, LiteLLM), the data still leaves your network. Omerta cannot see that. Use strict then.",
+  "aiCloudStrict": "Cloud providers only work with strict.",
+  "aiFullWarning": "Names, IBANs and booking texts are sent unchanged. Use this only for a server of your own.",
+  "aiPrompt": "Instructions (system prompt)",
+  "aiPromptReset": "Reset to default",
+  "aiPromptHint": "Add your own rules, for example \"Kiosks belong to Dining\". Categories and answer format are added by Omerta. Do not put secrets here: the text is sent to the provider.",
+  "aiOutsideTitle": "Omerta cannot tell whether this server is in your own network.",
+  "aiOutsideText": "The address is also public. With IPv6 that is normal for own servers too. If it is somewhere else, names from your bookings go to strangers, with full also IBANs. With strict they do not.",
+  "aiOutsideConfirm": "I trust this server and do not want strict. Then save or test again.",
+  "aiTest": "Test connection",
+  "aiTestOk": "It works: the test booking became \"{category}\" in {seconds} s.",
+  "@aiTestOk": {
+    "placeholders": {
+      "category": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "aiProviderSaved": "Saved and active.",
+  "aiRemove": "Remove settings",
+  "aiRemoved": "Settings removed.",
+  "aiDemoNote": "The demo shows this form, but nothing can be changed here."
 }

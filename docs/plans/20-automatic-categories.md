@@ -37,9 +37,10 @@ AI may run on a local model. AI never calculates: balances, forecasts and budget
 - [x] Categories in the brand catalog
 - [x] Measure the hit rate of local models against known categories
 - [x] Suggestions per merchant, most frequent first (web)
-- [ ] The same list in the app
+- [x] The same list in the app
 - Dropped: automatic AI categories after a sync, the hit rate is too low
-- [ ] Clean merchant names; check detected contracts
+- [x] Clean merchant names (rules in `internal/merchants/display.go`)
+- [ ] Check detected contracts
 
 ## Measured hit rates
 

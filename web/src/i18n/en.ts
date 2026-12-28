@@ -55,6 +55,8 @@ export const en = {
     household: 'Household',
   },
   auth: {
+    ssoButton: 'Continue with {name}',
+    ssoOr: 'or with password',
     signInTitle: 'Sign in to Omerta',
     signInSubtitle: 'Self-hosted, strictly read-only Open Banking vault.',
     registerTitle: 'Create initial admin account',

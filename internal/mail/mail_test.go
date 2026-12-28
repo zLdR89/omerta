@@ -164,7 +164,7 @@ func TestTexts(t *testing.T) {
 		t.Error("language selection")
 	}
 	for _, lang := range []string{"de", "en"} {
-		for _, kind := range []string{NoticeDevicePaired, NoticePasswordChanged, NoticeRemoved} {
+		for _, kind := range []string{NoticeDevicePaired, NoticePasswordChanged, NoticeRemoved, NoticeSSOConnected} {
 			s, b := Notice(lang, kind, "X")
 			if s == "" || strings.Contains(b, "%!") {
 				t.Errorf("%s %s: %q %q", lang, kind, s, b)

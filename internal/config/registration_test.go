@@ -38,3 +38,16 @@ func TestMailNeedsPublicURL(t *testing.T) {
 		t.Fatal("an address without scheme must fail")
 	}
 }
+
+func TestOIDCNeedsClientAndPublicURL(t *testing.T) {
+	t.Setenv("OMERTA_OIDC_ISSUER", "https://id.example.test/")
+	if _, err := Load(); err == nil {
+		t.Fatal("client id and public URL are required")
+	}
+	t.Setenv("OMERTA_OIDC_CLIENT_ID", "omerta")
+	t.Setenv("OMERTA_PUBLIC_URL", "https://omerta.example.test/")
+	cfg, err := Load()
+	if err != nil || cfg.OIDCIssuer != "https://id.example.test/" || cfg.OIDCName != "SSO" || cfg.OIDCAutoRegister {
+		t.Fatalf("cfg %+v, err %v", cfg, err)
+	}
+}

@@ -260,17 +260,20 @@ type LinkedSource struct {
 // Transaction represents a single normalized financial transaction.
 // Monetary values are strictly int64 minor units (negative = outflow, positive = inflow).
 type Transaction struct {
-	ID                     string     `json:"id"`
-	WorkspaceID            string     `json:"workspace_id"`
-	AccountID              string     `json:"account_id"`
-	ExternalID             string     `json:"external_id,omitempty"`
-	DedupHash              string     `json:"dedup_hash"`
-	BookingDate            time.Time  `json:"booking_date"`
-	ValueDate              *time.Time `json:"value_date,omitempty"`
-	AmountMinor            int64      `json:"amount_minor"`
-	Currency               string     `json:"currency"`
-	CounterpartyName       string     `json:"counterparty_name,omitempty"`
-	CounterpartyIBANMasked string     `json:"counterparty_iban_masked,omitempty"`
+	ID               string     `json:"id"`
+	WorkspaceID      string     `json:"workspace_id"`
+	AccountID        string     `json:"account_id"`
+	ExternalID       string     `json:"external_id,omitempty"`
+	DedupHash        string     `json:"dedup_hash"`
+	BookingDate      time.Time  `json:"booking_date"`
+	ValueDate        *time.Time `json:"value_date,omitempty"`
+	AmountMinor      int64      `json:"amount_minor"`
+	Currency         string     `json:"currency"`
+	CounterpartyName string     `json:"counterparty_name,omitempty"`
+	// MerchantName is a readable form of CounterpartyName for display, if that differs. It is
+	// computed, holds the same personal data and must stay out of redacted outputs.
+	MerchantName           string `json:"merchant_name,omitempty"`
+	CounterpartyIBANMasked string `json:"counterparty_iban_masked,omitempty"`
 	// MerchantLogo is the API path of the recognised merchant's logo, if any.
 	MerchantLogo   string `json:"merchant_logo,omitempty"`
 	RemittanceInfo string `json:"remittance_info,omitempty"`

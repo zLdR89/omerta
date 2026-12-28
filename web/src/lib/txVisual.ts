@@ -54,6 +54,10 @@ export function categoryIcon(c: Pick<Category, "name" | "icon"> | undefined): Ic
 export type TxKind = "transfer" | "income" | "card" | "debit" | "transfer_out" | "payment";
 
 /** What kind of booking it is, from the flags and the bank's booking text. */
+/** What a booking is called in lists. Rules, search and contracts use the bank's own text. */
+export const txTitle = (tx: Pick<Transaction, "merchant_name" | "counterparty_name" | "remittance_info">): string =>
+  tx.merchant_name || tx.counterparty_name || tx.remittance_info || "—";
+
 export function txKind(tx: Pick<Transaction, "amount_minor" | "is_internal_transfer" | "remittance_info" | "counterparty_name">): TxKind {
   if (tx.is_internal_transfer) return "transfer";
   if (tx.amount_minor > 0) return "income";

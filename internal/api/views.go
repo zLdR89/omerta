@@ -498,6 +498,50 @@ func (s *Server) handleViewContracts(w http.ResponseWriter, r *http.Request, use
 	})
 }
 
+// handleViewForecast is the workspace forecast over all sources, in the target currency.
+// Contracts that only move money between the sources are neither costs nor income here.
+func (s *Server) handleViewForecast(w http.ResponseWriter, r *http.Request, userID string) {
+	o, err := s.openView(r.Context(), userID, r.PathValue("viewId"))
+	if err != nil {
+		writeViewError(w, err)
+		return
+	}
+	horizon, _ := strconv.Atoi(r.URL.Query().Get("horizon_days")) // 0 means the default
+	accts, err := s.viewAccounts(o)
+	if err != nil {
+		writeViewError(w, err)
+		return
+	}
+	// One entry in the target currency, also for a view without accounts.
+	accounts := []domain.Account{{Currency: o.TargetCurrency}}
+	for _, va := range accts {
+		if bal, ok := o.convert(va.Account.BalanceMinor, va.Account.Currency); ok {
+			accounts = append(accounts, domain.Account{BalanceMinor: bal, Currency: o.TargetCurrency})
+		}
+	}
+	var contracts []domain.Contract
+	for _, src := range o.Sources {
+		list, err := s.store.ListContracts(o.ctx[src.ID], src.ID)
+		if err != nil {
+			writeViewError(w, err)
+			return
+		}
+		for _, c := range list {
+			if o.transfers[c.ID] {
+				continue
+			}
+			if amount, ok := o.convert(c.AmountMinor, c.Currency); ok {
+				c.AmountMinor, c.Currency = amount, o.TargetCurrency
+				contracts = append(contracts, c)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"forecast":           intel.ComputeCashflowForecast(accounts, contracts, time.Now().UTC(), horizon)[0],
+		"missing_currencies": o.missingCurrencies(),
+	})
+}
+
 // viewSourceTotal is what one source adds to the total, in the target currency.
 type viewSourceTotal struct {
 	SourceID       string `json:"source_id"`

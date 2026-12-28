@@ -35,6 +35,53 @@ class OmertaApi {
     return GetAuthStatusResponse.fromJson(response.json as Map<String, dynamic>);
   }
 
+  /// Send the browser to the identity provider
+  ///
+  /// `GET /api/v1/auth/oidc/login`
+  Future<void> startOIDCLogin() async {
+    await transport.send('GET', '/api/v1/auth/oidc/login');
+  }
+
+  /// Answer of the identity provider; starts a session or connects the signed-in user
+  ///
+  /// `GET /api/v1/auth/oidc/callback`
+  Future<void> finishOIDCLogin({String? state, String? code, String? error}) async {
+    await transport.send(
+      'GET',
+      '/api/v1/auth/oidc/callback',
+      query: {'state': state?.toString(), 'code': code?.toString(), 'error': error?.toString()},
+    );
+  }
+
+  /// Is the own user connected to the identity provider?
+  ///
+  /// `GET /api/v1/auth/me/oidc`
+  Future<OIDCConnection> getOIDCConnection() async {
+    final response = await transport.send('GET', '/api/v1/auth/me/oidc');
+    return OIDCConnection.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Connect the own user (browser session and password required)
+  ///
+  /// `POST /api/v1/auth/me/oidc`
+  Future<ConnectOIDCResponse> connectOIDC({required ConnectOIDCRequest body}) async {
+    final response = await transport.send(
+      'POST',
+      '/api/v1/auth/me/oidc',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return ConnectOIDCResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Disconnect the own user from the identity provider
+  ///
+  /// `DELETE /api/v1/auth/me/oidc`
+  Future<StatusResponse> disconnectOIDC() async {
+    final response = await transport.send('DELETE', '/api/v1/auth/me/oidc');
+    return StatusResponse.fromJson(response.json as Map<String, dynamic>);
+  }
+
   /// Register a local user (Argon2id) and default workspace
   ///
   /// `POST /api/v1/auth/register`
@@ -495,6 +542,18 @@ class OmertaApi {
       query: {'months': months?.toString()},
     );
     return ViewSummary.fromJson(response.json as Map<String, dynamic>);
+  }
+
+  /// Liquidity and free-to-spend forecast across the sources of a view
+  ///
+  /// `GET /api/v1/views/{viewId}/forecast`
+  Future<ViewForecast> getViewForecast(String viewId, {int? horizonDays}) async {
+    final response = await transport.send(
+      'GET',
+      '/api/v1/views/${Uri.encodeComponent(viewId)}/forecast',
+      query: {'horizon_days': horizonDays?.toString()},
+    );
+    return ViewForecast.fromJson(response.json as Map<String, dynamic>);
   }
 
   /// Accounts across the sources of a view

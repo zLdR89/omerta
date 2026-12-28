@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import { api, type CombinedView, type ViewTransfer, type ViewTransferList } from '../lib/api';
 import { useI18n } from '../i18n/context';
 import { formatDate, formatMinor } from '../lib/money';
+import { txTitle } from '../lib/txVisual';
 import { sourceKind, sourceName } from '../lib/views';
 import { FormError } from './AuthShell';
 import { SourceMark } from './SourceMark';
@@ -49,7 +50,7 @@ export function ViewTransfers({ view, onClose, onChanged }: { view: CombinedView
           {src && <SourceMark kind={sourceKind(src)} size="xs" />}
           <span className="truncate">{sourceName(src, t)}</span>
         </span>
-        <span className="block truncate text-sm font-medium">{s.transaction.counterparty_name || s.transaction.remittance_info || '—'}</span>
+        <span className="block truncate text-sm font-medium">{txTitle(s.transaction)}</span>
         <span className="block font-data text-[11px] text-muted-foreground">{formatDate(s.transaction.booking_date, locale)}</span>
       </span>
     );

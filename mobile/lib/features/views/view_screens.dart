@@ -170,6 +170,7 @@ class ViewOverviewScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 14),
                   ],
+                  const _ForecastCard(),
                   TextButton.icon(
                     onPressed: () => showViewTransfers(context),
                     icon: const Icon(Icons.swap_horiz_rounded),
@@ -181,6 +182,57 @@ class ViewOverviewScreen extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What is left after the contracts due in the next 30 days.
+class _ForecastCard extends ConsumerWidget {
+  const _ForecastCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: SectionCard(
+        title: l.viewForecast,
+        children: [
+          AsyncBody(
+            value: ref.watch(viewForecastProvider),
+            onRetry: () => ref.invalidate(viewForecastProvider),
+            loading: const SkeletonList(rows: 3),
+            builder: (f) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(l.viewForecastFree)),
+                    AmountText(f.freeToSpendMinor, f.currency, size: 16, weight: FontWeight.w700),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(l.viewForecastHint, style: context.text.bodySmall),
+                const SizedBox(height: 8),
+                if (f.upcomingObligations.isEmpty) Text(l.dashNoUpcoming, style: context.text.bodySmall),
+                for (final o in f.upcomingObligations.take(6))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(o.providerName, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        const SizedBox(width: 8),
+                        Text(Dates.shortDay(o.dueDate, context.localeTag), style: context.text.bodySmall),
+                        const SizedBox(width: 12),
+                        AmountText(-o.amountMinor, o.currency),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -314,7 +366,7 @@ class _BookingRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
     final t = x.transaction;
-    final name = (t.counterpartyName ?? '').trim();
+    final name = (t.merchantName ?? t.counterpartyName ?? '').trim();
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => showViewBooking(context, ref, x, sources),

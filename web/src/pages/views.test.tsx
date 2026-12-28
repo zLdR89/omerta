@@ -95,6 +95,10 @@ beforeEach(() => {
   for (const k of Object.keys(calls)) calls[k].mockReset().mockResolvedValue({});
   vi.clearAllMocks();
   answer('viewSummary', summary);
+  answer('viewForecast', {
+    forecast: { currency: 'EUR', free_to_spend_minor: 222200, upcoming_obligations: [{ contract_id: 'c1', provider_name: 'Rent GmbH', due_date: '2026-12-24T00:00:00Z', amount_minor: 135000, currency: 'EUR' }] },
+    missing_currencies: [],
+  });
   answer('viewAccounts', { accounts: [{ source_id: 'w1', account: { id: 'a1', name: 'Giro', account_type: 'checking', currency: 'EUR', balance_minor: 100000 } }] });
 });
 

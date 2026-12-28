@@ -47,6 +47,10 @@ final viewSummaryProvider = FutureProvider.autoDispose<ViewSummary>(
   (ref) => ref.api.getViewSummary(_view(ref), months: 12),
 );
 
+final viewForecastProvider = FutureProvider.autoDispose<CashflowForecast>(
+  (ref) async => (await ref.api.getViewForecast(_view(ref), horizonDays: 30)).forecast,
+);
+
 final viewAccountsProvider = FutureProvider.autoDispose<List<ViewAccount>>(
   (ref) async => (await ref.api.listViewAccounts(_view(ref))).accounts,
 );
@@ -87,6 +91,7 @@ final viewTransactionsProvider = FutureProvider.autoDispose
 void refreshViews(WidgetRef ref) {
   ref.invalidate(viewsProvider);
   ref.invalidate(viewSummaryProvider);
+  ref.invalidate(viewForecastProvider);
   ref.invalidate(viewAccountsProvider);
   ref.invalidate(viewContractsProvider);
   ref.invalidate(viewTransfersProvider);

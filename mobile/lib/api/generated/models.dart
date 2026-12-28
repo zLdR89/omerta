@@ -1005,6 +1005,35 @@ class PasswordChangeRequest {
   Map<String, dynamic> toJson() => {'current_password': currentPassword, 'new_password': newPassword};
 }
 
+class OIDCConnection {
+  const OIDCConnection({
+    required this.available,
+    required this.name,
+    required this.connected,
+    required this.hasPassword,
+  });
+
+  factory OIDCConnection.fromJson(Map<String, dynamic> json) => OIDCConnection(
+    available: json['available'] as bool,
+    name: json['name'] as String,
+    connected: json['connected'] as bool,
+    hasPassword: json['has_password'] as bool,
+  );
+
+  /// The server offers sign-in with an identity provider
+  final bool available;
+  final String name;
+  final bool connected;
+  final bool hasPassword;
+
+  Map<String, dynamic> toJson() => {
+    'available': available,
+    'name': name,
+    'connected': connected,
+    'has_password': hasPassword,
+  };
+}
+
 class PasswordResetRedeemRequest {
   const PasswordResetRedeemRequest({required this.secret, required this.newPassword});
 
@@ -1268,6 +1297,7 @@ class Transaction {
     required this.amountMinor,
     required this.currency,
     this.counterpartyName,
+    this.merchantName,
     this.counterpartyIbanMasked,
     this.merchantLogo,
     this.remittanceInfo,
@@ -1294,6 +1324,7 @@ class Transaction {
     amountMinor: (json['amount_minor'] as num).toInt(),
     currency: json['currency'] as String,
     counterpartyName: json['counterparty_name'] == null ? null : json['counterparty_name'] as String,
+    merchantName: json['merchant_name'] == null ? null : json['merchant_name'] as String,
     counterpartyIbanMasked: json['counterparty_iban_masked'] == null
         ? null
         : json['counterparty_iban_masked'] as String,
@@ -1323,6 +1354,9 @@ class Transaction {
   final int amountMinor;
   final String currency;
   final String? counterpartyName;
+
+  /// Readable form of counterparty_name for display; missing when it would be the same
+  final String? merchantName;
   final String? counterpartyIbanMasked;
 
   /// API path of the recognised merchant's logo (an .svg path is a brand mark)
@@ -1358,6 +1392,7 @@ class Transaction {
     'amount_minor': amountMinor,
     'currency': currency,
     if (counterpartyName != null) 'counterparty_name': counterpartyName!,
+    if (merchantName != null) 'merchant_name': merchantName!,
     if (counterpartyIbanMasked != null) 'counterparty_iban_masked': counterpartyIbanMasked!,
     if (merchantLogo != null) 'merchant_logo': merchantLogo!,
     if (remittanceInfo != null) 'remittance_info': remittanceInfo!,
@@ -2598,6 +2633,25 @@ class CashflowForecast {
     'free_to_spend_minor': freeToSpendMinor,
     'upcoming_obligations': upcomingObligations.map((v) => v.toJson()).toList(),
     'upcoming_income': upcomingIncome.map((v) => v.toJson()).toList(),
+  };
+}
+
+class ViewForecast {
+  const ViewForecast({required this.forecast, required this.missingCurrencies});
+
+  factory ViewForecast.fromJson(Map<String, dynamic> json) => ViewForecast(
+    forecast: CashflowForecast.fromJson(json['forecast'] as Map<String, dynamic>),
+    missingCurrencies: (json['missing_currencies'] as List).map((v) => v as String).toList(),
+  );
+
+  final CashflowForecast forecast;
+
+  /// Currencies without an exchange rate; their amounts are missing in the forecast
+  final List<String> missingCurrencies;
+
+  Map<String, dynamic> toJson() => {
+    'forecast': forecast.toJson(),
+    'missing_currencies': missingCurrencies.map((v) => v).toList(),
   };
 }
 
@@ -5579,6 +5633,7 @@ class GetAuthStatusResponse {
     required this.demoMode,
     required this.demoSandbox,
     required this.demoHideBadge,
+    this.oidc,
   });
 
   factory GetAuthStatusResponse.fromJson(Map<String, dynamic> json) => GetAuthStatusResponse(
@@ -5590,6 +5645,7 @@ class GetAuthStatusResponse {
     demoMode: json['demo_mode'] as bool,
     demoSandbox: json['demo_sandbox'] as bool,
     demoHideBadge: json['demo_hide_badge'] as bool,
+    oidc: json['oidc'] == null ? null : GetAuthStatusResponseOidc.fromJson(json['oidc'] as Map<String, dynamic>),
   );
 
   final bool initialized;
@@ -5609,6 +5665,9 @@ class GetAuthStatusResponse {
   final bool demoSandbox;
   final bool demoHideBadge;
 
+  /// Set when the server offers sign-in with an identity provider
+  final GetAuthStatusResponseOidc? oidc;
+
   Map<String, dynamic> toJson() => {
     'initialized': initialized,
     'registration_enabled': registrationEnabled,
@@ -5618,7 +5677,29 @@ class GetAuthStatusResponse {
     'demo_mode': demoMode,
     'demo_sandbox': demoSandbox,
     'demo_hide_badge': demoHideBadge,
+    if (oidc != null) 'oidc': oidc!.toJson(),
   };
+}
+
+class ConnectOIDCRequest {
+  const ConnectOIDCRequest({required this.password});
+
+  factory ConnectOIDCRequest.fromJson(Map<String, dynamic> json) =>
+      ConnectOIDCRequest(password: json['password'] as String);
+
+  final String password;
+
+  Map<String, dynamic> toJson() => {'password': password};
+}
+
+class ConnectOIDCResponse {
+  const ConnectOIDCResponse({required this.url});
+
+  factory ConnectOIDCResponse.fromJson(Map<String, dynamic> json) => ConnectOIDCResponse(url: json['url'] as String);
+
+  final String url;
+
+  Map<String, dynamic> toJson() => {'url': url};
 }
 
 class RegisterRequest {
@@ -6899,4 +6980,19 @@ class McpJsonRpcResponse {
     if (result != null) 'result': result!,
     if (error != null) 'error': error!,
   };
+}
+
+/// Set when the server offers sign-in with an identity provider
+class GetAuthStatusResponseOidc {
+  const GetAuthStatusResponseOidc({required this.name, required this.loginUrl});
+
+  factory GetAuthStatusResponseOidc.fromJson(Map<String, dynamic> json) =>
+      GetAuthStatusResponseOidc(name: json['name'] as String, loginUrl: json['login_url'] as String);
+
+  final String name;
+
+  /// Open in the browser; it leads to the provider and back
+  final String loginUrl;
+
+  Map<String, dynamic> toJson() => {'name': name, 'login_url': loginUrl};
 }

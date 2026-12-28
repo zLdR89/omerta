@@ -38,7 +38,7 @@ export function ContractFromTxModal({
 
   useEffect(() => {
     if (!tx) return;
-    setName(tx.counterparty_name || '');
+    setName(tx.merchant_name || tx.counterparty_name || '');
     setError('');
     setPicked(new Set([tx.id]));
     setCandidates([]);

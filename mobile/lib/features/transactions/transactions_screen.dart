@@ -27,8 +27,8 @@ import '../../ui/glass.dart';
 import '../../ui/sheets.dart';
 import '../../ui/top_bar.dart';
 import '../../ui/tx_icon.dart';
-import 'ai_review_sheet.dart';
 import 'categorize_sheet.dart';
+import 'open_merchants_sheet.dart';
 import 'transaction_detail.dart';
 import 'tx_common.dart';
 
@@ -455,7 +455,7 @@ class _TxListState extends ConsumerState<_TxList> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: _AiBanner(count: uncategorized),
+                        child: _OpenMerchantsBanner(count: uncategorized),
                       ),
                     ),
                   SliverToBoxAdapter(child: SizedBox(height: bottom + 24)),
@@ -1232,22 +1232,22 @@ class _SwipeBg extends StatelessWidget {
   );
 }
 
-class _AiBanner extends StatelessWidget {
-  const _AiBanner({required this.count});
+class _OpenMerchantsBanner extends StatelessWidget {
+  const _OpenMerchantsBanner({required this.count});
   final int count;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     return GlassCard(
-      onTap: () => showAiReviewSheet(context),
+      onTap: () => showOpenMerchantsSheet(context),
       child: Row(
         children: [
           Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(color: context.tokens.brassFill, borderRadius: BorderRadius.circular(12)),
-            child: Icon(Icons.auto_awesome_rounded, color: context.colors.primary, size: 20),
+            child: Icon(Icons.storefront_outlined, color: context.colors.primary, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1261,7 +1261,7 @@ class _AiBanner extends StatelessWidget {
           ),
           FilledButton(
             style: FilledButton.styleFrom(minimumSize: const Size(44, 40)),
-            onPressed: () => showAiReviewSheet(context),
+            onPressed: () => showOpenMerchantsSheet(context),
             child: Text(l.review),
           ),
         ],

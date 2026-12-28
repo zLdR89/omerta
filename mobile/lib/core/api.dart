@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/generated/client.dart';
 import '../api/transport.dart';
 import 'app_info.dart';
+import 'bundled_demo.dart';
 import 'session.dart';
 
 /// Forwards to [inner] and reports revoked/invalid tokens (HTTP 401).
@@ -50,7 +51,9 @@ final transportFactoryProvider = Provider<ApiTransport Function(Uri baseUrl, Str
 final apiProvider = Provider<OmertaApi?>((ref) {
   final session = ref.watch(sessionProvider);
   if (session == null) return null;
-  final transport = ref.watch(transportFactoryProvider)(session.baseUrl, session.token);
+  final transport = session == bundledDemoSession
+      ? bundledDemo!
+      : ref.watch(transportFactoryProvider)(session.baseUrl, session.token);
   return OmertaApi(
     SessionAwareTransport(transport, () {
       // The device was revoked on the server (or the demo was reset): forget it.

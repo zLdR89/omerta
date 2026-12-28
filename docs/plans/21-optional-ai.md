@@ -42,8 +42,8 @@ and how often it helps.
 
 - Hint "Is this really a contract?" for doubtful detections
 - Monthly review in words. It would send monthly totals to the model, so it is off by default
-- Clean merchant names with rules instead of AI
-- Merchants without a category and Ask Omerta in the app
+- [x] Clean merchant names with rules instead of AI
+- [x] Merchants without a category and Ask Omerta in the app
 
 ## Not planned
 

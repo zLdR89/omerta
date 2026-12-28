@@ -1,0 +1,1 @@
+finance,budget,self-hosted,open source,banking,contracts,subscriptions,portfolio,privacy,homelab

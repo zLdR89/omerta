@@ -1273,7 +1273,7 @@ func seedPersonalTransactions(
 	}{
 		{"REWE City Express", "POS Purchase Card 4821", 3490, 1, acctGiro, alexID},
 		{"Shell Mobility Hub", "Fuel & Wash Station 081", 6120, 2, acctGiro, alexID},
-		{"Cafe Espresso Bar", "Cappuccino & Croissant", 1180, 3, acctVisa, samID},
+		{"SumUp  *CAFE ESPRESSO BAR", "Cappuccino & Croissant", 1180, 3, acctVisa, samID},
 		{"IKEA Einrichtungshaus", "Home Storage Boxes", 7850, 4, acctVisa, householdID},
 		{"DB Vertrieb GmbH", "City Ticket Single", 1450, 5, acctGiro, alexID},
 		{"Apotheke Nordstern", "Prescription Copay", 1640, 6, acctGiro, samID},
@@ -1992,7 +1992,7 @@ func seedDemoDevices(ctx context.Context, st *store.Store, userID, personalWSID 
 		Name:        "Demo Phone",
 		Platform:    "ios",
 		Model:       "iPhone",
-		AppVersion:  "0.6.0",
+		AppVersion:  "1.0.0",
 		TokenHash:   auth.HashToken(raw),
 		TokenPrefix: raw[:12],
 		LastSeenAt:  &lastSeen,

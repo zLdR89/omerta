@@ -52,7 +52,7 @@
     "name": "Fixture",
     "platform": "android",
     "model": "Test",
-    "app_version": "0.6.0",
+    "app_version": "1.0.0",
     "token_prefix": "omrd_AFJ-X7o",
     "has_biometric_key": false,
     "last_seen_at": "2026-12-18T04:38:12.985303688Z",
@@ -64,7 +64,7 @@
     "name": "Demo Phone",
     "platform": "ios",
     "model": "iPhone",
-    "app_version": "0.6.0",
+    "app_version": "1.0.0",
     "token_prefix": "omrd_7fb3310",
     "has_biometric_key": false,
     "last_seen_at": "2026-12-18T10:00:00Z",
@@ -583,7 +583,8 @@
     "booking_date": "2026-12-15T12:00:00Z",
     "amount_minor": -1180,
     "currency": "EUR",
-    "counterparty_name": "Cafe Espresso Bar",
+    "counterparty_name": "SumUp  *CAFE ESPRESSO BAR",
+    "merchant_name": "Cafe Espresso Bar",
     "remittance_info": "Cappuccino & Croissant",
     "status": "booked",
     "person_id": "68fa9012-cbc3-56f4-b99f-431aef436a79",
@@ -8396,7 +8397,8 @@
      "booking_date": "2026-12-15T12:00:00Z",
      "amount_minor": -1180,
      "currency": "EUR",
-     "counterparty_name": "Cafe Espresso Bar",
+     "counterparty_name": "SumUp  *CAFE ESPRESSO BAR",
+     "merchant_name": "Cafe Espresso Bar",
      "remittance_info": "Cappuccino & Croissant",
      "status": "booked",
      "person_id": "68fa9012-cbc3-56f4-b99f-431aef436a79",
@@ -11584,5 +11586,120 @@
     }
    }
   ]
+ },
+ "GET /api/v1/admin/ai": {
+  "source": "environment",
+  "provider": "openai_compatible",
+  "base_url": "http://demo-ai.invalid/v1",
+  "model": "omerta-demo-classifier",
+  "has_api_key": true,
+  "pii_mode": "strict",
+  "category_prompt": "",
+  "default_category_prompt": "You are a financial transaction classifier."
+ },
+ "GET /api/v1/views/fc72fc04-7f8f-5228-bca3-3249de24071b/forecast": {
+  "forecast": {
+   "currency": "EUR",
+   "horizon_days": 30,
+   "current_balance_minor": 13487721,
+   "upcoming_fixed_minor": 194783,
+   "free_to_spend_minor": 13292938,
+   "upcoming_obligations": [
+    {
+     "contract_id": "037b0f84-257c-52e0-8c14-86aacbd5d755",
+     "provider_name": "Nordhaus Immobilien GmbH",
+     "due_date": "2026-12-23T12:00:00Z",
+     "amount_minor": 135000,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "d544ac5d-f495-56c8-8b65-367d7d8f2ec3",
+     "provider_name": "Hetzner Online GmbH",
+     "due_date": "2026-12-24T12:00:00Z",
+     "amount_minor": 18900,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "ddc66b39-1e15-5d8b-93ea-e62af7d96709",
+     "provider_name": "Nordstrom Energie AG",
+     "due_date": "2026-12-26T12:00:00Z",
+     "amount_minor": 9800,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "441b0cb6-3321-5e4b-8d6a-12acc2e4367d",
+     "provider_name": "StreamBox Media",
+     "due_date": "2026-12-27T12:00:00Z",
+     "amount_minor": 1799,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "317b0992-98d6-5e1b-9fa3-61f0bb6f65cd",
+     "provider_name": "GitHub Inc.",
+     "due_date": "2026-12-28T12:00:00Z",
+     "amount_minor": 9600,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "a71017b5-4e71-5597-8e9f-7ef9ecad18c9",
+     "provider_name": "Glasfaser Nord Telecom",
+     "due_date": "2026-12-29T12:00:00Z",
+     "amount_minor": 4499,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "93deabc2-aabc-540d-b333-bf944eff439d",
+     "provider_name": "Mobilfunk Plus",
+     "due_date": "2027-01-01T12:00:00Z",
+     "amount_minor": 2499,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "904d62ae-cc5a-5a03-a3b6-ced0f6967c5a",
+     "provider_name": "VaultCloud EU",
+     "due_date": "2027-01-03T12:00:00Z",
+     "amount_minor": 999,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "7ea410c3-131f-5cfb-98d4-99efadff63ae",
+     "provider_name": "FitPulse Fitness GmbH",
+     "due_date": "2027-01-06T12:00:00Z",
+     "amount_minor": 4480,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "364e8fe5-6e08-5173-99a9-32039326c3b3",
+     "provider_name": "MusicWave Audio",
+     "due_date": "2027-01-09T12:00:00Z",
+     "amount_minor": 1699,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "af11e95f-1f6b-567b-8775-995a95db4393",
+     "provider_name": "Rundfunk Beitragsservice",
+     "due_date": "2027-01-15T12:00:00Z",
+     "amount_minor": 5508,
+     "currency": "EUR"
+    }
+   ],
+   "upcoming_income": [
+    {
+     "contract_id": "2b580cb6-f6f5-5039-880c-a1ca4efabfe6",
+     "provider_name": "Helios Software Systems GmbH",
+     "due_date": "2027-01-01T12:00:00Z",
+     "amount_minor": 425000,
+     "currency": "EUR"
+    },
+    {
+     "contract_id": "238521e8-3edc-5d77-9235-f7102c9757e3",
+     "provider_name": "Vektor Design Lab GmbH",
+     "due_date": "2027-01-02T12:00:00Z",
+     "amount_minor": 315000,
+     "currency": "EUR"
+    }
+   ]
+  },
+  "missing_currencies": []
  }
 }

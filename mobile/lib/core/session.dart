@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bundled_demo.dart';
 import 'storage.dart';
 
 /// One paired Omerta server. The data model is keyed by [serverId] so a later
@@ -82,9 +83,16 @@ class SessionController extends Notifier<ServerSession?> {
     state = session;
   }
 
+  /// The demo inside the app is not stored: the next start asks for a server again.
+  Future<void> startDemo() async {
+    await startBundledDemo();
+    state = bundledDemoSession;
+  }
+
   /// Forget the server locally (token revoked, unpaired or user sign-out).
   Future<void> clear() async {
     await ref.read(secureStoreProvider).delete(_sessionKey);
     state = null;
+    endBundledDemo();
   }
 }

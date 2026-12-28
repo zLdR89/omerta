@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_info.dart';
 import '../../core/pairing.dart';
+import '../../core/session.dart';
 import '../../theme/omerta_theme.dart';
 import '../../ui/brand_mark.dart';
 import '../../ui/common.dart';
@@ -39,19 +40,10 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   Future<void> _demo() async {
     final l = context.l10n;
-    var url = AppInfo.demoUrl;
-    if (url.isEmpty) {
-      final entered = await _askDemoUrl();
-      if (entered == null || !mounted) return;
-      url = entered;
-    }
-    final server = normalizeServerUrl(url);
-    if (server == null) {
-      toast(context, l.setupServerInvalid);
-      return;
-    }
+    final server = normalizeServerUrl(AppInfo.demoUrl);
     setState(() => _demoBusy = true);
     try {
+      if (server == null) return await ref.read(sessionProvider.notifier).startDemo();
       await ref
           .read(pairingServiceProvider)
           .pairDemo(server: server, deviceName: AppInfo.deviceName, keyPrompt: l.setupKeyPrompt);
@@ -60,36 +52,6 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     } finally {
       if (mounted) setState(() => _demoBusy = false);
     }
-  }
-
-  Future<String?> _askDemoUrl() {
-    final c = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ctx.l10n.setupDemoTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(ctx.l10n.setupDemoUrlHint, style: ctx.text.bodySmall),
-            const SizedBox(height: 12),
-            TextField(
-              controller: c,
-              autofocus: true,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              textInputAction: TextInputAction.go,
-              onSubmitted: (v) => Navigator.pop(ctx, v),
-              decoration: InputDecoration(labelText: ctx.l10n.setupServerLabel, hintText: 'demo.example.org'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(ctx.l10n.setupDemoStart)),
-        ],
-      ),
-    );
   }
 
   @override

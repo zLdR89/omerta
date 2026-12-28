@@ -31,7 +31,7 @@
 - Dashboard lists every account of the active workspace with current balance.
 - One brand look on both platforms, platform-adaptive behavior: iOS back swipe, sheets with detents, context menus, haptics, collapsing large titles; Android predictive back, Material ripple. Dark + light from day one.
 - Adaptive layouts from the start: phone, tablet/iPad, portrait + landscape (window size classes compact/medium/expanded).
-- Demo mode: "Try demo" connects to public sandbox demo (also used for App Store review).
+- Demo mode: "Try the demo" opens the demo inside the app (also used for App Store review).
 - Offline: not required; no local cache in MVP.
 - Not in MVP: home widgets, share extension.
 - Dark mode default, brandkit tokens (`zldr-brandkit/targets/flutter`, vendored).
@@ -77,12 +77,15 @@ Milestones 1-5 implemented; milestone 6 (store release) is next.
 **5. CI (done).** Job `mobile` in CI: fonts (checksum-pinned), generator drift, `dart format`, `flutter analyze`, unit + widget + golden tests (phone/tablet x dark/light, iOS/Android shells), `flutter build apk --debug`. iOS build is documented in `mobile/README.md` and runs on the maintainer's Mac.
 
 **Open points**
-- Parity with the web first: AI provider form, merchants without a category, Ask Omerta (Plans 19 to 21).
-- iOS: first build, signing (team, provisioning profiles) and a real-device run on the maintainer's Mac; verify Face ID prompt texts and the Secure Enclave key path.
-- Store accounts (Apple Developer, Google Play Console) and the Play upload key (`android/key.properties`, not in the repo); store listings, privacy labels, screenshots.
-- "Try demo" and App Store review: there is no hosted server demo (Plan 10). Decide between the bundled in-memory demo (`mobile/lib/core/demo_transport.dart`) and a temporary server for the review; builds pass a URL via `--dart-define=OMERTA_DEMO_URL=…`, otherwise the app asks for a URL.
-- Real-device checks: biometric elevation end to end on Android (StrongBox/TEE) and iOS, Enable Banking redirect back into the app on both platforms, FinTS decoupled TAN flow against a real bank.
-- Android `FLAG_SECURE` blocks screenshots and screen recording; store screenshots need a debug-only switch or emulator captures.
-- Brandkit upstream: the vendored files import `package:material_ui` (Flutter 3.50 split Material out of the SDK); fold that change back into the brandkit Flutter target.
-- Golden tests are Linux-only by design (font rendering); regenerate on Linux after UI changes.
-- Remote push stays deferred (section 6).
+- [x] Parity with the web: AI provider form, merchants without a category, Ask Omerta.
+- [x] Android release build (AAB and APK) on Linux.
+- [x] "Try the demo" runs inside the app, so store review needs no server.
+- [x] Store texts, privacy answers, review notes and screenshots prepared ([store release](../app-store-release.md)).
+- [x] The diagnostics upload of the Android QR scanner (Google ML Kit) is removed.
+- [ ] Decide the publisher first: Google wants an organization account for finance apps, Apple may refuse ([details](../app-store-release.md)).
+- [ ] iOS: first build, signing (team, provisioning profiles) and a real-device run on the maintainer's Mac; verify Face ID prompt texts and the Secure Enclave key path.
+- [ ] Play upload key (`android/key.properties`, not in the repo), privacy policy online, feature graphic.
+- [ ] Real-device checks: QR scanner, biometric elevation end to end on Android (StrongBox/TEE) and iOS, Enable Banking redirect back into the app on both platforms, FinTS decoupled TAN flow against a real bank.
+- [ ] Brandkit upstream: the vendored files import `package:material_ui` (Flutter 3.50 split Material out of the SDK); fold that change back into the brandkit Flutter target.
+
+Golden tests are Linux-only by design (font rendering). Remote push stays deferred (section 6).

@@ -93,6 +93,36 @@ func TestOpenAPIRoutesMatchSpec(t *testing.T) {
 	}
 }
 
+// A reference to a schema that does not exist breaks generators and comparisons of the contract.
+func TestOpenAPIReferencesResolve(t *testing.T) {
+	doc := loadOpenAPI(t)
+	var walk func(where string, v any)
+	walk = func(where string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if ref, ok := x["$ref"].(string); ok {
+				name, isSchema := strings.CutPrefix(ref, "#/components/schemas/")
+				if _, found := doc.Components.Schemas[name]; isSchema && !found {
+					t.Errorf("%s: %s does not exist", where, ref)
+				}
+			}
+			for k, c := range x {
+				walk(where+"/"+k, c)
+			}
+		case []any:
+			for _, c := range x {
+				walk(where, c)
+			}
+		}
+	}
+	for path, item := range doc.Paths {
+		walk(path, item)
+	}
+	for name, schema := range doc.Components.Schemas {
+		walk(name, schema)
+	}
+}
+
 var operationIDPattern = regexp.MustCompile(`^[a-z][A-Za-z0-9]+$`)
 
 func TestOpenAPIOperationIDsAndResponses(t *testing.T) {
@@ -121,7 +151,8 @@ func TestOpenAPIOperationIDsAndResponses(t *testing.T) {
 				t.Errorf("%s: response %s has no description", key, code)
 			}
 		}
-		if !has2xx {
+		_, redirects := responses["302"]
+		if !has2xx && !redirects {
 			t.Errorf("%s: no 2xx response documented", key)
 		}
 
@@ -204,6 +235,8 @@ func TestOpenAPIResponsesMatchDemoData(t *testing.T) {
 	}
 	skip := map[string]bool{
 		"GET /api/v1/connections/enable-banking/callback":                        true, // browser redirect, not JSON
+		"GET /api/v1/auth/oidc/login":                                            true, // browser redirect
+		"GET /api/v1/auth/oidc/callback":                                         true, // browser redirect
 		"GET /api/v1/workspaces/{workspaceId}/export/transactions.csv":           true, // text/csv
 		"GET /api/v1/workspaces/{workspaceId}/connections/enable-banking/aspsps": true, // needs a configured app outside sandbox
 		"GET /api/v1/bank-logos/{key}":                                           true, // binary image

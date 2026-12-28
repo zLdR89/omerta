@@ -117,12 +117,31 @@ class DemoApiTransport implements ApiTransport {
     }
     if (upper == 'POST' && RegExp(r'^/api/v1/workspaces/[^/]+/transactions/suggest-categories$').hasMatch(path)) {
       final limit = body is Map ? (body['limit'] as int? ?? 20) : 20;
-      final open = _demoTransactions.where(
-        (t) => t['category_id'] == null && t['is_internal_transfer'] != true && t['duplicate_of'] == null,
-      );
       return _json({
-        'suggestions': [for (final t in open.take(limit)) _suggestion(t)],
+        'suggestions': [for (final t in _openBookings.take(limit)) _suggestion(t)],
       });
+    }
+
+    if (upper == 'GET' && RegExp(r'^/api/v1/workspaces/[^/]+/merchants/uncategorized$').hasMatch(path)) {
+      return _json({'merchants': _openMerchants(), 'unnamed_bookings': 0});
+    }
+    if (upper == 'POST' &&
+        RegExp(r'^/api/v1/workspaces/[^/]+/merchants/suggest-categories$').hasMatch(path) &&
+        body is Map) {
+      final keys = (body['keys'] as List).toSet();
+      return _json({
+        'suggestions': [
+          for (final t in _openBookings)
+            if (keys.remove(_merchantKey(t)))
+              {
+                'key': _merchantKey(t),
+                for (final f in ['category_id', 'category_name']) f: _suggestion(t)[f],
+              },
+        ],
+      });
+    }
+    if (upper == 'POST' && RegExp(r'^/api/v1/workspaces/[^/]+/ask$').hasMatch(path) && body is Map) {
+      return _json(_answerQuestion(body['question'] as String, preview: body['preview'] == true));
     }
 
     if (upper == 'POST' && RegExp(r'^/api/v1/workspaces/[^/]+/rules/apply$').hasMatch(path)) {
@@ -144,6 +163,13 @@ class DemoApiTransport implements ApiTransport {
       final list = _fixtureList('GET /api/v1/workspaces/ws-demo/transactions', 'transactions');
       for (final item in list) {
         if (item['id'] == id) {
+          final category = body['category_id'];
+          if (category is String && category.isNotEmpty) {
+            // Like the server's merchant memory: open bookings of the merchant follow.
+            for (final t in _openBookings.where((t) => _merchantKey(t) == _merchantKey(item)).toList()) {
+              t['category_id'] = category;
+            }
+          }
           for (final entry in body.entries) {
             if (entry.value != null) {
               item[entry.key.toString()] = entry.value == '' ? null : entry.value;
@@ -359,6 +385,144 @@ class DemoApiTransport implements ApiTransport {
 
   List<Map<String, Object?>> get _demoTransactions =>
       _fixtureList('GET /api/v1/workspaces/ws-demo/transactions', 'transactions');
+
+  Iterable<Map<String, Object?>> get _openBookings => _demoTransactions.where(
+    (t) => t['category_id'] == null && t['is_internal_transfer'] != true && t['duplicate_of'] == null,
+  );
+
+  static String _merchantKey(Map<String, Object?> t) => (t['counterparty_name'] as String? ?? '').toLowerCase();
+
+  List<Map<String, Object?>> _openMerchants() {
+    final byKey = <String, Map<String, Object?>>{};
+    for (final t in _openBookings) {
+      final m = byKey.putIfAbsent(
+        _merchantKey(t),
+        () => {
+          'key': _merchantKey(t),
+          'name': t['counterparty_name'],
+          'money_in': (t['amount_minor'] as num) > 0,
+          'bookings': 0,
+          'transaction_id': t['id'],
+          'ai_withheld': false,
+        },
+      );
+      m['bookings'] = (m['bookings']! as int) + 1;
+    }
+    return byKey.values.toList()..sort((a, b) => (b['bookings']! as int).compareTo(a['bookings']! as int));
+  }
+
+  static String _firstMatch(String text, List<(String, String)> rules) =>
+      rules.where((r) => RegExp(r.$1).hasMatch(text)).firstOrNull?.$2 ?? '';
+
+  /// Stands in for model and server: a few words of the question decide, the sums are computed
+  /// from the demo's bookings. Other questions are answered with "not understood".
+  Map<String, Object?> _answerQuestion(String question, {required bool preview}) {
+    final sent = {
+      'system': 'Translate the question into one query. Answer with JSON only.',
+      'message': jsonEncode({'current_month': '2026-12', 'question': question}),
+      'question': question,
+    };
+    if (preview) return {'sent': sent};
+    final q = question.toLowerCase();
+    final kind = _firstMatch(q, [
+      ('abo|vertr|subscription|contract', 'contracts'),
+      ('konten|kontostand|accounts|balance', 'balance'),
+      ('verdient|einnahmen|earn|income', 'income'),
+      ('ausgegeben|ausgaben|gebe ich|spend|spent|expenses', 'spending'),
+    ]);
+    if (kind.isEmpty) return {'sent': sent, 'understood': false};
+    final period = _firstMatch(q, [
+      ('letzten monat|last month', 'last_month'),
+      ('monat|month', 'this_month'),
+      ('dieses jahr|this year', 'this_year'),
+      ('', 'all'),
+    ]);
+    final category = _firstMatch(q, [('lebensmittel|groceries', 'Groceries'), ('restaurant|dining', 'Dining')]);
+    final groupBy = kind == 'spending' && RegExp('wofür|what do i spend').hasMatch(q) ? 'category' : '';
+
+    Map<String, Object?> line(int amount, int count, [String? label]) => {
+      'label': ?label,
+      'currency': 'EUR',
+      'amount_minor': amount,
+      'count': count,
+    };
+    int sum(Iterable<Map<String, Object?>> rows, String field) =>
+        rows.fold(0, (total, r) => total + ((r[field] as num?)?.toInt() ?? 0));
+
+    var rows = const <Map<String, Object?>>[];
+    final List<Map<String, Object?>> totals;
+    var groups = <Map<String, Object?>>[];
+    if (kind == 'balance') {
+      final accounts = _fixtureList(
+        'GET /api/v1/workspaces/ws-demo/accounts',
+        'accounts',
+      ).where((a) => a['currency'] == 'EUR').toList();
+      totals = [line(sum(accounts, 'balance_minor'), accounts.length)];
+      groups = [for (final a in accounts) line((a['balance_minor'] as num).toInt(), 1, a['name'] as String?)];
+    } else if (kind == 'contracts') {
+      const months = {'monthly': 1, 'quarterly': 3, 'yearly': 12};
+      final contracts = _fixtureList(
+        'GET /api/v1/workspaces/ws-demo/contracts',
+        'contracts',
+      ).where((c) => c['status'] == 'active' && c['kind'] != 'income' && months.containsKey(c['interval']));
+      groups = [
+        for (final c in contracts)
+          line((c['amount_minor'] as num).toInt().abs() ~/ months[c['interval']]!, 1, c['name'] as String?),
+      ]..sort((a, b) => (b['amount_minor']! as int).compareTo(a['amount_minor']! as int));
+      totals = [line(sum(groups, 'amount_minor'), groups.length)];
+    } else {
+      final start = switch (period) {
+        'last_month' => '2026-11',
+        'this_month' => '2026-12',
+        'this_year' => '2026',
+        _ => '',
+      };
+      final names = {
+        for (final c in _fixtureList('GET /api/v1/workspaces/ws-demo/categories', 'categories')) c['id']: c['name'],
+      };
+      rows = _demoTransactions
+          .where(
+            (t) =>
+                t['is_internal_transfer'] != true &&
+                t['duplicate_of'] == null &&
+                t['currency'] == 'EUR' &&
+                ((t['amount_minor'] as num) > 0) == (kind == 'income') &&
+                (t['booking_date'] as String).startsWith(start) &&
+                (category.isEmpty || names[t['category_id']] == category),
+          )
+          .toList();
+      totals = rows.isEmpty ? [] : [line(sum(rows, 'amount_minor').abs(), rows.length)];
+      if (groupBy.isNotEmpty) {
+        final byName = <Object?, List<Map<String, Object?>>>{};
+        for (final t in rows) {
+          byName.putIfAbsent(names[t['category_id']], () => []).add(t);
+        }
+        groups = [
+          for (final e in byName.entries) line(sum(e.value, 'amount_minor').abs(), e.value.length, e.key as String?),
+        ]..sort((a, b) => (b['amount_minor']! as int).compareTo(a['amount_minor']! as int));
+      }
+    }
+    return {
+      'sent': sent,
+      'understood': true,
+      'answer': {
+        'query': {'kind': kind, 'period': period, 'category': category, 'merchant': '', 'group_by': groupBy},
+        'totals': totals,
+        'groups': groups,
+        'bookings': [
+          for (final t in rows.take(50))
+            {
+              'id': t['id'],
+              'date': t['booking_date'],
+              'name': t['counterparty_name'] ?? '',
+              'amount_minor': t['amount_minor'],
+              'currency': t['currency'],
+            },
+        ],
+        'booking_count': rows.length,
+      },
+    };
+  }
 
   /// Same idea as the server's demo classifier (`internal/demo/sandbox.go`).
   static final _demoCategories = <(RegExp, String)>[

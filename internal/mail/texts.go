@@ -52,9 +52,10 @@ const (
 	NoticeDevicePaired    = "device_paired"
 	NoticePasswordChanged = "password_changed"
 	NoticeRemoved         = "removed"
+	NoticeSSOConnected    = "sso_connected"
 )
 
-// Notice is a security notice; detail is a device or workspace name.
+// Notice is a security notice; detail is a device, workspace or provider name.
 func Notice(lang, kind, detail string) (subject, body string) {
 	detail = oneLine(detail)
 	switch kind {
@@ -68,6 +69,11 @@ func Notice(lang, kind, detail string) (subject, body string) {
 		body = pick(lang,
 			"Dein Passwort wurde geändert, andere Browser-Sitzungen sind beendet. Warst du das nicht, wende dich an den Admin deines Servers.",
 			"Your password was changed and other browser sessions have ended. If this was not you, contact the admin of your server.")
+	case NoticeSSOConnected:
+		subject = pick(lang, "Neue Anmeldung mit Omerta verbunden", "New sign-in connected to Omerta")
+		body = fmt.Sprintf(pick(lang,
+			"Mit „%s“ kann man sich jetzt bei deinem Omerta-Konto anmelden. Warst du das nicht, trenne es unter Einstellungen → Konto und ändere dein Passwort.",
+			"\"%s\" can now sign in to your Omerta account. If this was not you, disconnect it under Settings → Account and change your password."), detail)
 	case NoticeRemoved:
 		subject = pick(lang, "Du bist nicht mehr Mitglied eines Omerta-Bereichs", "You are no longer a member of an Omerta workspace")
 		body = fmt.Sprintf(pick(lang,

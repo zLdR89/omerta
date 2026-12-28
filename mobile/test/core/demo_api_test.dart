@@ -48,6 +48,40 @@ void main() {
       expect(r.suggestions, isNotEmpty);
       return r;
     },
+    'AI settings': () => api.getAISettings(),
+    'merchants without a category': () async {
+      final open = (await api.listOpenMerchants(ws)).merchants;
+      expect(open, isNotEmpty);
+      final r = await api.suggestMerchantCategories(ws, body: SuggestMerchantCategoriesRequest(keys: [open.first.key]));
+      expect(r.suggestions.single.key, open.first.key);
+      await api.updateTransaction(
+        ws,
+        open.first.transactionId,
+        body: TransactionUpdateRequest(categoryId: r.suggestions.single.categoryId),
+      );
+      expect((await api.listOpenMerchants(ws)).merchants, hasLength(open.length - 1));
+      return r;
+    },
+    'questions': () async {
+      Future<AskResponse> ask(String q, {bool preview = false}) => api.askOmerta(
+        ws,
+        body: AskRequest(question: q, preview: preview),
+      );
+      expect((await ask('Welche Abos habe ich?', preview: true)).answer, isNull);
+      for (final q in [
+        'What do I spend the most on this year?',
+        'Wie viel habe ich letzten Monat für Lebensmittel ausgegeben?',
+        'Welche Abos habe ich?',
+        'How much money is in my accounts?',
+      ]) {
+        final a = (await ask(q)).answer!;
+        expect(a.totals.single.amountMinor, greaterThan(0), reason: q);
+      }
+      return ask('How is the weather?').then((r) {
+        expect(r.understood, isFalse);
+        return r;
+      });
+    },
     'apply rules': () => api.applyRules(ws),
     'detect contracts': () => api.detectContracts(ws),
     'elevation challenge': () => api.createElevationChallenge(),
