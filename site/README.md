@@ -30,6 +30,8 @@ All links are injected at build time with clean defaults, so forks and mirrors w
 | `VITE_DOCS_URL` | `<repo>/blob/main/docs/quickstart.md` | Quickstart guide links |
 | `VITE_KOFI_URL` | `https://ko-fi.com/RedleZ` | Ko-fi button in the support section |
 | `VITE_SPONSORS_URL` | `https://github.com/sponsors/zLdR89` | GitHub Sponsors button in the support section |
+| `VITE_IMPRINT_NAME`, `_STREET`, `_CITY`, `_EMAIL` | _(empty)_ | Legal details of the site operator. Set all four to build `imprint.html` and link it in the footer; without them there is no imprint |
+| `VITE_IMPRINT_VAT_ID` | _(empty)_ | Optional VAT ID on the imprint |
 | `VITE_SITE_URL` | _(empty)_ | Optional absolute site URL for `<link rel="canonical">` and absolute OpenGraph image URLs |
 
 ```bash

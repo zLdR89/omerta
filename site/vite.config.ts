@@ -63,9 +63,42 @@ function renderIcon(name: string, className: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" class="${escapeAttr(className)}">${children}</svg>`;
 }
 
+interface Imprint {
+  name: string;
+  street: string;
+  city: string;
+  email: string;
+  vatId: string;
+}
+
+/**
+ * The operator's legal details come from the environment only, so the repository holds no personal data
+ * and forks never publish someone else's imprint. Returns null when unset; a partial setup is an error.
+ */
+function readImprint(env: Record<string, string>): Imprint | null {
+  const read = (key: string) => (env[`VITE_IMPRINT_${key}`] ?? "").trim();
+  const imprint: Imprint = {
+    name: read("NAME"),
+    street: read("STREET"),
+    city: read("CITY"),
+    email: read("EMAIL"),
+    vatId: read("VAT_ID"),
+  };
+  const { vatId, ...required } = imprint;
+  const missing = Object.entries(required).filter(([, value]) => !value);
+  if (missing.length === Object.keys(required).length && !vatId) return null;
+  if (missing.length > 0) {
+    throw new Error(
+      `Incomplete imprint, also set: ${missing.map(([key]) => `VITE_IMPRINT_${key.toUpperCase()}`).join(", ")}`,
+    );
+  }
+  return imprint;
+}
+
 function siteHtmlPlugin(
   replacements: Record<string, string>,
   canonicalTag: string,
+  imprint: Imprint | null,
 ): Plugin {
   return {
     name: "omerta-site-html",
@@ -78,6 +111,18 @@ function siteHtmlPlugin(
             renderIcon(name, className ?? "h-5 w-5"),
         );
         out = out.replace("<!--%%CANONICAL_TAG%%-->", canonicalTag);
+        out = out.replace(
+          "<!--%%IMPRINT_LINK%%-->",
+          imprint
+            ? '<li><a class="text-link hover:text-foreground" href="./imprint.html">Imprint</a></li>'
+            : "",
+        );
+        out = out.replace(
+          "<!--%%IMPRINT_VAT%%-->",
+          imprint?.vatId
+            ? `<div><dt class="text-xs font-semibold tracking-wider text-primary uppercase">USt-IdNr. / VAT ID</dt><dd class="mt-2">${escapeAttr(imprint.vatId)}</dd></div>`
+            : "",
+        );
         for (const [key, value] of Object.entries(replacements)) {
           out = out.split(`%%${key}%%`).join(escapeAttr(value));
         }
@@ -184,6 +229,8 @@ function germanPagePlugin(siteUrl: string): Plugin {
         }
 
         html = html.replace('<html lang="en"', '<html lang="de"');
+        // Only present when an imprint is configured, so it cannot be a mandatory translation pair.
+        html = html.replace(">Imprint</a>", ">Impressum</a>");
         html = rebaseOneLevelDeeper(html);
         // Language switch: German page links back to English.
         html = html.replace(
@@ -218,6 +265,7 @@ export default defineConfig(({ mode }) => {
   const demoUrl = env.VITE_DEMO_URL || DEFAULT_DEMO_URL;
   const ghcrImage = env.VITE_GHCR_IMAGE || DEFAULT_GHCR_IMAGE;
   const siteUrl = stripTrailingSlash(env.VITE_SITE_URL || "");
+  const imprint = readImprint(env);
   const demoIsExternal = /^https?:\/\//.test(demoUrl);
   const alternateTags = [
     `<link rel="alternate" hreflang="en" href="${escapeAttr(siteUrl ? `${siteUrl}/` : "./")}" />`,
@@ -246,6 +294,10 @@ export default defineConfig(({ mode }) => {
           LICENSE_URL: `${repoUrl}/blob/main/LICENSE`,
           KOFI_URL: env.VITE_KOFI_URL || DEFAULT_KOFI_URL,
           SPONSORS_URL: env.VITE_SPONSORS_URL || DEFAULT_SPONSORS_URL,
+          IMPRINT_NAME: imprint?.name ?? "",
+          IMPRINT_STREET: imprint?.street ?? "",
+          IMPRINT_CITY: imprint?.city ?? "",
+          IMPRINT_EMAIL: imprint?.email ?? "",
           CHANGELOG_URL: `${repoUrl}/releases`,
           RELEASES_URL: `${repoUrl}/releases/latest/download`,
           OG_IMAGE: `${siteUrl ? `${siteUrl}/` : ""}media/og-image.jpg`,
@@ -253,6 +305,7 @@ export default defineConfig(({ mode }) => {
         siteUrl
           ? `<link rel="canonical" href="${escapeAttr(`${siteUrl}/`)}" />`
           : "",
+        imprint,
       ),
       {
         // Injected after Vite's asset processing so relative hreflang URLs are not resolved as files.
@@ -276,6 +329,9 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       target: "es2022",
       assetsInlineLimit: 0,
+      rollupOptions: {
+        input: imprint ? ["index.html", "imprint.html"] : ["index.html"],
+      },
     },
   };
 });
