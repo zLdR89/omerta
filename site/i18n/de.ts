@@ -41,6 +41,10 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
   ['href="#features">Features</a>', 'href="#features">Funktionen</a>'],
   ['href="#security">Security</a>', 'href="#security">Sicherheit</a>'],
   ['href="#quickstart">Quickstart</a>', 'href="#quickstart">Schnellstart</a>'],
+  ['href="#support">Support</a>', 'href="#support">Unterstützen</a>'],
+  ['aria-label="Menu"', 'aria-label="Menü"'],
+  ['>Switch to light theme</span>', '>Zum hellen Design wechseln</span>'],
+  ['>Switch to dark theme</span>', '>Zum dunklen Design wechseln</span>'],
   ['aria-label="Switch to light theme"', 'aria-label="Zum hellen Design wechseln"'],
   ['title="Toggle dark / light theme"', 'title="Dunkles / helles Design umschalten"'],
   [

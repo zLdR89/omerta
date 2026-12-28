@@ -2,11 +2,12 @@
 /**
  * Visual / DOM verification of the built landing page (`site/dist/`) in headless Chromium.
  *
- * For every viewport (375, 768, 1280, 1440) x theme (dark, light) it asserts:
+ * For every viewport (375, 768, 1024, 1280, 1440) x theme (dark, light) it asserts:
  *   - zero console errors and zero uncaught page errors,
  *   - zero requests leaving the local origin (no third-party calls at runtime),
  *   - zero failed requests and zero broken images (every feature tab is activated),
  *   - zero horizontal overflow,
+ *   - the support section is linked from the menu and the footer, and the small-screen menu opens and closes,
  *   - the theme toggle switches the root class and swaps theme-aware screenshots.
  *
  * Usage (from `site/`): npm run build && npm run verify:dom
@@ -24,6 +25,7 @@ const DIST = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const VIEWPORTS = [
   { width: 375, height: 812 },
   { width: 768, height: 1024 },
+  { width: 1024, height: 768 },
   { width: 1280, height: 800 },
   { width: 1440, height: 900 },
 ];
@@ -179,6 +181,8 @@ async function main() {
             .filter((el) => {
               const r = el.getBoundingClientRect();
               if (r.width === 0 || r.right <= width + 1) return false;
+              // Content of the closed menu is not rendered and has no meaningful position.
+              if (!el.checkVisibility()) return false;
               // Ignore content inside intentionally horizontally-scrollable containers.
               for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
                 const ox = getComputedStyle(p).overflowX;
@@ -199,8 +203,25 @@ async function main() {
           await page.screenshot({ path: join(shotDir, `site-${label.replace('/', '-')}.png`), fullPage: true });
         }
 
-        // Theme toggle round-trip.
-        await page.locator('#theme-toggle').click();
+        // The support link must be reachable from the menu (collapsed below lg) and the footer.
+        const menu = page.locator('#site-menu');
+        const collapsed = await menu.isVisible();
+        if (collapsed) {
+          await menu.locator('summary').click();
+          const fits = await menu.locator('nav').evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return r.left >= 0 && r.right <= document.documentElement.clientWidth && r.bottom <= window.innerHeight;
+          });
+          if (!fits) errors.push('open menu does not fit the viewport');
+        }
+        await page.locator('header a[href="#support"]:visible').click();
+        if ((await page.evaluate(() => location.hash)) !== '#support') errors.push('menu link did not open #support');
+        if (collapsed && (await menu.evaluate((el) => el.open))) errors.push('menu stayed open after choosing a link');
+        if (!(await page.locator('footer a[href="#support"]').isVisible())) errors.push('footer support link missing');
+
+        // Theme toggle round-trip (inside the menu on phones).
+        if (!(await page.locator('#theme-toggle').isVisible())) await menu.locator('summary').click();
+        await page.locator('[data-theme-toggle]:visible').click();
         const toggled = await page.evaluate(() => document.documentElement.classList.contains('dark'));
         if (toggled === isDark) errors.push('theme toggle did not switch theme');
         const stored = await page.evaluate(() => localStorage.getItem('omerta.site.theme'));

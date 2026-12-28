@@ -46,8 +46,10 @@ export function applyTheme(theme: Theme, persist: boolean): void {
 export function initTheme(): void {
   applyTheme(currentTheme(), false);
 
-  document.getElementById('theme-toggle')?.addEventListener('click', () => {
-    applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
+  document.querySelectorAll('[data-theme-toggle]').forEach((toggle) => {
+    toggle.addEventListener('click', () => {
+      applyTheme(currentTheme() === 'dark' ? 'light' : 'dark', true);
+    });
   });
 
   // Follow live OS theme changes until the visitor picks a theme explicitly.

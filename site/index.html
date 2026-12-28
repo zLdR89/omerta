@@ -63,6 +63,7 @@
           <a class="nav-link hover:text-foreground" href="#security">Security</a>
           <a class="nav-link hover:text-foreground" href="#quickstart">Quickstart</a>
           <a class="nav-link hover:text-foreground" href="#roadmap">Roadmap</a>
+          <a class="nav-link hover:text-foreground" href="#support">Support</a>
         </nav>
 
         <div class="ml-auto flex items-center gap-1.5 sm:gap-2">
@@ -80,7 +81,8 @@
           <button
             type="button"
             id="theme-toggle"
-            class="inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            data-theme-toggle
+            class="hidden h-11 w-11 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
             aria-label="Switch to light theme"
             title="Toggle dark / light theme"
           >
@@ -106,6 +108,40 @@
             <i data-icon="play" class="h-4 w-4"></i>
             <span class="hidden sm:inline">Launch Live Demo</span><span class="sm:hidden">Demo</span>
           </a>
+          <!-- Below lg the primary links live in this menu; it opens without JavaScript. -->
+          <details id="site-menu" class="group lg:hidden">
+            <summary
+              class="inline-flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground [&::-webkit-details-marker]:hidden"
+              aria-label="Menu"
+            >
+              <i data-icon="menu" class="h-5 w-5 group-open:hidden"></i>
+              <i data-icon="x" class="hidden h-5 w-5 group-open:block"></i>
+            </summary>
+            <nav
+              aria-label="Primary"
+              class="absolute inset-x-0 top-full border-b border-border bg-background px-5 py-3 text-base font-medium shadow-lg"
+            >
+              <ul>
+                <li><a class="flex min-h-11 items-center rounded-md px-3 hover:bg-muted" href="#features">Features</a></li>
+                <li><a class="flex min-h-11 items-center rounded-md px-3 hover:bg-muted" href="#security">Security</a></li>
+                <li><a class="flex min-h-11 items-center rounded-md px-3 hover:bg-muted" href="#quickstart">Quickstart</a></li>
+                <li><a class="flex min-h-11 items-center rounded-md px-3 hover:bg-muted" href="#roadmap">Roadmap</a></li>
+                <li><a class="flex min-h-11 items-center rounded-md px-3 hover:bg-muted" href="#support">Support</a></li>
+              </ul>
+              <div class="mt-2 border-t border-border/60 pt-2 sm:hidden">
+                <button
+                  type="button"
+                  data-theme-toggle
+                  class="flex min-h-11 w-full items-center gap-3 rounded-md px-3 text-left text-sm text-muted-foreground hover:text-foreground"
+                >
+                  <i data-icon="sun" class="theme-dark-only h-5 w-5"></i>
+                  <i data-icon="moon" class="theme-light-only h-5 w-5"></i>
+                  <span class="theme-dark-only">Switch to light theme</span>
+                  <span class="theme-light-only">Switch to dark theme</span>
+                </button>
+              </div>
+            </nav>
+          </details>
         </div>
       </div>
     </header>
@@ -1046,6 +1082,7 @@ set -a &amp;&amp; . ./omerta.env &amp;&amp; set +a
             <li><a class="text-link hover:text-foreground" href="%%OPENAPI_URL%%" target="_blank" rel="noopener noreferrer">OpenAPI</a></li>
             <li><a class="text-link hover:text-foreground" href="%%SECURITY_URL%%" target="_blank" rel="noopener noreferrer">Security Policy</a></li>
             <li><a class="text-link hover:text-foreground" href="%%CHANGELOG_URL%%" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+            <li><a class="text-link hover:text-foreground" href="#support">Support</a></li>
             <!--%%IMPRINT_LINK%%-->
           </ul>
         </nav>

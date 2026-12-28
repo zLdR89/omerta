@@ -52,7 +52,7 @@ The bundle uses a relative base (`./`), so `dist/` can be served from GitHub Pag
 ## Verification
 
 - `npm run check:privacy` fails the build if `dist/` references Google Fonts, CDNs (`unpkg`, `jsdelivr`, …), analytics/trackers, cookies, private hostnames or LAN addresses, or loads any absolute-URL sub-resource.
-- `npm run verify:dom` serves `dist/` on a random localhost port and checks every viewport (`375`, `768`, `1280`, `1440`) in dark and light mode for console errors, broken images, horizontal overflow, third-party requests, cookies, tab switching and theme toggling. Set `SCREENSHOT_DIR=/tmp/omerta-site-shots` to save full-page screenshots for review.
+- `npm run verify:dom` serves `dist/` on a random localhost port and checks every viewport (`375`, `768`, `1024`, `1280`, `1440`) in dark and light mode for console errors, broken images, horizontal overflow, third-party requests, cookies, tab switching and theme toggling. Set `SCREENSHOT_DIR=/tmp/omerta-site-shots` to save full-page screenshots for review.
 
 Both scripts use `playwright-core` with a locally installed Chromium (Playwright browser cache, or `CHROMIUM_PATH=/path/to/chrome`).
 
