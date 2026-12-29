@@ -1,0 +1,96 @@
+name: iOS (TestFlight)
+
+# Builds without secrets, then signs and uploads in a second job that runs only Apple's tools.
+# Never runs for pull requests. Setup: mobile/README.md, "iOS (GitHub Actions)".
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Unsigned archive
+    if: vars.IOS_RELEASE == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+      - name: Fetch brand fonts (checksum-pinned)
+        run: tool/fetch_fonts.sh
+      - run: flutter pub get
+      - name: Configure the Xcode project
+        run: flutter build ios --release --config-only --no-codesign --build-number="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+      - name: Archive
+        run: |
+          xcodebuild archive \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/Runner.xcarchive.tar.gz" Runner.xcarchive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-archive
+          path: ${{ runner.temp }}/Runner.xcarchive.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  upload:
+    name: Sign and upload
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 30
+    environment: app-store
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-archive
+          path: ${{ runner.temp }}
+      - name: Sign with a cloud-managed certificate and upload to App Store Connect
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          trap 'rm -f AuthKey.p8 ExportOptions.plist' EXIT
+          tar -xzf Runner.xcarchive.tar.gz
+          printf '%s\n' "$ASC_KEY_P8" > AuthKey.p8
+          plutil -create xml1 ExportOptions.plist
+          plutil -insert method -string app-store-connect ExportOptions.plist
+          plutil -insert destination -string upload ExportOptions.plist
+          plutil -insert signingStyle -string automatic ExportOptions.plist
+          plutil -insert teamID -string "$APPLE_TEAM_ID" ExportOptions.plist
+          plutil -insert manageAppVersionAndBuildNumber -bool false ExportOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath Runner.xcarchive \
+            -exportPath export \
+            -exportOptionsPlist ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"

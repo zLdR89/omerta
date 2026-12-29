@@ -78,6 +78,6 @@ banks); use pictures without them if a store objects. Google also wants a 1024 x
 
 1. Accounts, app entry with the bundle ID `com.redlez.omerta`, privacy policy online.
 2. Android: create the upload key, keep it in the password manager, `flutter build appbundle --release`.
-3. iOS: build and sign on a Mac, upload to TestFlight.
+3. iOS: the workflow `ios.yml` builds, signs and uploads to TestFlight (setup in `mobile/README.md`).
 4. On real devices: pairing by QR code, Face ID and fingerprint, bank sign-in and return, TAN.
 5. Test groups, then review.

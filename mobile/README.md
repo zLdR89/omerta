@@ -89,6 +89,18 @@ keyPassword=…
 Then `flutter build appbundle --release`.
 Without `key.properties`, release builds fall back to the debug key (CI smoke builds).
 
+### iOS (GitHub Actions)
+
+`.github/workflows/ios.yml` builds the app on a macOS runner and uploads it to TestFlight, for every
+`v*` tag or started by hand. The build job has no secrets; only the upload job can read them. It needs:
+
+- the repository variable `IOS_RELEASE` = `true` (without it the workflow is skipped)
+- an environment `app-store`, limited to `v*` tags and `main`, with the secrets `ASC_KEY_P8`,
+  `ASC_KEY_ID`, `ASC_ISSUER_ID` (App Store Connect API team key, role Admin for cloud signing) and
+  `APPLE_TEAM_ID`
+
+The version comes from `pubspec.yaml`, the build number from the workflow run.
+
 ### iOS (maintainer's Mac)
 
 Requirements: Xcode 26+, an Apple Developer team with the `com.redlez.omerta` App ID.
