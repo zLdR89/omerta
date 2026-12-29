@@ -1,7 +1,7 @@
 # Omerta mobile app (Flutter)
 
 Native Android and iOS client for a self-hosted Omerta server (plan 11).
-Application ID / bundle ID: `io.github.zldr89.omerta`. Minimum OS: Android 14 (API 34), iOS 17.
+Application ID / bundle ID: `com.redlez.omerta`. Minimum OS: Android 14 (API 34), iOS 17.
 
 ## Setup
 
@@ -91,7 +91,7 @@ Without `key.properties`, release builds fall back to the debug key (CI smoke bu
 
 ### iOS (maintainer's Mac)
 
-Requirements: Xcode 26+, an Apple Developer team with the `io.github.zldr89.omerta` App ID.
+Requirements: Xcode 26+, an Apple Developer team with the `com.redlez.omerta` App ID.
 
 ```bash
 cd mobile

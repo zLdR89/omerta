@@ -42,7 +42,7 @@
 - Min OS: iOS 17+, Android 14+ (API 34).
 - Toolchain: Android build on Linux/CI; iOS build + signing on maintainer's Mac.
 - Accounts: Apple Developer + Google Play Console (maintainer organizes).
-- Bundle ID / application ID: `io.github.zldr89.omerta` (permanent after first store upload).
+- Bundle ID / application ID: `com.redlez.omerta` (permanent after first store upload).
 
 ## 5. Milestones
 1. Server: device pairing + tokens + OpenAPI audit (Go, tests on SQLite + PostgreSQL).
@@ -55,7 +55,7 @@
 ## 6. Open decisions
 - Remote push (post-MVP): APNs/FCM keys belong to the store publisher, so self-hosted servers cannot send directly; needs a publisher-run relay with end-to-end encrypted payloads. Decide later.
 
-Decided 2026-12-18: monorepo `mobile/`; iOS + Android in MVP; full web parity; mockups first; App Store + Play Store; adaptive tablet layouts; one server; no offline; demo mode; dev in parallel, release after Plan 10 gate; implementation as background agent in a git worktree; bundle ID `io.github.zldr89.omerta`; remote push deferred.
+Decided 2026-12-18: monorepo `mobile/`; iOS + Android in MVP; full web parity; mockups first; App Store + Play Store; adaptive tablet layouts; one server; no offline; demo mode; dev in parallel, release after Plan 10 gate; implementation as background agent in a git worktree; bundle ID `com.redlez.omerta`; remote push deferred.
 
 ## 7. Progress (2026-12-18, branch `feat/mobile-app`)
 
@@ -70,7 +70,7 @@ Milestones 1-5 implemented; milestone 6 (store release) is next.
 
 **2. Design (done).** Approved mockup structure implemented; portfolio, import, settings detail and onboarding designed during the build. Brandkit Flutter target vendored to `mobile/lib/theme/` with the brass accent as override, semantic tokens only, JetBrains Mono tabular numbers, dark (default) and light.
 
-**3. App skeleton (done).** `io.github.zldr89.omerta`, iOS 17+ / Android 14+ (API 34), Riverpod, go_router, Dart client generated from `api/openapi.yaml` (drift check in CI), DE/EN. Platform-adaptive shell: iPhone floating glass tab bar + search button, Android M3 navigation bar, iPad top tab bar convertible to sidebar, Android tablet navigation rail with search FAB, list/detail split from 840 dp. Predictive back, Cupertino transitions, sheets with detents, context menus, haptics, pull-to-refresh = sync. Setup (scan/code/demo), app lock (biometrics or 6-digit PIN, salted hash, back-off), demo mode.
+**3. App skeleton (done).** `com.redlez.omerta`, iOS 17+ / Android 14+ (API 34), Riverpod, go_router, Dart client generated from `api/openapi.yaml` (drift check in CI), DE/EN. Platform-adaptive shell: iPhone floating glass tab bar + search button, Android M3 navigation bar, iPad top tab bar convertible to sidebar, Android tablet navigation rail with search FAB, list/detail split from 840 dp. Predictive back, Cupertino transitions, sheets with detents, context menus, haptics, pull-to-refresh = sync. Setup (scan/code/demo), app lock (biometrics or 6-digit PIN, salted hash, back-off), demo mode.
 
 **4. Views (done, web parity).** Dashboard (free to spend, alerts, KPIs, accounts with balance per workspace, upcoming fixed costs); transactions (day groups, filters, search, swipe to categorize / mark transfer, AI suggestions and batch review, detail with rule creation, persons, take-over as contract); contracts (monthly/yearly totals, active/suggestions/ended, price-increase cards, CRUD, detection); analytics (month switcher, savings rate, 6-month chart with table view, budgets with editor, spending by category and person); portfolio (net worth, holdings, FX); import (file picker for bank CSV, Finanzguru, portfolio CSV, backup with dry run), export, account merge; settings: bank connections (Enable Banking in the system browser session, FinTS with PIN/TAN per sync, never stored), workspaces and persons, rules and categories, notifications, AI & MCP tokens, security (lock, devices, audit, unpair), appearance; global search; alerts list. Admin actions go through a confirmation sheet + biometric elevation.
 

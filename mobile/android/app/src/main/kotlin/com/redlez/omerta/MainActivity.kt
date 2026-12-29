@@ -1,4 +1,4 @@
-package io.github.zldr89.omerta
+package com.redlez.omerta
 
 import android.os.Bundle
 import android.view.WindowManager

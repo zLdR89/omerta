@@ -78,7 +78,7 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>io.github.zldr89.omerta</string>
+			<string>com.redlez.omerta</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>omerta</string>

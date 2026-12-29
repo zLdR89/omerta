@@ -13,7 +13,7 @@ val keyProperties = Properties().apply {
 }
 
 android {
-    namespace = "io.github.zldr89.omerta"
+    namespace = "com.redlez.omerta"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -23,7 +23,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.zldr89.omerta"
+        applicationId = "com.redlez.omerta"
         // Android 14+ (plan 11).
         minSdk = 34
         targetSdk = flutter.targetSdkVersion
