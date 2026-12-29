@@ -186,6 +186,15 @@ func (s *Store) ConsumeDeviceChallenge(ctx context.Context, deviceID, challengeH
 	return true, nil
 }
 
+// SetDevicePublicKey stores a new biometric key. Whatever the old key confirmed ends with it.
+func (s *Store) SetDevicePublicKey(ctx context.Context, deviceID, publicKey string) error {
+	res, err := s.db.ExecContext(ctx, s.rebind(`
+		UPDATE devices SET public_key = ?, elevated_until = NULL, challenge_hash = NULL, challenge_expires_at = NULL
+		WHERE id = ? AND revoked_at IS NULL
+	`), publicKey, deviceID)
+	return requireOneRow(res, err)
+}
+
 // SetDeviceElevation sets (or clears with nil) the admin elevation window of a device.
 func (s *Store) SetDeviceElevation(ctx context.Context, deviceID string, until *time.Time) error {
 	res, err := s.db.ExecContext(ctx, s.rebind(`

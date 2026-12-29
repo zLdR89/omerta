@@ -1,9 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_lock.dart';
+import '../../core/pairing.dart';
 import '../../theme/omerta_theme.dart';
 import '../../ui/adaptive.dart';
 import '../../ui/brand_mark.dart';
@@ -46,27 +45,41 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   String _pin = '';
   String? _error;
   bool _busy = false;
-  Timer? _tick;
+  late bool _showPin = !ref.read(appLockProvider).systemPrompt;
+
+  /// The phone's code was the second way and has been removed from the phone.
+  bool _noDeviceCode = false;
+  bool _confirmUnpair = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _biometric());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _system());
   }
 
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _biometric() async {
-    if (!mounted || !ref.read(appLockProvider).biometricEnabled || _busy) return;
+  Future<void> _system() async {
+    final lock = ref.read(appLockProvider);
+    if (!mounted || !lock.systemPrompt || _busy) return;
     setState(() => _busy = true);
-    final ok = await ref.read(appLockProvider.notifier).unlockWithBiometrics(context.l10n.lockReason);
-    if (!mounted) return;
-    setState(() => _busy = false);
+    final gate = ref.read(biometricGateProvider);
+    final ok = await ref.read(appLockProvider.notifier).unlockWithSystem(context.l10n.lockReason);
     if (ok) Haptics.success();
+    // The fingerprint, face or code may have been removed from the system since.
+    final usable =
+        ok || (lock.deviceCode ? await gate.deviceCodeAvailable() : await gate.status() == BiometricStatus.ready);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _noDeviceCode = lock.deviceCode && !usable;
+      if (!usable && !lock.deviceCode) _showPin = true;
+    });
+  }
+
+  Future<void> _unpair() async {
+    if (!_confirmUnpair) return setState(() => _confirmUnpair = true);
+    setState(() => _busy = true);
+    await ref.read(pairingServiceProvider).unpair();
+    await ref.read(appLockProvider.notifier).reset();
   }
 
   Future<void> _digit(String d) async {
@@ -110,47 +123,82 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                 const SizedBox(height: 20),
                 Semantics(header: true, child: Text(l.lockTitle, style: context.text.headlineSmall)),
                 const SizedBox(height: 6),
-                Text(l.lockSubtitle, style: context.text.bodySmall, textAlign: TextAlign.center),
+                Text(
+                  _noDeviceCode
+                      ? l.lockNoDeviceCode
+                      : _showPin
+                      ? l.lockSubtitle
+                      : lock.deviceCode
+                      ? l.lockSubtitleDevice
+                      : l.lockSubtitleBiometric,
+                  style: context.text.bodySmall,
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: 28),
-                Semantics(
-                  label: l.lockPinProgress(_pin.length),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (var i = 0; i < 6; i++)
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 7),
-                          width: 14,
-                          height: 14,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: i < _pin.length ? cs.primary : Colors.transparent,
-                            border: Border.all(
-                              color: i < _pin.length ? cs.primary : context.tokens.hairlineStrong,
-                              width: 1.5,
+                if (!_showPin) ...[
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _system,
+                    icon: Icon(lock.deviceCode ? Icons.lock_open_rounded : Icons.fingerprint_rounded),
+                    label: Text(lock.deviceCode ? l.lockUnlock : l.lockUseBiometrics),
+                  ),
+                  if (lock.hasPin) ...[
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: () => setState(() => _showPin = true), child: Text(l.lockUsePin)),
+                  ],
+                  if (_noDeviceCode) ...[
+                    const SizedBox(height: 8),
+                    if (_confirmUnpair)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(l.unpairBody, style: context.text.bodySmall, textAlign: TextAlign.center),
+                      ),
+                    TextButton(
+                      style: TextButton.styleFrom(foregroundColor: context.tokens.critical),
+                      onPressed: _busy ? null : _unpair,
+                      child: Text(_confirmUnpair ? l.unpairTitle : l.unpair),
+                    ),
+                  ],
+                ] else ...[
+                  Semantics(
+                    label: l.lockPinProgress(_pin.length),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        for (var i = 0; i < 6; i++)
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 7),
+                            width: 14,
+                            height: 14,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: i < _pin.length ? cs.primary : Colors.transparent,
+                              border: Border.all(
+                                color: i < _pin.length ? cs.primary : context.tokens.hairlineStrong,
+                                width: 1.5,
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(
-                  height: 36,
-                  child: Center(
-                    child: _error == null
-                        ? null
-                        : Text(
-                            _error!,
-                            style: TextStyle(color: context.tokens.critical, fontWeight: FontWeight.w600),
-                          ),
+                  SizedBox(
+                    height: 36,
+                    child: Center(
+                      child: _error == null
+                          ? null
+                          : Text(
+                              _error!,
+                              style: TextStyle(color: context.tokens.critical, fontWeight: FontWeight.w600),
+                            ),
+                    ),
                   ),
-                ),
-                _Keypad(
-                  onDigit: _digit,
-                  onDelete: () => setState(() => _pin = _pin.isEmpty ? '' : _pin.substring(0, _pin.length - 1)),
-                  onBiometric: lock.biometricEnabled ? _biometric : null,
-                  biometricLabel: l.lockUseBiometrics,
-                ),
+                  _Keypad(
+                    onDigit: _digit,
+                    onDelete: () => setState(() => _pin = _pin.isEmpty ? '' : _pin.substring(0, _pin.length - 1)),
+                    onBiometric: lock.biometricEnabled ? _system : null,
+                    biometricLabel: l.lockUseBiometrics,
+                  ),
+                ],
               ],
             ),
           ),

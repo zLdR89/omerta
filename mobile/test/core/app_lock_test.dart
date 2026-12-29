@@ -87,4 +87,21 @@ void main() {
     expect(store.values, isEmpty);
     expect(container.read(appLockProvider).hasPin, isFalse);
   });
+
+  test('a PIN without a connection is not carried into the next one', () async {
+    await ctl().setPin('482913');
+    await ctl().setBiometricEnabled(true);
+    expect((await AppLockController.load(store, hasSession: true)).locked, isTrue);
+    expect((await AppLockController.load(store, hasSession: false)).configured, isFalse);
+    expect(store.values, isEmpty);
+  });
+
+  test("the phone's code replaces the PIN and survives a restart", () async {
+    await ctl().setPin('482913');
+    await ctl().setDeviceCode();
+    expect(await ctl().verifyPin('482913'), isFalse);
+    final loaded = await AppLockController.load(store, hasSession: true);
+    expect(loaded.deviceCode, isTrue);
+    expect(loaded.locked, isTrue);
+  });
 }

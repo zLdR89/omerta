@@ -64,6 +64,7 @@ var routeAccess = map[string]string{
 	"GET /api/v1/devices":                                       "user",
 	"PATCH /api/v1/devices/{deviceId}":                          "user",
 	"DELETE /api/v1/devices/{deviceId}":                         "user!",
+	"PUT /api/v1/devices/current/key":                           "user",
 	"POST /api/v1/devices/current/elevation/challenge":          "user",
 	"POST /api/v1/devices/current/elevation":                    "user",
 	"DELETE /api/v1/devices/current/elevation":                  "user",

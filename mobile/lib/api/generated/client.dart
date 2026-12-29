@@ -694,6 +694,19 @@ class OmertaApi {
     return StatusResponse.fromJson(response.json as Map<String, dynamic>);
   }
 
+  /// Add or replace the current device's biometric key, confirmed with the user's password
+  ///
+  /// `PUT /api/v1/devices/current/key`
+  Future<Device> registerDeviceKey({required RegisterDeviceKeyRequest body}) async {
+    final response = await transport.send(
+      'PUT',
+      '/api/v1/devices/current/key',
+      body: body.toJson(),
+      contentType: 'application/json',
+    );
+    return Device.fromJson(response.json as Map<String, dynamic>);
+  }
+
   /// Get a one-time challenge (2 minutes) to sign with the device's biometric-bound key
   ///
   /// `POST /api/v1/devices/current/elevation/challenge`

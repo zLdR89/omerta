@@ -495,6 +495,8 @@ export const en = {
       actions: {
         'device.pairing_created': 'Pairing code created',
         'device.paired': 'Device paired',
+        'device.key_registered': 'Biometric key added',
+        'device.key_refused': 'Biometric key refused (wrong password)',
         'device.renamed': 'Device renamed',
         'device.revoked': 'Device revoked',
         'device.elevated': 'Biometric elevation',

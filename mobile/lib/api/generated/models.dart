@@ -5897,6 +5897,19 @@ class RenameDeviceRequest {
   Map<String, dynamic> toJson() => {'name': name};
 }
 
+class RegisterDeviceKeyRequest {
+  const RegisterDeviceKeyRequest({required this.publicKey, required this.password});
+
+  factory RegisterDeviceKeyRequest.fromJson(Map<String, dynamic> json) =>
+      RegisterDeviceKeyRequest(publicKey: json['public_key'] as String, password: json['password'] as String);
+
+  /// Base64 SubjectPublicKeyInfo, ECDSA P-256 or RSA >= 2048 bit
+  final String publicKey;
+  final String password;
+
+  Map<String, dynamic> toJson() => {'public_key': publicKey, 'password': password};
+}
+
 class CreateElevationChallengeResponse {
   const CreateElevationChallengeResponse({required this.challenge, required this.message, required this.expiresAt});
 

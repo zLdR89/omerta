@@ -56,8 +56,8 @@ export const DE_TRANSLATIONS: ReadonlyArray<readonly [string, string]> = [
 
   // ---------------------------------------------------------------- Hero
   [
-    'v1.0.0 — Stable API &amp; your own sign-in',
-    'v1.0.0 — Stabile API &amp; eigene Anmeldung',
+    'v1.0.1 — Stable API &amp; your own sign-in',
+    'v1.0.1 — Stabile API &amp; eigene Anmeldung',
   ],
   ['data-decrypt>Your bank data.</span>', 'data-decrypt>Deine Bankdaten.</span>'],
   ['data-decrypt>Your hardware.</span>', 'data-decrypt>Deine Hardware.</span>'],

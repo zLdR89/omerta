@@ -196,6 +196,7 @@ func (s *Server) routes() {
 	s.handle("GET /api/v1/devices", s.requireAuth(s.handleListDevices))
 	s.handle("PATCH /api/v1/devices/{deviceId}", s.requireAuth(s.handleRenameDevice))
 	s.handle("DELETE /api/v1/devices/{deviceId}", s.requireAuth(s.handleRevokeDevice))
+	s.handle("PUT /api/v1/devices/current/key", s.rateLimitAuth(s.requireAuth(s.handleRegisterDeviceKey)))
 	s.handle("POST /api/v1/devices/current/elevation/challenge", s.requireAuth(s.handleElevationChallenge))
 	s.handle("POST /api/v1/devices/current/elevation", s.requireAuth(s.handleCompleteElevation))
 	s.handle("DELETE /api/v1/devices/current/elevation", s.requireAuth(s.handleDropElevation))

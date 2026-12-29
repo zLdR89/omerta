@@ -496,6 +496,8 @@ export const de: TranslationDict = {
       actions: {
         'device.pairing_created': 'Kopplungscode erstellt',
         'device.paired': 'Gerät gekoppelt',
+        'device.key_registered': 'Biometrischer Schlüssel hinterlegt',
+        'device.key_refused': 'Biometrischer Schlüssel abgelehnt (falsches Passwort)',
         'device.renamed': 'Gerät umbenannt',
         'device.revoked': 'Gerät widerrufen',
         'device.elevated': 'Biometrische Freigabe',

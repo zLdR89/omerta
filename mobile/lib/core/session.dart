@@ -26,6 +26,16 @@ class ServerSession {
   final bool demo;
   final bool hasBiometricKey;
 
+  ServerSession withBiometricKey(bool value) => ServerSession(
+    serverId: serverId,
+    baseUrl: baseUrl,
+    token: token,
+    deviceId: deviceId,
+    deviceName: deviceName,
+    demo: demo,
+    hasBiometricKey: value,
+  );
+
   /// Alias of the hardware key that signs elevation challenges for this server.
   String get keyAlias => 'omerta.elevation.$serverId';
 

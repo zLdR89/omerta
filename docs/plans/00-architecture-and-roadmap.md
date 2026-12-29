@@ -142,6 +142,7 @@ All tables are workspace-scoped (`workspace_id`) and support both SQLite and Pos
 | v0.5.0 | Shared workspaces and account shares ([Plan 17](17-multi-user-and-shared-workspaces.md)), combined view ([Plan 18](18-combined-view.md)), AI provider settings ([Plan 19](19-ai-provider-settings.md)), app in the browser at `/m/` |
 | v0.6.0 | Categories per merchant ([Plan 20](20-automatic-categories.md)), AI per function and Ask Omerta ([Plan 21](21-optional-ai.md)) |
 | v1.0.0 | Frozen REST API v1, optional OpenID Connect, readable merchant names, forecast in the combined view, app parity |
+| v1.0.1 | Choice of the app lock, key for admin actions after pairing |
 
 ### v1.0 — server, web and the app in the browser
 

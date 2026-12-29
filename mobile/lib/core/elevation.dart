@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/generated/models.dart';
 import '../api/transport.dart';
 import 'api.dart';
+import 'app_lock.dart';
 import 'clock.dart';
 import 'pairing.dart';
 import 'session.dart';
@@ -47,9 +48,13 @@ class ElevationController extends Notifier<DateTime?> {
     } on ApiException catch (e) {
       throw ElevationException(e.status == 409 ? ElevationFailure.noKey : ElevationFailure.rejected, e.message);
     }
+    final keys = ref.read(deviceKeysProvider);
     final signed = await ref
-        .read(deviceKeysProvider)
-        .sign(session.keyAlias, challenge.message, prompt: prompt, cancel: cancel);
+        .read(appLockProvider.notifier)
+        .duringPrompt(
+          () => keys.sign(session.keyAlias, challenge.message, prompt: prompt, cancel: cancel),
+          confirmed: (r) => r.ok,
+        );
     if (!signed.ok) {
       throw ElevationException(signed.cancelled ? ElevationFailure.cancelled : ElevationFailure.rejected, signed.error);
     }

@@ -158,6 +158,25 @@ func (s *Service) authenticateDeviceToken(ctx context.Context, rawToken string) 
 	}, nil
 }
 
+// RegisterDeviceKey adds or replaces the biometric key of a paired device. The device token alone
+// must not be enough, or a stolen token could confirm critical actions with a key of its own.
+func (s *Service) RegisterDeviceKey(ctx context.Context, p *Principal, publicKey, password string) (*domain.Device, error) {
+	if p == nil || p.Kind != "device" {
+		return nil, ErrForbidden
+	}
+	pub := strings.TrimSpace(publicKey)
+	if _, err := parseDevicePublicKey(pub); err != nil {
+		return nil, err
+	}
+	if err := s.ConfirmPassword(ctx, p.Email, password); err != nil {
+		return nil, err
+	}
+	if err := s.store.SetDevicePublicKey(ctx, p.DeviceID, pub); err != nil {
+		return nil, err
+	}
+	return s.store.GetDeviceForUser(ctx, p.UserID, p.DeviceID)
+}
+
 // CreateElevationChallenge issues a one-time challenge that the device must sign with its
 // biometric-bound key. The raw challenge is returned once; only its hash is stored.
 func (s *Service) CreateElevationChallenge(ctx context.Context, p *Principal) (string, time.Time, error) {

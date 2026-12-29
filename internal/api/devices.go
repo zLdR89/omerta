@@ -236,6 +236,34 @@ func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
 }
 
+func (s *Server) handleRegisterDeviceKey(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var req struct {
+		PublicKey string `json:"public_key"`
+		Password  string `json:"password"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	dev, err := s.authSvc.RegisterDeviceKey(r.Context(), p, req.PublicKey, req.Password)
+	if err != nil {
+		switch {
+		case errors.Is(err, auth.ErrInvalidCreds):
+			s.audit(r.Context(), p, "device.key_refused", "", "")
+			// 403, not 401: the device token itself is fine, clients must not sign out.
+			writeError(w, http.StatusForbidden, "current password is wrong")
+		case errors.Is(err, auth.ErrInvalidPublicKey):
+			writeError(w, http.StatusBadRequest, err.Error())
+		default:
+			writeElevationError(w, err)
+		}
+		return
+	}
+	s.audit(r.Context(), p, "device.key_registered", "", dev.Name)
+	writeJSON(w, http.StatusOK, dev)
+}
+
 func (s *Server) handleElevationChallenge(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
 	challenge, exp, err := s.authSvc.CreateElevationChallenge(r.Context(), p)

@@ -197,7 +197,7 @@ class MoreScreen extends ConsumerWidget {
               _Row(
                 icon: Icons.shield_outlined,
                 title: l.securityTitle,
-                subtitle: lock.hasPin ? l.securitySubtitle(prefs.lockAfter.inMinutes) : l.securityLockOff,
+                subtitle: lock.configured ? l.securitySubtitle(prefs.lockAfter.inMinutes) : l.securityLockOff,
                 route: '/more/security',
               ),
               _Row(

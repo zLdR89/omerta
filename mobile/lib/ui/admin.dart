@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/transport.dart';
@@ -55,7 +56,16 @@ Future<T?> runAdmin<T>(
       builder: (ctx) => AlertDialog.adaptive(
         title: Text(l.adminNoKeyTitle),
         content: Text(l.adminNoKeyBody),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.ok))],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.cancel)),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              context.go('/more/security');
+            },
+            child: Text(l.adminKeySetUp),
+          ),
+        ],
       ),
     );
     return null;

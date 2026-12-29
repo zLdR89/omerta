@@ -36,6 +36,8 @@ Future<FakeTransport> pumpOmerta(
   bool paired = true,
   bool demo = true,
   String? workspaceId,
+  bool hasPin = true,
+  BiometricGate? gate,
 }) async {
   AppClock.freeze(fixtureNow);
   addTearDown(AppClock.reset);
@@ -72,7 +74,8 @@ Future<FakeTransport> pumpOmerta(
                   demo: demo,
                 ),
         ),
-        initialLockProvider.overrideWithValue(LockState(locked: false, hasPin: paired && !demo)),
+        initialLockProvider.overrideWithValue(LockState(locked: false, hasPin: hasPin && paired && !demo)),
+        if (gate != null) biometricGateProvider.overrideWithValue(gate),
         transportFactoryProvider.overrideWithValue((_, _) => fake),
         deviceKeysProvider.overrideWithValue(_NoDeviceKeys()),
       ],

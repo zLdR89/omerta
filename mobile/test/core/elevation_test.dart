@@ -13,6 +13,7 @@ class _Keys implements DeviceKeyService {
   _Keys(this.result);
   KeyOutcome<String> result;
   final signed = <String>[];
+  final deleted = <String>[];
   @override
   Future<bool> isAvailable() async => true;
   @override
@@ -24,7 +25,7 @@ class _Keys implements DeviceKeyService {
   }
 
   @override
-  Future<void> deleteKey(String alias) async {}
+  Future<void> deleteKey(String alias) async => deleted.add(alias);
 }
 
 void main() {
@@ -96,5 +97,53 @@ void main() {
     await c.read(elevationProvider.notifier).elevate(prompt: 'Confirm');
     c.read(elevationProvider.notifier).expire();
     expect(c.read(elevationProvider.notifier).isElevated, isFalse);
+  });
+
+  group('a key for a connected device', () {
+    int status = 200;
+    Object? sent;
+    setUp(() {
+      sent = null;
+      transport.handler = (method, path, body) {
+        if (method != 'PUT' || path != '/api/v1/devices/current/key') return null;
+        sent = body;
+        return FakeTransport.json(
+          status == 200
+              ? {
+                  'id': 'dev-1',
+                  'user_id': 'u',
+                  'name': 'Phone',
+                  'platform': 'android',
+                  'model': 'Pixel',
+                  'app_version': '1.0.0',
+                  'token_prefix': 'omrd_x',
+                  'has_biometric_key': true,
+                  'created_at': '2026-12-18T12:00:00Z',
+                }
+              : {'error': 'no'},
+          status: status,
+        );
+      };
+    });
+    Future<KeySetup> setUpKey() => c.read(pairingServiceProvider).setUpKey(password: 'pw', prompt: 'Confirm');
+
+    test('is confirmed with the password and stored', () async {
+      status = 200;
+      expect(await setUpKey(), KeySetup.done);
+      expect(sent, {'public_key': 'spki', 'password': 'pw'});
+      expect(c.read(sessionProvider)!.hasBiometricKey, isTrue);
+      expect(keys.deleted, isEmpty);
+    });
+
+    test('is dropped when the server refuses it', () async {
+      for (final (code, result) in [(403, KeySetup.wrongPassword), (404, KeySetup.serverTooOld)]) {
+        status = code;
+        keys.deleted.clear();
+        expect(await setUpKey(), result);
+        expect(keys.deleted, ['omerta.elevation.srv']);
+        expect(c.read(sessionProvider)!.hasBiometricKey, isFalse);
+        expect(c.read(sessionProvider)!.token, 'omrd_x', reason: 'the connection stays');
+      }
+    });
   });
 }

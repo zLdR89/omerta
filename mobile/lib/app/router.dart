@@ -37,7 +37,7 @@ import 'shell.dart';
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(Ref ref) {
     ref.listen(sessionProvider, (_, _) => notifyListeners());
-    ref.listen(appLockProvider.select((s) => s.hasPin), (_, _) => notifyListeners());
+    ref.listen(appLockProvider.select((s) => s.configured), (_, _) => notifyListeners());
   }
 }
 
@@ -64,13 +64,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       final link = mapDeepLink(state.uri);
       if (link != null) return link;
       final session = ref.read(sessionProvider);
-      final hasPin = ref.read(appLockProvider).hasPin;
+      final lockReady = ref.read(appLockProvider).configured;
       final loc = state.matchedLocation;
       final inSetup = loc.startsWith('/setup');
       // Not connected yet: the invite connects the app as well.
       if (session == null && loc == '/invite') return state.uri.replace(path: '/setup/invite').toString();
       if (session == null) return inSetup && loc != '/setup/secure' ? null : '/setup';
-      if (!hasPin && !session.demo) return loc == '/setup/secure' ? null : '/setup/secure';
+      if (!lockReady && !session.demo) return loc == '/setup/secure' ? null : '/setup/secure';
       if (inSetup) return '/';
       return null;
     },
@@ -164,7 +164,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                     builder: (c, s) => const AiScreen(),
                     routes: [GoRoute(path: 'provider', builder: (c, s) => const AiProviderScreen())],
                   ),
-                  GoRoute(path: 'security', builder: (c, s) => const SecurityScreen()),
+                  GoRoute(
+                    path: 'security',
+                    builder: (c, s) => const SecurityScreen(),
+                    routes: [GoRoute(path: 'lock', builder: (c, s) => const SecureSetupScreen())],
+                  ),
                   GoRoute(path: 'appearance', builder: (c, s) => const AppearanceScreen()),
                 ],
               ),

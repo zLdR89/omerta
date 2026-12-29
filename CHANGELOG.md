@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+> **Upgrade note:** no manual steps and no database migration. Back up the database before updating, as always.
+
+### Highlights
+- **App lock your way:** fingerprint or face first, with the phone's own code or a separate PIN as the second way. You can change it any time under Security.
+- **Admin actions on a connected phone:** set them up later with your password, without pairing again.
+- **Repaired:** the app no longer locks again right after unlocking, and "Change PIN" works.
+- **Repaired:** refused `.xlsx` files no longer leave data in the temporary directory.
+
+### Changed
+- App lock: the app asks whether to use fingerprint or face, and always sets a second way: the phone's own code or a separate PIN for Omerta. All of it can be changed later under Security, not only when connecting.
+- App: admin actions can be set up on a phone that is connected already (`PUT /api/v1/devices/current/key`, confirmed with the password). Before, a phone paired without a fingerprint had to be paired again.
+
+### Fixed
+- App: with "Lock after: Immediately" the app locked again right after unlocking with fingerprint or face.
+- App: "Change PIN" led back to the overview.
+- App: a PIN left from an earlier connection is deleted instead of being used for the next one.
+- Import: an `.xlsx` file refused for its unpacked size left up to 256 MB in the temporary directory on every attempt.
+
 ## [1.0.0] - 2026-12-28
 
 > **Upgrade note:** no manual steps, except if you run Docker Compose with a copy of `.env.example`: delete the line `OMERTA_DB_DSN=file:./data/...` from your `.env`. Back up the database before updating, as always.
@@ -206,7 +226,8 @@ Findings of a review of the whole repository, each with a regression test:
 - Per-IP auth rate limiting, CSRF `Origin`/`Sec-Fetch-Site` guard, strict CSP, cloud-metadata SSRF protection, IDOR fixes, and automated security regression suite.
 - CI security gates: `govulncheck`, `gosec`, `npm audit`, `gitleaks`.
 
-[Unreleased]: https://github.com/zLdR89/omerta/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/zLdR89/omerta/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/zLdR89/omerta/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/zLdR89/omerta/compare/v0.6.0...v1.0.0
 [0.6.0]: https://github.com/zLdR89/omerta/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/zLdR89/omerta/compare/v0.4.0...v0.5.0

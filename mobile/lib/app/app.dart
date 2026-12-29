@@ -46,6 +46,7 @@ class _OmertaAppState extends ConsumerState<OmertaApp> with WidgetsBindingObserv
     final lock = ref.read(appLockProvider.notifier);
     switch (state) {
       case AppLifecycleState.inactive:
+        lock.onBackground(left: false);
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
         lock.onBackground();

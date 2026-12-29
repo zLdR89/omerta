@@ -9,6 +9,7 @@ import '../api/generated/models.dart';
 import '../api/transport.dart';
 import 'api.dart';
 import 'app_info.dart';
+import 'app_lock.dart';
 import 'device_keys.dart';
 import 'preferences.dart';
 import 'session.dart';
@@ -117,6 +118,8 @@ final deviceKeysProvider = Provider<DeviceKeyService>((ref) => HardwareDeviceKey
 
 /// Raw HTTP client used for the demo cookie login. Overridden in tests.
 final pairingHttpClientProvider = Provider<http.Client>((ref) => http.Client());
+
+enum KeySetup { done, cancelled, wrongPassword, serverTooOld, unreachable, failed }
 
 final pairingServiceProvider = Provider<PairingService>(PairingService.new);
 
@@ -281,6 +284,40 @@ class PairingService {
     } catch (e) {
       throw PairingFailure(PairingFailureKind.unreachable, '$e');
     }
+  }
+
+  /// Adds the key for admin actions to a device that is connected already, or replaces it (a new
+  /// fingerprint in the system makes the old key useless). The server asks for the password.
+  Future<KeySetup> setUpKey({required String password, required String prompt}) async {
+    final session = ref.read(sessionProvider);
+    final api = ref.read(apiProvider);
+    if (session == null || api == null) return KeySetup.failed;
+    final keys = ref.read(deviceKeysProvider);
+    final created = await ref
+        .read(appLockProvider.notifier)
+        .duringPrompt(() => keys.createKey(session.keyAlias, prompt: prompt), confirmed: (r) => r.ok);
+    if (!created.ok) return created.cancelled ? KeySetup.cancelled : KeySetup.failed;
+    var result = KeySetup.failed;
+    try {
+      await api.registerDeviceKey(
+        body: RegisterDeviceKeyRequest(publicKey: created.value!, password: password),
+      );
+      result = KeySetup.done;
+    } on ApiException catch (e) {
+      result = switch (e.status) {
+        403 => KeySetup.wrongPassword,
+        404 || 405 => KeySetup.serverTooOld,
+        _ => KeySetup.failed,
+      };
+    } on NetworkException {
+      result = KeySetup.unreachable;
+    }
+    // A refused key replaced the old one on the phone, so neither works any more.
+    if (result != KeySetup.done) await keys.deleteKey(session.keyAlias);
+    if (ref.read(sessionProvider) != null) {
+      await ref.read(sessionProvider.notifier).save(session.withBiometricKey(result == KeySetup.done));
+    }
+    return result;
   }
 
   /// Revokes this device on the server (best effort) and forgets it locally.

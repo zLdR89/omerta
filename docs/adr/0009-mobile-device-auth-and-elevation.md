@@ -36,3 +36,13 @@ PIN as fallback), so the remaining risk is an unlocked app in someone else's han
   apps, keys and consent starts, FinTS connections; creating or revoking API/MCP tokens; exporting or
   restoring a backup; creating a pairing offer and revoking another device; deleting a workspace.
 - The app lock is mandatory while a device is paired.
+
+## Amendment (2026-12-28): choice of the app lock, key after pairing
+
+- The app asks whether to use biometrics. There is always a second way: the phone's own code (checked
+  by the system) or a 6-digit PIN of the app. The system never offers its code without biometrics, so
+  someone who declines biometrics gets the PIN. Changing the lock requires opening it first.
+- The biometric key can be added or replaced later with `PUT /api/v1/devices/current/key`. The device
+  token is not enough, the user's password is required: a stolen token could otherwise register a key
+  of its own and elevate itself. Users without a local password pair the device again.
+- Critical actions still need biometrics. Neither the phone's code nor the PIN confirms them.

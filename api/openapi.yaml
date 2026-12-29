@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Omerta API
-  version: 1.0.0
+  version: 1.0.1
   description: |
     Self-hosted, privacy-first Open Banking hub, personal finance engine, and AI-native financial advisor.
     All monetary values are represented strictly as integer minor units (`int64`, e.g., cents) paired with
@@ -3195,6 +3195,35 @@ paths:
           description: Elevation required
         "404":
           description: Unknown device
+
+  /api/v1/devices/current/key:
+    put:
+      operationId: registerDeviceKey
+      tags: [devices]
+      summary: Add or replace the current device's biometric key, confirmed with the user's password
+      description: For devices that were paired before a fingerprint or face was set up. Ends a running elevation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [public_key, password]
+              properties:
+                public_key: { type: string, description: "Base64 SubjectPublicKeyInfo, ECDSA P-256 or RSA >= 2048 bit" }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Key stored
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Device" }
+        "400":
+          description: Invalid public key
+        "403":
+          description: Wrong password, or the caller is not a paired device
+        "429":
+          description: Too many attempts
 
   /api/v1/devices/current/elevation/challenge:
     post:

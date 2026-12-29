@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -35,7 +36,15 @@ func ParseFinanzguruXLSX(r io.Reader, defaultCurrency string) (*FinanzguruResult
 	if err != nil {
 		return nil, fmt.Errorf("read xlsx: %w", err)
 	}
-	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{UnzipSizeLimit: maxUnzippedXLSX})
+	opts := excelize.Options{UnzipSizeLimit: maxUnzippedXLSX}
+	// excelize unpacks large sheets to temporary files and leaves them behind when it
+	// refuses a workbook, so they get their own directory. Without a writable one,
+	// small workbooks still work in memory.
+	if dir, err := os.MkdirTemp("", "omerta-xlsx-"); err == nil {
+		defer os.RemoveAll(dir)
+		opts.TmpDir = dir
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data), opts)
 	if err != nil {
 		return nil, fmt.Errorf("open finanzguru xlsx: %w", err)
 	}
